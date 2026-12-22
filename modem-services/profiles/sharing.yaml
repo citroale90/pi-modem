@@ -1,0 +1,25 @@
+services:
+  netbird-proxy:
+    profiles: [sharing]
+    container_name: ${PDM_NAME_NETBIRD_PROXY:-pdm-netbird-proxy}
+    image: docker.io/netbirdio/reverse-proxy:latest
+    cap_drop: [ALL]
+    restart: unless-stopped
+    depends_on: [netbird]
+    environment:
+      NB_PROXY_DOMAIN: ${PDM_SHARING_DOMAIN:?Set sharing domain}
+      NB_PROXY_TOKEN: ${PDM_PROXY_TOKEN:?Set a separate proxy token}
+      NB_PROXY_MANAGEMENT_ADDRESS: https://${PDM_VPN_HOST}
+      NB_PROXY_ADDRESS: ":8443"
+      NB_PROXY_ACME_CERTIFICATES: "false"
+      NB_PROXY_CERTIFICATE_FILE: /certs/cert.pem
+      NB_PROXY_CERTIFICATE_KEY_FILE: /certs/key.pem
+      NB_PROXY_HEALTH_ADDRESS: 127.0.0.1:8080
+      NB_PROXY_ALLOW_INSECURE: "false"
+    volumes:
+      - ./local/sharing:/certs:ro
+      - sharing_data:/var/lib/netbird
+    tmpfs: ["/tmp"]
+    ports: ["127.0.0.1:18085:8443"]
+volumes:
+  sharing_data: {}

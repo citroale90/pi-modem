@@ -1,0 +1,13 @@
+# Adapt to the release, issuer and proxy in use before starting the VPN.
+server:
+  listenAddress: ":80"
+  exposedAddress: "https://vpn.example.org:443"
+  stunPorts: [3478]
+  dataDir: /var/lib/netbird
+  authSecret: "" # supply a unique secret locally
+  auth:
+    issuer: "https://id.example.org/"
+    localAuthDisabled: true
+    signKeyRefreshEnabled: true
+  store:
+    engine: sqlite

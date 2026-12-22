@@ -1,0 +1,10 @@
+services:
+  caddy:
+    environment:
+      PDM_TLS_BIND: ${PDM_TLS_BIND:?Set private LAN or VPN interface address}
+    volumes:
+      - type: bind
+        source: ./local/tls
+        target: /etc/pi-modem/tls
+        read_only: true
+        bind: {create_host_path: false}

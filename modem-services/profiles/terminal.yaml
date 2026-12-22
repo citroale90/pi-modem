@@ -1,0 +1,14 @@
+services:
+  termix:
+    profiles: [terminal]
+    container_name: ${PDM_NAME_TERMIX:-pdm-termix}
+    image: ghcr.io/lukegus/termix:latest
+    environment:
+      PORT: "8090"
+      ALLOW_PASSWORD_LOGIN: "true"
+      OIDC_ALLOW_REGISTRATION: "false"
+    ports: ["127.0.0.1:18090:8090"]
+    restart: unless-stopped
+    volumes: [terminal_data:/app/data]
+volumes:
+  terminal_data: {}

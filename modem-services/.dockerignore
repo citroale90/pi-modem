@@ -1,0 +1,14 @@
+**
+!services/
+!services/modem-ui/
+!services/modem-ui/*.py
+!services/modem-ui/requirements.txt
+!services/modem-ui/static/
+!services/modem-ui/static/**
+!services/sms-service/
+!services/sms-service/scripts/
+!services/sms-service/scripts/sms_ims.py
+**/__pycache__/
+**/.env*
+**/*.log
+**/*.db*

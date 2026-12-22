@@ -1,0 +1,211 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>pi-modem Control Center</title><link rel="stylesheet" href="/styles.css?v=3.11.0-checks2"></head><body>
+<div class="shell">
+<header><div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="18" height="8" rx="2"/><path d="M7 12V8m10 4V8M9 16h.01M13 16h.01M5 5a10 10 0 0 1 14 0m-11 3a6 6 0 0 1 8 0"/></svg></div><div><h1>pi-modem</h1><p>CONTROL CENTER · 3.11.0</p></div></div><div class="header-title"><h2>Dashboard</h2><p>Connessione, Containers, sicurezza, SMS, telefono e autoriparazione</p></div><div class="live"><span id="liveDot" class="dot"></span><span id="liveText">connessione…</span></div></header>
+<nav id="nav" aria-label="Sezioni del modem">
+<button data-view="overview" class="active" aria-current="page"><span class="navicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/></svg></span><span>Panoramica</span></button>
+<button data-view="connection"><span class="navicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v4m-4 0h8M5 5a10 10 0 0 0 0 14m14-14a10 10 0 0 1 0 14M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8"/><circle cx="12" cy="12" r="2"/></svg></span><span>Connessione</span></button>
+<button data-view="docker"><span class="navicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5v9l-9 5-9-5V8zM3 8l9 5 9-5M12 13v9m-5-17 9 5"/></svg></span><span>Containers</span></button>
+<button data-view="security"><span class="navicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m8 12 3 3 5-6"/></svg></span><span>Sicurezza</span></button>
+<button data-view="diagnostics"><span class="navicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span><span>Diagnostica</span></button>
+<button data-view="sms"><span class="navicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg></span><span>SMS</span><span id="smsUnread" class="telephone-missed sms-counter" hidden></span></button>
+<button data-view="telephone"><span class="navicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h3a1.5 1.5 0 0 1 1.45 1.1l1 3.7a1.6 1.6 0 0 1-.43 1.57l-1.6 1.56a15 15 0 0 0 4.65 4.65l1.56-1.6a1.6 1.6 0 0 1 1.57-.43l3.7 1A1.5 1.5 0 0 1 21 16v3a2 2 0 0 1-2.16 2A17.7 17.7 0 0 1 3 5.16 2 2 0 0 1 5 3Z"/></svg></span><span>Telefono</span><span id="telephoneMissed" class="telephone-missed" hidden></span></button>
+</nav>
+<main><div id="telephoneBar" class="telephone-bar" role="region" aria-label="Controlli chiamata" hidden><div class="telephone-bar-info"><span class="telephone-indicator" aria-hidden="true">☎</span><div><strong id="telephoneBarName" aria-live="polite"></strong><small id="telephoneBarStatus"></small></div></div><div class="telephone-bar-actions"><button id="telephoneOpen" class="btn">Apri telefono</button><button id="telephoneAnswer" class="btn good" hidden>Rispondi</button><button id="telephoneMute" class="btn" hidden>Silenzia</button><button id="telephoneEnd" class="btn danger">Termina</button></div></div><section id="telephone" class="view telephone-view"><div id="callStream" hidden role="status"><strong id="streamHealth">Audio in preparazione</strong><span id="streamNumbers"></span></div><iframe id="telephoneFrame" data-src="/telefono/?embedded=1" title="Telefono web" allow="microphone; autoplay; speaker-selection"></iframe></section>
+<section id="overview" class="view active">
+<div class="kpis kpis6">
+<article class="card kpi"><div class="label">Connessione</div><div id="ovModem" class="value">—</div><div id="ovModemSub" class="sub">in attesa</div><canvas id="sparkSignal" class="spark"></canvas></article>
+<article class="card kpi"><div class="label" id="ovSignalLabel">Segnale</div><div id="ovSignal" class="value">—</div><div id="ovSignalSub" class="sub">RSRP / SINR</div><div class="gauge"><span id="ovSignalGauge"></span></div></article>
+<article class="card kpi"><div class="label">Containers</div><div id="ovDocker" class="value">—</div><div id="ovDockerSub" class="sub">in attesa</div><div id="dockerBar" class="segbar"></div></article>
+<article class="card kpi"><div class="label">Sicurezza</div><div id="ovSecurity" class="value">—</div><div id="ovSecuritySub" class="sub">CrowdSec</div><div id="ovSecurityActivity" class="mini-activity" aria-label="Attività sicurezza ultime 24 ore"></div></article>
+<article class="card kpi"><div class="label">Host</div><div id="ovHost" class="value">—</div><div id="ovHostSub" class="sub">CPU / RAM</div><div id="ramGauge" class="gauge"><span></span></div></article>
+<article class="card kpi"><div class="label">Ultimo speedtest</div><div id="ovSpeed" class="value">—</div><div id="ovSpeedSub" class="sub">download / upload</div></article>
+</div>
+<article class="card net-strip">
+<div><strong>Qualità Internet</strong><small id="sampleAt">Ultimo speedtest</small><button type="button" class="net-link" id="openSpeed">Vai allo speedtest →</button></div>
+<div><small>Latenza</small><b id="netLatency">—</b></div>
+<div><small>Jitter</small><b id="netJitter">—</b></div>
+<div><small>Pacchetti persi</small><b id="netLoss">—</b></div>
+</article>
+<div class="grid2 overview-radio"><article class="card"><div class="title"><h2>Radio in tempo reale</h2><span id="radioBadge" class="badge">—</span></div><div id="radioRows"><div class="radio-row" data-radio="lte"><div><strong>LTE</strong><small>—</small></div><div data-field="rsrp"><small>RSRP</small><b>—</b><div class="quality"><i></i></div></div><div data-field="snr"><small>SINR</small><b>—</b><div class="quality"><i></i></div></div></div><div class="radio-row" data-radio="nr5g"><div><strong>5G</strong><small>—</small></div><div data-field="rsrp"><small>RSRP</small><b>—</b><div class="quality"><i></i></div></div><div data-field="snr"><small>SINR</small><b>—</b><div class="quality"><i></i></div></div></div></div><div id="nrMini" class="nr-note"></div><canvas id="signalChart" class="chart compact"></canvas></article>
+<article class="card"><div class="title"><h2>Protezione</h2><span id="securityState" class="badge">—</span></div><div class="security-kpis"><div><b id="secDecisions">—</b><small>decisioni attive</small></div><div><b id="secAlerts">—</b><small>alert 24h</small></div><div><b id="secPackets">—</b><small>drop firewall</small></div><div><b id="secBytes">—</b><small>dati bloccati</small></div></div><div class="overview-security-graph"><div class="titleline"><span>Alert ultime 24 ore</span><b id="overviewSecurityPeak">—</b></div><div id="overviewSecurityActivity" class="mini-activity large"></div></div></article></div>
+<div class="grid2 overview-monitor">
+<article class="card selfheal-card"><div class="title"><div><h2>Self-Healing</h2><span class="hint">orchestratore, watchdog e ultime azioni</span></div><span id="selfHealBadge" class="badge">—</span></div>
+<div class="selfheal-summary"><div><small>Ultimo ciclo</small><b id="shLastCycle">—</b></div><div><small>Livello</small><b id="shLevel">—</b></div><div><small>Rete</small><b id="shNetwork">—</b></div><div><small>Watchdog</small><b id="shWatchdog">—</b></div></div>
+<div id="selfHealMiniLog" class="compact-log"></div><div class="card-footer"><button id="selfHealOpenLog" class="btn">Apri log completo</button></div></article>
+<article class="card"><div class="title"><h2>Attacchi più frequenti</h2></div><div id="scenarioBars" class="bars"></div></article></div>
+<div class="grid2 overview-status"><article class="card"><div class="title"><h2>Servizi critici</h2></div><div id="unitMini" class="nr-note"></div><div id="criticalServices" class="details status-grid"></div></article><article class="card"><div class="title"><h2>Stato connessione</h2></div><div id="routeMini" class="nr-note"></div><div id="overviewConnectionFacts" class="details status-grid"></div></article></div>
+</section>
+
+<section id="connection" class="view">
+<div class="connection-hero card"><div class="title"><div><h2>Connessione mobile</h2><span class="hint">radio, bearer, WAN e accesso Internet in un’unica vista</span></div><span id="modemState" class="badge">—</span></div>
+<div class="connection-kpis">
+<div><small>Rete</small><b id="connTech">—</b><span id="connOperator">—</span></div>
+<div><small>Qualità</small><b id="connQuality">—</b><span id="connRadioSummary">—</span></div>
+<div><small>WAN</small><b id="connWanIp">—</b><span id="connGateway">gateway —</span></div>
+<div><small>Traffico</small><b id="connTrafficDown">—</b><span id="connTrafficUp">—</span></div>
+<div><small>Speedtest</small><b id="connSpeed">—</b><span id="connSpeedSub">nessun test</span></div>
+</div></div>
+
+<article class="card nr-history" aria-labelledby="nrTitle"><div class="title"><div><h2 id="nrTitle">Bande e misure 5G</h2><span class="hint" id="nrStatus">In attesa della prima lettura</span></div></div>
+<div class="ca-bands" id="caBands"></div>
+<div class="nr-split"><div><h3>Dopo le chiamate</h3><div id="nrCalls"></div></div>
+<div><h3>Intervalli senza misure 5G</h3><div id="nrMissing"></div></div></div>
+<p class="hint nr-caption">Per le chiamate, il picco indica il traffico mobile complessivo nei primi due minuti dopo la fine. Sono escluse le chiamate precedenti alla prima misura. Le stime includono dati al minuto o pause nel monitoraggio. Le misure assenti non indicano da sole una disconnessione.</p></article>
+<article class="card"><div class="title"><div><h2>Disconnessioni mobili</h2><span class="hint" id="outageNote">Ultime 10 interruzioni osservate</span></div></div><div id="outages">In attesa di dati</div></article>
+<div class="grid2 link-cards">
+<article class="card"><div class="title"><div><h2>Cambi di IP pubblico</h2><span class="hint" id="ipChangeHint">In attesa del watchdog</span></div></div>
+<div class="link-list" id="ipChanges"></div></article>
+<article class="card"><div class="title"><div><h2>Intervalli senza IPv4</h2><span class="hint" id="addressHint">In attesa degli eventi di rete</span></div></div>
+<div class="link-list" id="addressGaps"></div></article>
+</div>
+<article class="card day-chart">
+<div class="title"><div><h2>LTE e 5G nelle ultime 24 ore</h2><span class="hint" id="dayNote">Raccolta in corso</span></div>
+<select id="dayMetric" aria-label="Misura radio"><option value="rsrp">Potenza · RSRP</option><option value="snr">Segnale / rumore · SINR</option><option value="rsrq">Qualità · RSRQ</option></select></div>
+<div id="dayLegend" class="rat-key"></div><canvas id="radioDay" class="chart medium" aria-label="Andamento LTE e 5G"></canvas>
+<div id="dayTicks"></div></article>
+<div class="grid2 connection-main">
+<article class="card"><div class="title"><div><h2>Radio LTE / 5G NR</h2><span class="hint">potenza e qualità in tempo reale</span></div><span id="connRadioBadge" class="badge">—</span></div>
+<div id="radioMetrics" class="radio-metric-grid"></div>
+</article>
+
+<article class="card"><div class="title"><div><h2>Internet e bearer</h2><span class="hint">instradamento host e parametri del modem</span></div><div class="actions bearer-actions"><button id="reconnectBtn" class="btn good">Riconnetti bearer</button><button id="resetBtn" class="btn danger">Reset modem</button></div></div>
+<p class="manual-note" id="manualNote" role="status">Riconnessione e reset sono bloccati durante chiamate e speedtest.</p>
+<div id="networkMeta" class="details compact-details connection-details"></div>
+</article></div>
+<article class="card radio-trends">
+<div class="title"><h2>Andamento del segnale</h2><div class="rat-key"><span>LTE</span><span>5G</span></div></div>
+<div class="radio-charts"><div class="chart-block"><div class="chart-subtitle"><b>Potenza segnale (RSRP)</b><span>LTE / 5G NR · -125…-65 dBm</span></div><canvas id="modemRsrpChart" class="chart medium"></canvas></div>
+<div class="chart-block"><div class="chart-subtitle"><b>Qualità radio (SINR)</b><span>LTE / 5G NR · -10…30 dB</span></div><canvas id="modemSnrChart" class="chart medium"></canvas></div></div></article>
+<article class="card speed-panel"><div class="title"><h2>Speedtest</h2><button id="speedBtn" class="btn good">Avvia speedtest</button></div>
+<div class="speed">
+<div><b id="speedPing">—</b><small>Ping ms</small></div>
+<div><b id="speedDown">—</b><small>Download Mbps</small></div>
+<div><b id="speedUp">—</b><small>Upload Mbps</small></div>
+<div><b id="speedJitter">—</b><small>Jitter ms</small></div>
+</div>
+
+<div id="speedMeta" class="sub pad"></div>
+
+<div id="speedHistoryEmpty" class="speed-history-empty" hidden></div>
+
+<div id="speedHistoryCharts" class="speed-history-charts">
+  <div class="speed-chart-block">
+    <div class="speed-chart-head">
+      <div>
+        <b>Velocità</b>
+        <span>storico download / upload</span>
+      </div>
+      <div class="speed-legend">
+        <span class="download">Download</span>
+        <span class="upload">Upload</span>
+      </div>
+    </div>
+    <canvas id="speedChart" class="chart speed-history-chart"></canvas>
+  </div>
+
+  <div class="speed-chart-block latency">
+    <div class="speed-chart-head">
+      <div>
+        <b>Latenza</b>
+        <span>ping / jitter</span>
+      </div>
+      <div class="speed-legend">
+        <span class="ping">Ping</span>
+        <span class="jitter">Jitter</span>
+      </div>
+    </div>
+    <canvas id="latencyChart" class="chart speed-latency-chart"></canvas>
+  </div>
+</div>
+</article>
+<article class="card"><div class="title"><div><h2>Interfacce di rete</h2><span class="hint">solo interfacce appartenenti al pi-modem</span></div></div><div id="interfaces" class="interface-grid"></div></article>
+
+<article class="card"><details class="advanced-details"><summary>Dettagli modem avanzati</summary><div id="modemDetails" class="details advanced-grid"></div></details></article>
+</section>
+
+<section id="docker" class="view"><div class="mini-kpis"><div class="mini-kpi"><span>In esecuzione</span><b id="dockerRunning">—</b></div><div class="mini-kpi"><span>Problemi</span><b id="dockerProblems">—</b></div><div class="mini-kpi"><span title="Quota della CPU totale del modem">CPU container</span><b id="dockerCpu">—</b></div><div class="mini-kpi"><span>RAM container</span><b id="dockerRam">—</b></div></div><article class="card"><div class="title"><h2>Container modem-services</h2><div class="toolbar"><input id="dockerSearch" aria-label="Filtra container" placeholder="Filtra container"><select id="dockerFilter" aria-label="Stato dei container"><option value="all">Tutti</option><option value="running">Attivi</option><option value="problem">Problemi</option><option value="stopped">Fermi</option><option value="monitored">Monitorati</option><option value="autoheal">Autoheal</option></select></div></div><div class="tablewrap"><table aria-label="Servizi del modem"><thead><tr><th>Servizio</th><th>Stato</th><th>CPU</th><th>RAM</th><th>Traffico RX/TX</th><th>Azioni</th></tr></thead><tbody id="dockerRows"></tbody></table></div></article></section>
+
+<section id="security" class="view"><div class="kpis security-page"><article class="card kpi"><div class="label">CrowdSec</div><div id="crowdState" class="value">—</div><div class="sub">Security Engine</div></article><article class="card kpi"><div class="label">Firewall bouncer</div><div id="bouncerState" class="value">—</div><div class="sub">Enforcement</div></article><article class="card kpi"><div class="label">Decisioni attive</div><div id="activeDecisions" class="value">—</div></article><article class="card kpi"><div class="label">Alert 24h</div><div id="alerts24" class="value">—</div></article><article class="card kpi"><div class="label">Enforcement</div><div id="dropTotal" class="value">—</div><div class="sub">decisioni applicate</div></article></div>
+<div class="grid2 traffic-charts"><article class="card"><div class="title"><div><h2>Alert per ora</h2><span class="hint">ultime 24 ore · eventi rilevati da CrowdSec</span></div><div id="activitySummary" class="activity-summary">—</div></div><div id="securityActivity" class="activity-bars"></div></article><article class="card"><div class="title"><div><h2>Distribuzione geografica</h2><span class="hint">Alert per paese nelle ultime 24 ore</span></div></div><figure class="country-map">
+  <canvas id="countryMap" width="720" height="294" role="img"
+    aria-label="Mappa degli alert per paese. Seleziona un paese sulla mappa o usa il filtro Paese delle sorgenti."></canvas>
+  <figcaption>
+    <p id="countryMapInfo" class="hint"></p>
+    <ul class="country-map-legend" aria-label="Numero di alert per paese" hidden>
+      <li><i class="country-map-zero"></i>0</li>
+      <li><i class="country-map-low"></i>1–9</li>
+      <li><i class="country-map-medium"></i>10–49</li>
+      <li><i class="country-map-high"></i>50+</li>
+    </ul>
+  </figcaption>
+</figure></article></div>
+<article class="card decision-origins"><div class="title"><div><h2>Origine decisioni attive</h2><span class="hint">origine delle decisioni attive visibili in cscli</span></div></div><div id="originBars" class="bars"></div></article>
+<div class="security-insights"><div class="insight"><small>Sorgenti uniche 24h</small><b id="uniqueSources">—</b></div><div class="insight"><small>Paesi identificati</small><b id="countryCount">—</b></div><div class="insight"><small>Copertura GeoIP</small><b id="geoCoverage">—</b></div><div class="insight"><small>Contatori firewall</small><b id="firewallCounterSource">—</b></div></div>
+<div class="grid2 security-rankings"><article class="card"><div class="title"><div><h2>Top scenari</h2><span class="hint">Scenari più frequenti nelle ultime 24 ore</span></div></div><div id="scenarioBarsFull" class="bars"></div></article><article class="card"><div class="title"><div><h2>Top paesi</h2><span id="countryCoverage" class="hint">GeoIP CrowdSec</span></div></div>
+<div id="countryBars" class="bars"></div></article></div>
+<article class="card"><div class="title"><div><h2>Top reti / ASN</h2><span class="hint">provider e reti sorgenti degli alert</span></div></div><div id="asnBars" class="bars bars-wide"></div></article>
+<article id="sourceDirectory" class="card source-directory">
+  <div class="title"><div><h2 id="sourceDirectoryTitle" tabindex="-1">Sorgenti osservate</h2><span class="hint">Alert CrowdSec delle ultime 24 ore</span></div></div>
+  <div id="sourceGroupFilter" class="source-group-filter" hidden>
+    <span id="sourceGroupLabel"></span>
+    <button id="sourceGroupClear" type="button" class="btn">Rimuovi filtro</button>
+  </div>
+  <div class="source-filters">
+    <input id="sourceQuery" type="search" maxlength="120" aria-label="Cerca sorgenti" placeholder="IP, ASN o scenario">
+    <select id="sourceCountry" aria-label="Paese delle sorgenti">
+      <option value="">Tutti i paesi</option>
+    </select>
+    <select id="sourceOrder" aria-label="Ordina sorgenti">
+      <option value="alerts">Più alert</option><option value="recent">Più recenti</option>
+    </select>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Indirizzo IP</th><th>Rete / ASN</th><th>Scenario più frequente</th><th>Alert</th><th>Ultimo alert</th></tr></thead>
+      <tbody id="sourceDirectoryRows"></tbody>
+    </table>
+  </div>
+  <div class="source-pagination">
+    <span id="sourceDirectoryStatus" class="hint" role="status"></span>
+    <div>
+      <button id="sourcePrev" type="button" class="btn" disabled>Indietro</button>
+      <button id="sourceNext" type="button" class="btn" disabled>Avanti</button>
+    </div>
+  </div>
+</article>
+<div class="grid2">
+  <article class="card security-activity">
+    <div class="title"><div><h2>Sorgenti ricorrenti</h2><span class="hint">Fino a 200 alert CrowdSec delle ultime 24 ore</span></div></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>IP</th><th>Alert</th><th>Ultimo alert</th></tr></thead>
+      <tbody id="securityRecurring"></tbody>
+    </table></div>
+  </article>
+  <article class="card security-activity">
+    <div class="title"><div><h2>Raffiche per scenario</h2><span class="hint">Almeno 3 alert dello stesso scenario da almeno 2 IP nello stesso quarto d’ora</span></div></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Scenario e inizio intervallo</th><th>Alert</th><th>IP</th></tr></thead>
+      <tbody id="securityBursts"></tbody>
+    </table></div>
+  </article>
+</div>
+<article class="card recent-alerts"><div class="title"><h2>Alert recenti</h2><span id="securityErrors" class="hint"></span></div><div class="tablewrap"><table><thead><tr><th>Ora</th><th>IP / valore</th><th>Paese</th><th>Scenario</th><th>Decisioni</th></tr></thead><tbody id="alertsRows"></tbody></table></div></article></section>
+
+<section id="sms" class="view"><div class="grid2 sms-grid"><article class="card"><div class="title"><h2>Conversazioni SMS</h2><span id="smsState" class="badge">—</span></div><p id="smsLoadState" class="sms-load-state" role="status" aria-live="polite"></p><div class="toolbar sms-toolbar"><input id="smsSearch" aria-label="Cerca SMS" placeholder="Cerca contatto o testo"><button id="smsNewBtn" class="btn good">Nuovo SMS</button><button id="smsRefreshBtn" class="btn">Aggiorna</button><button id="smsLogBtn" class="btn">Log collector</button></div><form id="smsRecipientForm" class="sms-recipient-form" hidden><label for="smsRecipient">Numero o contatto</label><div><input id="smsRecipient" type="tel" list="smsContacts" maxlength="40" placeholder="+prefisso o numero italiano" required><datalist id="smsContacts"></datalist><button class="btn good" type="submit">Apri</button><button id="smsRecipientCancel" class="btn" type="button">Annulla</button></div><p class="sub">Rubrica condivisa con il telefono. L’invio avviene dal pulsante Invia.</p></form><div id="smsThreads" class="sms-threads"></div></article><article class="card sms-conversation"><div class="title"><h2 id="smsThreadTitle">Seleziona una conversazione</h2><button id="smsCallBtn" class="btn" disabled>Chiama</button><button id="smsDeleteBtn" class="btn danger" disabled>Elimina</button></div><div id="smsMessages" class="sms-messages"><div class="sub">Nessuna conversazione selezionata.</div></div><form id="smsReplyForm" class="sms-compose"><textarea id="smsReplyText" maxlength="1600" placeholder="Scrivi un messaggio…" disabled></textarea><button id="smsReplyBtn" class="btn good" disabled>Invia</button></form></article></div></section>
+
+<section id="diagnostics" class="view">
+<article class="card"><div class="title"><div><h2>Supervisione dei servizi</h2><span class="hint">Riavvio automatico in caso di arresto</span></div></div><div id="unitCheck" class="radio-metric-grid"></div></article>
+<article class="card"><div class="title"><div><h2>Rete e telefonia</h2><span id="imsAge" class="hint">Controllo in corso</span></div><button class="btn" id="imsRefresh">Aggiorna</button></div>
+<div id="imsGrid" class="radio-metric-grid"></div>
+<div class="android-row"><div><strong>Pi Modem · Chiamate e SMS</strong><small>Android 12 o successivi · versione 1.3.1</small></div><a class="btn" href="/download/pi-modem.apk" download="Pi-Modem-1.3.1.apk">Scarica APK</a></div></article><div class="grid2"><article class="card"><div class="title"><h2>Salute generale</h2></div><div id="healthChecks" class="details health-grid"></div></article><article class="card"><div class="title"><h2>Eventi / problemi</h2></div><div id="diagEvents" class="timeline"></div></article></div>
+<article class="card selfheal-diagnostics"><div class="title"><div><h2>Self-Healing · dettaglio</h2><span class="hint">stato orchestratore, failure counter, cooldown e log recente</span></div><button id="selfHealRefresh" class="btn">Aggiorna</button></div><div id="selfHealDiagnostics" class="selfheal-diag-grid"></div><div class="probe-errors-heading"><h3>Ultimi errori delle sonde</h3><p class="hint">Un ultimo errore per sonda, conservato anche dopo il recupero. Apri il dettaglio per leggere l’uscita della sonda.</p></div><div id="selfHealProbeErrors" aria-live="polite"><p class="sub">Dati in raccolta…</p></div><pre id="selfHealFullLog" class="healing-log">Dati in raccolta…</pre></article></section>
+</main><div id="toast" class="toast"></div></div>
+<dialog id="sourceProfileDialog" aria-labelledby="sourceProfileTitle">
+  <header class="source-dialog-header">
+    <div><div class="hint">Sorgente CrowdSec</div><h2 id="sourceProfileTitle">Dettaglio sorgente</h2></div>
+    <form method="dialog"><button type="submit" class="btn" autofocus>Chiudi</button></form>
+  </header>
+  <div id="sourceProfileBody" class="source-profile-body"></div>
+</dialog>
+<div id="modal" class="modalback"><div class="modal"><div class="modalhead"><b id="modalTitle">Dettagli</b><button id="modalClose">×</button></div><div id="modalBody"></div></div></div>
+<script src="/features.js" defer></script><script src="/modules.js" defer></script><script src="/app.js?v=3.11.0-catalog1" defer></script><script src="/insights.js?v=3.11.0" defer></script><script src="/telephone.js?v=3.11.0-layout2" defer></script></body></html>

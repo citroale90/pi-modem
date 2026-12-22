@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta name="telephone-build" content="__TELEPHONE_BUILD__">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Telefono · pi-modem</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="updates.js" defer></script>
+  <script src="rtc.js" defer></script>
+  <script src="presentation.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body class="embedded">
+<svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="m7 3 3 5-2 2a15 15 0 0 0 6 6l2-2 5 3-1 4c-9 1-18-8-17-17z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 5-7 7 7 7M5 12h14"/></symbol>
+  <symbol id="i-delete" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-7-7zM12 9l6 6m0-6-6 6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4M3 12h4M3 17h4"/><circle cx="13" cy="9" r="2"/><path d="M9 17v-1a4 4 0 0 1 8 0v1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+</svg>
+<div class="shell">
+  <header class="topbar">
+    <a href="/" class="brand"><span class="brand-icon"><svg class="icon"><use href="#i-phone"/></svg></span><span>pi-modem<small>CONTROL CENTER</small></span></a>
+    <a href="/" class="back"><svg class="icon"><use href="#i-back"/></svg>Pannello modem</a>
+  </header>
+  <div class="page-heading">
+    <div><p class="eyebrow">IL TUO TELEFONO WEB</p><div class="heading-title"><h1>Telefono</h1><span id="serviceVersion" class="version-tag"></span></div><p class="subtitle">La SIM del modem, con la voce del tuo browser.</p></div>
+    <div class="health" aria-label="Stato del telefono"><span id="modemState">Modem in verifica</span><span id="audioState">Audio in verifica</span><span id="dataState">Internet in verifica</span></div>
+  </div>
+  <p id="updateStatus" class="subtitle" role="status" hidden></p>
+  <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+  <section class="line-overview" aria-label="Linea e avvisi">
+    <div><span>Linea mobile</span><strong id="lineOperator">SIM del modem</strong><small id="lineNetwork">Stato in verifica</small></div>
+    <div><span>Consenso microfono</span><strong id="permissionState">Da verificare</strong><small id="permissionHelp">Si apre solo per chiamate o prove dedicate.</small></div>
+    <div><span>Avvisi su questo dispositivo</span><strong id="alertsState">Da attivare</strong><small id="alertsHelp">Tieni aperto il pannello per riceverli.</small></div>
+  </section>
+  <main class="workspace">
+    <section class="card dial-card" aria-labelledby="callTitle">
+      <div class="card-heading"><h2 id="callTitle">Nuova chiamata</h2><span id="callState" class="badge">In attesa</span></div>
+      <div id="currentCall" hidden>
+        <div class="call-avatar" aria-hidden="true"><svg class="icon"><use href="#i-phone"/></svg></div>
+        <h3 id="callerName"></h3><p id="callerNumber"></p><p id="duration" class="duration">00:00</p><p id="audioNotice" class="hint"></p>
+        <details id="dtmfPanel" class="dtmf-panel" hidden><summary>Tastierino per centralini</summary><div id="dtmfKeys" class="keypad" aria-label="Toni durante la chiamata"></div><output id="dtmfStatus" aria-live="polite"></output></details><div class="call-actions"><button id="answer" class="good" hidden>Rispondi</button><button id="mute" hidden>Silenzia microfono</button><button id="ringMute" hidden>Silenzia suoneria</button><button id="transfer" hidden>Trasferisci</button><button id="hangup" class="danger">Termina</button></div>
+      </div>
+      <form id="dialForm">
+        <label for="number">Chi vuoi chiamare?</label>
+        <div class="number-row"><input id="number" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" placeholder="Inserisci un numero" aria-describedby="numberHelp" required><button id="backspace" type="button" class="icon-button" aria-label="Cancella ultima cifra" title="Cancella ultima cifra"><svg class="icon"><use href="#i-delete"/></svg></button></div>
+        <p id="numberHelp" class="number-help">Fissi e cellulari, in Italia e all’estero.<br>Per l’estero usa <b>+prefisso</b> oppure <b>00prefisso</b>.</p>
+        <div class="keypad" id="keypad" aria-label="Tastierino numerico"></div>
+        <button id="dial" class="good dial" type="submit" disabled><svg class="icon"><use href="#i-phone"/></svg><span>Chiama</span></button>
+        <p class="dial-note">Per i numeri nazionali puoi omettere +39.</p>
+      </form>
+    </section>
+    <section class="card activity-card" aria-label="Cronologia e rubrica">
+      <div class="card-heading activity-heading"><div><p class="eyebrow">LE TUE CONVERSAZIONI</p><h2>Chiamate e contatti</h2></div><button id="newContact" class="icon-button" aria-label="Aggiungi contatto" title="Aggiungi contatto"><svg class="icon"><use href="#i-plus"/></svg></button></div>
+      <div class="tabs" role="tablist" aria-label="Chiamate e contatti"><button id="historyTab" class="tab active" type="button" role="tab" aria-selected="true" aria-controls="historyPanel"><svg class="icon"><use href="#i-clock"/></svg>Recenti<span id="historyCount" class="count">0</span></button><button id="contactsTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="contactsPanel" tabindex="-1"><svg class="icon"><use href="#i-book"/></svg>Rubrica<span id="contactsCount" class="count">0</span></button></div>
+      <div id="historyPanel" class="activity-panel" role="tabpanel" aria-labelledby="historyTab"><div class="history-controls"><label class="sr-only" for="historySearch">Cerca nelle chiamate</label><input id="historySearch" type="search" placeholder="Cerca nome o numero"><div class="history-filters" role="group" aria-label="Filtra chiamate"><button type="button" data-history-filter="all" aria-pressed="true">Tutte</button><button type="button" data-history-filter="in" aria-pressed="false">Ricevute</button><button type="button" data-history-filter="out" aria-pressed="false">Effettuate</button><button type="button" data-history-filter="missed" aria-pressed="false">Perse</button></div><p id="historySummary" class="hint" aria-live="polite"></p></div><div class="missed-toolbar"><span id="missedLabel"></span><button id="readHistory" hidden>Segna come viste</button></div><div id="history" class="rows"><div class="empty-state"><svg class="icon"><use href="#i-clock"/></svg><b>Le tue chiamate, qui</b><p>Troverai le chiamate effettuate, ricevute e perse.</p></div></div></div>
+      <div id="contactsPanel" class="activity-panel" role="tabpanel" aria-labelledby="contactsTab" hidden>
+        <label class="sr-only" for="search">Cerca in rubrica</label><input id="search" class="search" type="search" placeholder="Cerca nome o numero">
+        <form id="contactForm" class="contact-form" hidden><h3 id="contactFormTitle">Nuovo contatto</h3><label for="contactName">Nome</label><input id="contactName" maxlength="80" autocomplete="name" required><label for="contactNumber">Numero</label><input id="contactNumber" type="tel" maxlength="40" autocomplete="tel" placeholder="Numero italiano o internazionale" required><label class="checkbox"><input id="contactFavorite" type="checkbox"><span>Contatto preferito</span></label><div class="inline"><button class="good" type="submit">Salva contatto</button><button id="cancelContact" type="button">Annulla</button></div></form>
+        <div class="contact-tools"><button id="exportContacts">Esporta rubrica</button><button id="importContacts">Importa rubrica</button><input id="contactFile" type="file" accept="application/json,.json" hidden></div><div id="importPreview" class="import-preview" hidden><p id="importSummary"></p><button id="confirmImport" class="good">Importa nuovi contatti</button><button id="cancelImport">Annulla</button></div><div id="contacts" class="rows"></div>
+      </div>
+      <div class="activity-footnote">Una sola rubrica per chiamate e SMS. I preferiti compaiono per primi.</div>
+    </section>
+    <aside class="audio-sidebar" aria-label="Controlli audio">
+      <section class="card browser-audio" aria-labelledby="browserAudioTitle">
+        <div class="card-heading"><h2 id="browserAudioTitle"><svg class="icon"><use href="#i-mic"/></svg>Audio del dispositivo</h2></div>
+        <p id="browserAudioStatus" class="audio-status" aria-live="polite">Il microfono si attiva quando chiami o rispondi.</p>
+        <div class="audio-quality" id="audioQuality" data-state="idle"><span>Qualità collegamento</span><strong id="qualityLabel">In attesa di collegamento</strong><p id="qualityHelp">La qualità verrà misurata durante la prova o la chiamata.</p></div>
+        <details class="device-picker"><summary>Dispositivi audio</summary><label for="microphone">Microfono</label><select id="microphone"><option value="">Predefinito del sistema</option></select><label for="speaker">Altoparlante o cuffie</label><select id="speaker"><option value="">Predefinito del sistema</option></select><button id="refreshDevices">Scegli dispositivi</button><p id="deviceHelp" class="hint"></p></details><div class="mic-level"><span id="micSignalLabel">Microfono</span><meter id="micLevel" min="0" max="32768" value="0" aria-label="Livello microfono"></meter></div>
+        <div class="volume"><label for="volume"><span><svg class="icon"><use href="#i-volume"/></svg>Altoparlante</span><output id="volumeLabel">70%</output></label><input id="volume" type="range" min="0" max="100" step="5" value="70"></div>
+        <div class="audio-actions"><button id="testAudio">Prova collegamento</button><button id="stopTest" class="danger" hidden>Ferma prova</button><button id="testMic">Prova microfono</button><button id="testSpeaker">Prova altoparlante</button><button id="playAudio" class="good" hidden>Ascolta</button><button id="enableAlerts" class="alert-button" aria-pressed="false"><svg class="icon"><use href="#i-bell"/></svg><span>Attiva avvisi</span></button></div>
+        <p class="hint">Prova collegamento verifica la rete con un tono, senza microfono o telefonate.</p>
+        <details id="latencyDetails" class="latency-details" hidden><summary>Tempi audio</summary><p id="latencyStatus"></p><p class="hint">Attese del browser e del ponte audio. Questi valori non misurano il ritardo della rete mobile.</p></details><p class="privacy-note">Il microfono si chiude al termine. Gli avvisi desktop richiedono il pannello aperto, anche in secondo piano.</p>
+      </section>
+      <details class="card settings-card">
+        <summary><span><svg class="icon"><use href="#i-settings"/></svg>Audio e suoneria</span><svg class="icon chevron"><use href="#i-chevron"/></svg></summary>
+        <form id="settingsForm"><label for="gain">Sensibilità microfono <output id="gainLabel">100%</output></label><input id="gain" type="range" min="0" max="200" step="5" value="100"><label for="ringVolume">Volume avvisi <output id="ringLabel">40%</output></label><input id="ringVolume" type="range" min="0" max="100" step="5" value="40"><div class="ring-preview"><button id="testRing" type="button"><svg class="icon"><use href="#i-bell"/></svg><span>Prova nel browser</span></button><p id="ringPreviewStatus" class="hint" role="status" aria-live="polite">Ascolta la suoneria di questo browser al volume scelto, anche nella fascia silenziosa. La prova non attiva gli avvisi.</p></div><div class="ring-preview"><button id="testLocalRing" type="button"><svg class="icon"><use href="#i-bell"/></svg><span>Prova sul Raspberry</span></button><p id="localRingPreviewStatus" class="hint" role="status" aria-live="polite">Riproduce la suoneria originale dalla scheda audio del Raspberry per quattro secondi, senza chiamare.</p></div><label class="checkbox"><input id="quiet" type="checkbox"><span>Silenzia gli avvisi di notte</span></label><div class="times"><label>Dalle<input id="quietStart" type="time" value="21:00" required></label><label>Alle<input id="quietEnd" type="time" value="09:00" required></label></div><p class="hint">Orario di Roma. Le chiamate restano visibili anche nella fascia silenziosa.</p><button class="good" type="submit">Salva impostazioni</button></form>
+      </details>
+      <p class="local-ring-note"><svg class="icon"><use href="#i-bell"/></svg><span id="localRingState">Suoneria sul Raspberry in verifica.</span></p>
+    </aside>
+  </main>
+  <audio id="remoteAudio" autoplay></audio>
+  <footer><span>pi-modem · Telefono web <span id="version"></span></span><span>Microfono e altoparlante di questo dispositivo</span></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,29 @@
+services:
+  sms-service:
+    profiles: [sms]
+    container_name: ${PDM_NAME_SMS_SERVICE:-pdm-sms-service}
+    image: localhost/pi-modem-sms:local
+    build: ./services/sms-service
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      SMS_DIR: /sms/threads
+      PDM_SMS_PURGE: "${PDM_SMS_PURGE:-false}"
+    volumes:
+      - /run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro
+      - sms_threads:/sms/threads
+      - sms_logs:/var/log
+      - sms_state:/var/lib/sms-collector
+    healthcheck:
+      test: ["CMD-SHELL", "test -e /var/log/sms-collector.heartbeat && test $$(( $$(date +%s) - $$(stat -c %Y /var/log/sms-collector.heartbeat) )) -lt 120"]
+      interval: 35s
+      timeout: 4s
+      retries: 3
+  modem-ui:
+    volumes:
+      - sms_threads:/sms/threads
+      - sms_logs:/sms/data:ro
+volumes:
+  sms_threads: {}
+  sms_logs: {}
+  sms_state: {}

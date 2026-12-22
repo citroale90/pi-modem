@@ -1,0 +1,15 @@
+services:
+  moonlight-web:
+    profiles: [stream]
+    container_name: ${PDM_NAME_TERMIX_MOONLIGHT_WEB:-pdm-termix-moonlight-web}
+    image: docker.io/mrcreativ3001/moonlight-web-stream:latest
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      BIND_ADDRESS: 127.0.0.1:18089
+      TZ: ${TZ:-Etc/UTC}
+      WEBRTC_PORT_RANGE: "${PDM_RTC_PORTS:-40000:40100}"
+      WEBRTC_NAT_1TO1_HOST: "${PDM_RTC_HOST:-}"
+    volumes: [moonlight_data:/moonlight-web/server]
+volumes:
+  moonlight_data: {}

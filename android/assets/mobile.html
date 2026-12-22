@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="it"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>Pi Modem · Chiamate e SMS</title>
+<link rel="stylesheet" href="mobile.css">
+<script defer src="rtc.js"></script><script defer src="mobile.js"></script>
+</head><body>
+<svg xmlns="http://www.w3.org/2000/svg" class="lib" aria-hidden="true">
+<symbol id="phone" viewBox="0 0 24 24"><path d="M7.4 3H4.6C3.5 3 2.9 4.1 3 5.2c.9 8.3 7.5 15 15.8 15.8 1.1.1 2.2-.5 2.2-1.6v-3c0-.7-.5-1.2-1.1-1.4l-3.8-1.1-2.2 2c-2.6-1.2-4.7-3.3-5.8-5.8l2-2.2L9 4.1C8.8 3.4 8.1 3 7.4 3Z"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M6 4h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H9l-6 3V7a3 3 0 0 1 3-3Z M7.5 9h9m-9 5H13"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0Z"/></symbol>
+<symbol id="pad" viewBox="0 0 24 24"><path stroke-width="4" d="M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M5 19h.01M12 19h.01M19 19h.01"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+<symbol id="send" viewBox="0 0 24 24"><path d="M3 3l18 9-18 9 2-9-2-9Zm2 9h16"/></symbol>
+<symbol id="erase" viewBox="0 0 24 24"><path d="M9 5h12v14H9l-7-7 7-7Zm2 4 6 6m0-6-6 6"/></symbol>
+<symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="m4 16 14-14 4 4-14 14-5 1Z M15 5l4 4"/></symbol>
+</svg>
+<audio id="remote" autoplay playsinline></audio>
+<div id="shell">
+<button id="resume" hidden>Chiamata in corso</button>
+<p id="selfIncoming" role="status" hidden>Stai chiamando il Pi · Squillo disattivato solo qui</p>
+<p id="offline" role="status" hidden></p>
+<section id="lists">
+<header><h1 id="title">Chiamate</h1><button id="options" aria-label="Impostazioni" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 18h10m4 0h4M3 12h1m4 0h13"/><circle cx="11" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg></button><button class="primary" id="create"></button></header>
+<label class="search"><svg><use href="#search"/></svg><input id="query" type="search" placeholder="Cerca nome o numero" aria-label="Cerca"></label>
+<div id="importBar" hidden><a href="android-sync">Sincronizza da Android</a><a href="android-update">Aggiornamenti</a></div>
+<small id="synced" hidden></small><div id="filters"><button id="all" aria-pressed="true">Tutte</button><button id="miss" aria-pressed="false">Perse</button><button id="seen" hidden>Segna come viste</button></div>
+<div class="scroll" id="rows"></div>
+</section>
+<section id="keyboard" hidden>
+<header><h1>Tastierino</h1><button id="myNumber" aria-haspopup="dialog">Il mio numero</button></header>
+<div id="keysWrap" class="scroll"><div class="num"><input id="number" maxlength="32" inputmode="none" type="tel" placeholder="Numero" aria-label="Numero da chiamare"><button id="eraseBtn" aria-label="Cancella cifra"><svg><use href="#erase"/></svg></button></div>
+<p id="selfWarning" role="status" hidden>È il tuo numero. Chiamata bloccata.</p>
+<div id="matches" hidden></div><div class="keys" id="digits"></div>
+<div class="actions"><button id="saveNumber" aria-label="Salva numero"><svg><use href="#book"/></svg></button><button class="primary" id="dial" disabled><svg><use href="#phone"/></svg> Chiama</button><button id="textNumber" aria-label="Scrivi SMS"><svg><use href="#chat"/></svg></button></div>
+</div></section>
+<section id="thread" hidden>
+<header><button id="leave" aria-label="Indietro"><svg><use href="#back"/></svg></button><div class="text"><strong id="recipient"></strong><small id="address"></small></div><button id="remove" aria-label="Elimina conversazione"><svg><use href="#bin"/></svg></button><button id="fromChat" aria-label="Prepara chiamata"><svg><use href="#phone"/></svg></button></header>
+<div id="bubbles" aria-label="Messaggi" class="scroll"></div>
+<div id="smsInfo"><span id="sent" role="status"></span><span id="counter"></span></div><div id="compose"><textarea id="draft" rows="1" maxlength="1600" placeholder="Messaggio SMS" aria-label="Messaggio SMS"></textarea><button class="primary" id="sendBtn" aria-label="Invia SMS" disabled><svg><use href="#send"/></svg></button></div>
+</section>
+<nav aria-label="Navigazione">
+<button data-tab="calls" aria-current="page"><svg><use href="#phone"/></svg>Chiamate<b id="missed" hidden></b></button>
+<button data-tab="sms"><svg><use href="#chat"/></svg>SMS<b id="unread" hidden></b></button>
+<button data-tab="book"><svg><use href="#book"/></svg>Rubrica</button>
+<button data-tab="keys"><svg><use href="#pad"/></svg>Tastierino</button>
+</nav>
+</div>
+<section id="live" hidden>
+<div id="callInfo"><button id="mini">Riduci chiamata</button><div id="callFace" class="avatar"></div>
+<h2 id="caller"></h2><p id="callNumber"></p><strong id="phase"></strong>
+<p id="remoteLabel" role="status" hidden>Chiamata gestita da un altro dispositivo</p><p id="format" hidden></p><p id="quality"></p>
+<button id="listen" hidden>Ascolta</button></div>
+<div class="keys" id="tones" hidden></div>
+<div id="callTools" class="actions"><button id="transfer" hidden>Trasferisci</button><button id="mute" hidden>Silenzia</button><button id="toneBtn" aria-controls="tones" aria-expanded="false" hidden>Toni</button><button id="silence" hidden>Silenzia squillo</button></div>
+<div id="callActions" class="actions"><button id="end" class="danger">Termina</button><button id="answer" class="primary">Rispondi</button></div>
+</section>
+<dialog id="prefs"><h2>Impostazioni</h2>
+<p id="connection"></p>
+<label>Tema<select id="theme"><option value="auto">Come il telefono</option><option value="light">Chiaro</option><option value="dark">Scuro</option></select></label>
+<label class="toggle"><input id="identity" type="checkbox">Mostra nome, numero e foto a schermo bloccato</label>
+<p>La foto resta su questo telefono. Gli avvisi rispettano le impostazioni di Android.</p>
+<button id="shortcuts">Composizione rapida</button><button class="primary" id="done">Fine</button></dialog>
+<dialog id="question"><h2 id="askTitle"></h2><p id="askInfo"></p><div class="actions"><button id="no">Annulla</button><button id="yes">Conferma</button></div></dialog>
+<dialog id="speed"><h2>Composizione rapida</h2><p>Tieni premuto un tasto da 2 a 9 per preparare una chiamata. Conferma con Chiama.</p><div id="bindings"></div><button id="doneSpeed" class="primary">Fine</button></dialog>
+<dialog id="personal" aria-labelledby="personalTitle">
+<form id="personalForm" novalidate>
+<h2 id="personalTitle">Il mio numero</h2>
+<p>Inserisci il numero di questo cellulare. L’app blocca le chiamate verso di te e resta silenziosa quando chiami il Pi da questo numero.</p>
+<label for="personalNumber">Numero del cellulare
+<input type="tel" id="personalNumber" inputmode="tel" autocomplete="off" maxlength="40" placeholder="+39 333 123 4567" aria-describedby="personalHint personalError"></label>
+<p id="personalHint">Vale solo qui. Gli altri dispositivi continuano a squillare. Senza prefisso si usa +39.</p>
+<p id="personalError" role="alert" hidden></p>
+<div class="actions"><button type="button" id="cancelNumber">Annulla</button><button type="submit" class="primary">Salva</button></div>
+<button type="button" id="clearNumber" hidden>Rimuovi il blocco</button>
+</form>
+</dialog>
+<dialog id="editor"><form id="form">
+<h2 id="formTitle"></h2><label id="nameField">Nome<input id="contactName" autocomplete="off" maxlength="80"></label>
+<label>Numero<input id="contactNumber" type="tel" placeholder="+39…" autocomplete="off" maxlength="32" required></label>
+<label id="favField"><input type="checkbox" id="favorite"> Preferito</label>
+<div id="choices" class="scroll"></div>
+<div class="actions"><button type="button" id="cancel">Annulla</button><button class="primary" id="confirm">Continua</button></div>
+</form></dialog>
+<dialog id="deleteChat"><h2>Eliminare la conversazione?</h2><p id="deleteInfo"></p><p>Verrà eliminata dal Pi per tutti i dispositivi.</p><div class="actions"><button id="keep">Annulla</button><button id="deleteYes" class="danger">Elimina</button></div></dialog>
+<p id="toast" role="status" hidden></p>
+</body></html>

@@ -1,0 +1,18 @@
+services:
+  eth-server:
+    profiles: [router]
+    image: localhost/pi-modem-router:local
+    build: ./services/eth-server
+    container_name: ${PDM_NAME_ETH_SERVER:-pdm-eth-server}
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    restart: "no"
+    environment:
+      PDM_ROUTER_CONFIRM: "${PDM_ROUTER_CONFIRM:-no}"
+      LAN: ${PDM_LAN:-}
+      CIDR: ${PDM_LAN_CIDR:-}
+      WAN: ${PDM_WWAN:-wwan0}
+      DNS: "${PDM_DNS:-1.1.1.1,9.9.9.9}"
+    volumes: [router_leases:/var/lib/misc]
+volumes:
+  router_leases: {}

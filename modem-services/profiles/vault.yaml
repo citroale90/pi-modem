@@ -1,0 +1,15 @@
+services:
+  vaultwarden:
+    profiles: [vault]
+    container_name: ${PDM_NAME_VAULTWARDEN:-pdm-vaultwarden}
+    image: docker.io/vaultwarden/server:latest
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${PDM_VAULT_URL:-http://localhost:18800}
+      SIGNUPS_ALLOWED: "${PDM_VAULT_SIGNUPS:-false}"
+      INVITATIONS_ALLOWED: "false"
+      UMASK: "077"
+    ports: ["127.0.0.1:18800:80"]
+    volumes: [vault_data:/data]
+volumes:
+  vault_data: {}

@@ -1,0 +1,22 @@
+{
+    auto_https off
+    admin 127.0.0.1:2019
+    servers {
+        protocols h1 h2
+    }
+}
+http://:{$PDM_PROXY_PORT:8899} {
+    bind 127.0.0.1
+    log {
+        output file /var/log/caddy/access.log
+        format json
+    }
+    @other not host localhost 127.0.0.1
+    respond @other 403
+    handle_path /telefono/* {
+        reverse_proxy {$PDM_VOICE_TARGET:127.0.0.1:1}
+    }
+    handle {
+        reverse_proxy 127.0.0.1:{$PDM_HTTP_PORT:8900}
+    }
+}
