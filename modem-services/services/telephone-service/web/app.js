@@ -567,7 +567,7 @@ function renderHistory(){
     const key=TelephoneUI.dateKey(entry.started);
     if(key!==day){day=key;const heading=document.createElement('h3');heading.className='history-day';heading.textContent=TelephoneUI.dayLabel(entry.started);$('history').append(heading);}
     const contact=state.contacts.find(c=>c.number===entry.number),title=contact?.name||entry.name||entry.number||'Numero privato';
-    const clock=new Date(entry.started*1000).toLocaleTimeString('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'});
+    const clock=new Date(entry.started*1000).toLocaleTimeString('it-IT',{timeZone:'__PI_TIMEZONE__',hour:'2-digit',minute:'2-digit'});
     const description=(entry.direction==='in'?'Ricevuta':'Effettuata')+' · '+clock+' · '+(outcomes[entry.outcome]||(entry.ended?'Conclusa':'In corso'))+(entry.connected?' · '+duration(entry.duration):'');
     const row=listRow(title,description,entry.number,{incoming:entry.direction==='in',missed:entry.outcome==='missed'});
     if(entry.number){

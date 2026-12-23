@@ -2,8 +2,7 @@ services:
   caddy:
     profiles: [proxy]
     container_name: ${PDM_NAME_CADDY:-pdm-caddy}
-    build: ./services/caddy
-    image: localhost/pi-modem-caddy:local
+    image: docker.io/library/caddy:2-alpine
     restart: unless-stopped
     network_mode: host
     environment:

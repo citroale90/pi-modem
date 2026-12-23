@@ -9,8 +9,10 @@ import java.util.UUID;
 import org.json.*;
 
 final class Pi {
-    static JSONObject fetch(String path,JSONObject body)throws Exception{
-        HttpsURLConnection c=(HttpsURLConnection)new URL(Listener.BASE+path).openConnection();
+    static JSONObject fetch(Context owner,String path,JSONObject body)throws Exception{
+        Server server=Server.of(owner);
+        if(!server.active())throw new IOException("Server non configurato o cambiato");
+        HttpsURLConnection c=(HttpsURLConnection)new URL(server.base+path).openConnection();
         c.setConnectTimeout(5000);c.setReadTimeout(path.endsWith("/send")?95000:17000);
         c.setInstanceFollowRedirects(false);c.setUseCaches(false);
         c.setRequestProperty(path.startsWith("/telefono/")?"X-Telephone-UI":"X-Modem-UI","1");
@@ -30,6 +32,7 @@ final class Pi {
                     if(data.size()+n>4194304)throw new IOException();
                     data.write(buf,0,n);
                 }
+                if(!server.active())throw new IOException("Server cambiato");
                 return new JSONObject(data.toString("UTF-8"));
             }
         }finally{c.disconnect();}
@@ -40,7 +43,7 @@ final class Pi {
         return !n.startsWith("+")&&n.length()>=9?BuildOrigin.PREFIX+n:n;
     }
     static Intent panel(Context c,String op,String id){
-        return new Intent(c,Panel.class).setAction(op).putExtra("key",id)
+        return new Intent(c,Panel.class).putExtra("scope",Server.of(c).scope).setAction(op).putExtra("key",id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
     }
 }

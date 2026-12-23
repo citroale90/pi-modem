@@ -26,7 +26,7 @@ def _dns_servers():
     return out
 
 async def get_network_summary()->dict:
-    wanted=[x.strip() for x in os.environ.get('NETWORK_INTERFACES','wwan0,eth1,br0').split(',') if x.strip()]
+    wanted=[x.strip() for x in os.environ.get('NETWORK_INTERFACES','wwan0,eth0').split(',') if x.strip()]
     raw, routes = await asyncio.gather(_run('ip','-j','address','show'), _run('ip','-j','route','show','default'))
     if not raw:return {'interfaces':[],'error':'iproute2 non disponibile o comando fallito','ts':time.time()}
     try:data=json.loads(raw)

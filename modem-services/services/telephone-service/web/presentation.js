@@ -1,6 +1,6 @@
 'use strict';
 const TelephoneUI = (() => {
-  const dateKey = stamp => new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(stamp * 1000));
+  const dateKey = stamp => new Intl.DateTimeFormat('en-CA', {timeZone:'__PI_TIMEZONE__',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(stamp * 1000));
   function dayLabel(stamp, now = Date.now() / 1000) {
     const key = dateKey(stamp);
     if (key === dateKey(now)) return 'Oggi';
@@ -8,7 +8,7 @@ const TelephoneUI = (() => {
     const [year, month, day] = dateKey(now).split('-').map(Number);
     const yesterday = Date.UTC(year, month - 1, day - 1, 12) / 1000;
     if (key === dateKey(yesterday)) return 'Ieri';
-    return new Intl.DateTimeFormat('it-IT', {timeZone:'Europe/Rome',day:'numeric',month:'long',year:'numeric'}).format(new Date(stamp * 1000));
+    return new Intl.DateTimeFormat('it-IT', {timeZone:'__PI_TIMEZONE__',day:'numeric',month:'long',year:'numeric'}).format(new Date(stamp * 1000));
   }
   function filterHistory(entries, contacts, filter, query) {
     const q = String(query || '').trim().toLocaleLowerCase('it-IT');
@@ -23,7 +23,7 @@ const TelephoneUI = (() => {
   function quiet(settings, now = new Date()) {
     const p = settings || {};
     if (!p.quiet_enabled || p.quiet_start === p.quiet_end) return false;
-    const clock = new Intl.DateTimeFormat('it-IT', {timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit',hour12:false}).format(now);
+    const clock = new Intl.DateTimeFormat('it-IT', {timeZone:'__PI_TIMEZONE__',hour:'2-digit',minute:'2-digit',hour12:false}).format(now);
     return p.quiet_start < p.quiet_end ? clock >= p.quiet_start && clock < p.quiet_end : clock >= p.quiet_start || clock < p.quiet_end;
   }
   function localAudioError(error) {

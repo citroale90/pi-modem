@@ -21,7 +21,7 @@ services:
       WWAN_DATA_INTERFACE: ${PDM_WWAN:-wwan0}
       WWAN_CONTROL_PORT: ${PDM_CONTROL_PORT:-cdc-wdm0}
     volumes:
-      - ./config/catalog.awk:/etc/pi-modem/catalog/catalog.awk:ro
+      - ${PDM_AWK_FILE:-./config/catalog.awk}:/etc/pi-modem/catalog/catalog.awk:ro
       - ${PDM_SERVICES_FILE:-./config/services.env}:/etc/pi-modem/catalog/services.env:ro
       - ${PDM_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
       - healing_state:/var/lib/self-healing

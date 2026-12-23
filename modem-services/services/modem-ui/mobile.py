@@ -17,7 +17,7 @@ from contextlib import closing
 LOG = logging.getLogger(__name__)
 FIELDS = ('lte_rsrp','lte_snr','lte_rsrq','nr_rsrp','nr_snr','nr_rsrq')
 DB = Path('/app/data/monitor-390.sqlite')
-ROME = ZoneInfo('Europe/Rome')
+ZONE = ZoneInfo(os.getenv('TZ','Etc/UTC'))
 
 
 def db():
@@ -153,7 +153,7 @@ def quiet(s,clock=None):
     settings=s.get('settings') or {}
     if s.get('ring_muted') or settings.get('ring_volume')==0:return True
     if not settings.get('quiet_enabled'):return False
-    clock=clock or datetime.datetime.now(ROME).strftime('%H:%M')
+    clock=clock or datetime.datetime.now(ZONE).strftime('%H:%M')
     a,b=settings.get('quiet_start',''),settings.get('quiet_end','')
     return a!=b and (a<=clock<b if a<b else clock>=a or clock<b)
 

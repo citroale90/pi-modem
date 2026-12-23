@@ -1,0 +1,4 @@
+services:
+  caddy:
+    image: localhost/pi-modem-caddy:local
+    build: ./services/caddy

@@ -1,4 +1,4 @@
-FROM library/debian:trixie-slim
+FROM docker.io/library/debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
     modemmanager python3 bash coreutils util-linux psmisc grep sed gawk procps ca-certificates \
     && rm -rf /var/lib/apt/lists/* \

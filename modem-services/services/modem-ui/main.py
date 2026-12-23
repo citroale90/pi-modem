@@ -23,6 +23,7 @@ import system_source
 import security_source
 from alert_insights import normalize_ip
 import host_source
+import demo_source
 import sms_source
 import mobile
 import monitor
@@ -87,12 +88,13 @@ def features():
 
 
 def demo():
-    return service._publish({
-        "ts":time.time(),"errors":[],"action":None,"demo":True,"ui_uptime":round(time.time()-service.started_at),
-        "status":{"state":"connected","access_tech":["lte","5g"],"operator":"Demo","packet_service":"attached"},
-        "signal":{"lte":{"rsrp":-87,"rsrq":-10,"snr":13},"nr5g":{"rsrp":-92,"rsrq":-9,"snr":16}},
-        "cell":{"lte":{"band":"B3"},"nr5g":{"band":"n78"}},"at":{"available":False},"radio":{}
-    })
+    now = time.time()
+    if not service.history:
+        size = min(360, service.history.maxlen - 1)
+        service.history.extend(demo_source.history(now, size, POLL_INTERVAL))
+    snap = demo_source.sample(now)
+    snap["ui_uptime"] = round(now - service.started_at)
+    return service._publish(snap)
 
 
 @app.middleware("http")
@@ -149,7 +151,8 @@ async def shutdown():
             with contextlib.suppress(asyncio.CancelledError):
                 await task
     with contextlib.suppress(sqlite3.Error,OSError):
-        await asyncio.to_thread(daily.write)
+        if live:
+            await asyncio.to_thread(daily.write)
 
 
 async def _poll_and_push():
@@ -160,9 +163,10 @@ async def _poll_and_push():
             snap = await service.snapshot() if live else demo()
             # A sample with no radio or Internet still establishes poller progress.
             poll_beat = time.monotonic()
-            snap["link_events"] = link_events.snapshot()
+            snap["link_events"] = link_events.snapshot() if live else {}
             try:
-                await asyncio.to_thread(daily.store,snap['point'])
+                if live:
+                    await asyncio.to_thread(daily.store,snap['point'])
             except (OSError,sqlite3.Error):
                 log.warning("Storico giornaliero non salvato")
             try:
@@ -219,12 +223,12 @@ def android_app():
         raise HTTPException(404, "APK non installato")
     return FileResponse(apk,
                         media_type="application/vnd.android.package-archive",
-                        filename="Pi-Modem-1.3.1.apk")
+                        filename="Pi-Modem-1.4.0.apk")
 
 
 @app.get("/api/radio/day")
 def radio_day():
-    return daily.read()
+    return daily.read() if live else demo_source.day(time.time())
 
 
 @app.get("/api/line/diagnostics")
@@ -249,12 +253,14 @@ async def api_history():
 
 @app.get("/api/network")
 async def api_network():
+    if not live:
+        return demo_source.network(os.getenv("WWAN_INTERFACE","wwan0"), os.getenv("PDM_LAN","eth0"))
     return await system_source.get_network_summary()
 
 
 @app.get("/api/system")
 async def api_system():
-    return await host_source.snapshot()
+    return await host_source.snapshot() if live else demo_source.system()
 
 
 @app.get("/api/self-healing")
@@ -326,7 +332,7 @@ def sms_alerts(request: Request):
 
 @app.get("/api/android/version")
 def android_version():
-    return {"version":"1.3.1","code":131}
+    return {"version":"1.4.0","code":140}
 
 @app.get("/api/sms/unread")
 def unread_total():

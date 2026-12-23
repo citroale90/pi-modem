@@ -14,11 +14,11 @@ const moduleFor = {
     if(!enabled(moduleFor[name])) omit('[data-view="'+name+'"],#'+name);
   }
   if(!enabled('management')) omit('#ovDocker,#criticalServices',true);
-  if(!enabled('security')) omit('#ovSecurity,#securityState,#scenarioBars,#overviewSecurityActivity',true);
+  if(!enabled('security')) omit('#unitCheck,#ovSecurity,#securityState,#scenarioBars,#overviewSecurityActivity',true);
   if(!enabled('recovery')) omit('#selfHealBadge,.selfheal-diagnostics',true);
   if(!enabled('voice')) omit('#imsRefresh',true);
   if(!PDM.apk) omit('.android-row');
-  if(!PDM.actions) omit('#reconnectBtn,#resetBtn,#speedBtn');
+  if(!PDM.actions) omit('#reconnectBtn,#resetBtn,#speedBtn,#manualNote');
   if(!PDM.live){
     document.querySelector('h1').textContent='Pi Modem · Demo';
     omit('#ovSpeed,#speedBtn,#openSpeed',true);

@@ -4,7 +4,7 @@ WORKDIR /build
 COPY app/pcm-arm.c build-pcm.sh ./
 RUN sh build-pcm.sh
 
-FROM library/debian:trixie-slim
+FROM docker.io/library/debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends tini \
     python3 python3-venv adb libqmi-glib5 alsa-utils iproute2 ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/*
@@ -14,7 +14,7 @@ RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -r /ap
 COPY app /app/app
 COPY --from=audio /build/pcm-arm /app/app/pcm-arm
 COPY web /app/web
-RUN mkdir -p /app/assets && python3 app/tone.py
+RUN mkdir -p /app/assets && python3 app/tone.py && chmod -R a+rX /app/app /app/web /app/assets
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Etc/UTC
 EXPOSE 5000
 RUN /usr/bin/tini --version

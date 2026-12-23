@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM docker.io/willfarrell/autoheal:latest AS autoheal_release
-FROM library/alpine:3.24
+FROM docker.io/library/alpine:3.24
 RUN apk add --no-cache ca-certificates curl jq
 COPY --from=autoheal_release /docker-entrypoint /docker-entrypoint
 ENV AUTOHEAL_CONTAINER_LABEL="autoheal"

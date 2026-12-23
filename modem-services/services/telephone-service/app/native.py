@@ -441,7 +441,7 @@ class Controller:
                 return
             if self.call['owned'] and mine['state']==3 and not self.call.get('_audio_enabled'):
                 self.start_call_audio()
-            should_ring = mine['state'] in (2,7) and not self.ring_muted and self.preferences['ring_volume']>0 and not quiet_at(self.preferences,datetime.datetime.now(ZoneInfo('Europe/Rome')).strftime('%H:%M'))
+            should_ring = mine['state'] in (2,7) and not self.ring_muted and self.preferences['ring_volume']>0 and not quiet_at(self.preferences,datetime.datetime.now(ZoneInfo(os.getenv('TZ','Etc/UTC'))).strftime('%H:%M'))
             if self.ring and self.ring.stop.is_set():
                 failed = self.ring
                 self.ring = None

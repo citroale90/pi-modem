@@ -155,6 +155,8 @@ dialog{max-height:88%;overflow:auto}
 dialog select{appearance:auto;min-width:0;max-width:100%;background:var(--panel);color:var(--fg);padding:10px;border:none;border-radius:14px;min-height:44px;font:inherit}
 #bindings label,#prefs label{display:flex;flex-direction:row;align-items:center;gap:14px;margin:9px 0}
 #bindings select,#prefs select{flex:1}
+#server{display:block;color:var(--accent);font-weight:600;text-decoration:none;padding:10px 0}
+#server span{display:block;font-size:14px;overflow-wrap:anywhere;color:var(--muted);margin-top:5px}
 #prefs input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
 #prefs p,#speed p,#question p{font-size:14px;line-height:1.45;margin:12px 0;color:var(--muted)}
 #done,#doneSpeed{width:100%;margin-top:12px}

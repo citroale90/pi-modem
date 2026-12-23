@@ -1,7 +1,13 @@
 """Unprivileged HTTP/UI; no direct device, private-key, or database access."""
 import json
 import os
+import re
+from zoneinfo import ZoneInfo
 from domain import PREFIX
+ZONE = os.getenv("TZ","Etc/UTC")
+if not re.fullmatch(r"[a-zA-Z0-9_+./-]+", ZONE):
+    raise ValueError("TZ non valido")
+ZoneInfo(ZONE)
 STUN_PORT=os.getenv("PDM_STUN_PORT","")
 if STUN_PORT and (not STUN_PORT.isascii() or not STUN_PORT.isdecimal() or not 1<=int(STUN_PORT)<=65535):
     raise ValueError("PDM_STUN_PORT non valida")
@@ -117,7 +123,8 @@ class Handler(BaseHTTPRequestHandler):
         if path not in files:
             return self.respond(404,{'error':'Pagina non trovata'})
         file=WEB/files[path]
-        body=file.read_bytes().replace(b"+39",PREFIX.encode()).replace(b"PDM_STUN_PORT",STUN_PORT.encode())
+        body = file.read_bytes().replace(b"+39", PREFIX.encode())
+        body = body.replace(b"PDM_STUN_PORT", STUN_PORT.encode()).replace(b"__PI_TIMEZONE__", ZONE.encode())
         if file.name=='index.html':body=body.replace(b'__TELEPHONE_BUILD__',web_build().encode())
         return self.respond(200,body,(mimetypes.guess_type(file.name)[0] or 'application/octet-stream')+'; charset=utf-8')
 

@@ -9,6 +9,7 @@ import android.content.*;
 import android.graphics.drawable.GradientDrawable;
 
 public final class Incoming extends Activity {
+    Server server;
     private String key;
     private TextView title,number;
     private ImageView photo;
@@ -17,7 +18,7 @@ public final class Incoming extends Activity {
         if(!Listener.prefs(this).getBoolean("identity",false))return;
         new Thread(()->{
             try{
-                org.json.JSONObject data=Pi.fetch("/telefono/api/incoming",null);
+                org.json.JSONObject data=Pi.fetch(this,"/telefono/api/incoming",null);
                 if(!key.equals(data.optString("token"))||!Listener.isRinging(key))return;
                 String n=data.optString("number",""),name=data.optString("name","");
                 android.net.Uri uri=n.isEmpty()?null:Book.photo(this,n);
@@ -56,7 +57,9 @@ public final class Incoming extends Activity {
         return b;
     }
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);key=getIntent().getStringExtra("key");
+        super.onCreate(b);server=Server.get(this);
+        if(!server.active()||!server.scope.equals(getIntent().getStringExtra("scope"))){finish();return;}
+        key=getIntent().getStringExtra("key");
         if(!Listener.isRinging(key)){finish();return;}
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         setShowWhenLocked(true);setTurnScreenOn(true);

@@ -17,8 +17,9 @@ read_setting() {
 host="${PDM_HOST:-$(read_setting PDM_HOST)}"
 prefix="${PDM_PREFIX:-$(read_setting PDM_PREFIX)}"
 prefix="${prefix:-+39}"
-if [[ ! "$host" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ || "${#host}" -gt 253 || ! "$prefix" =~ ^\+[1-9][0-9]{0,2}$ ]]; then
- echo "Servono PDM_HOST (solo il nome DNS minuscolo) e un PDM_PREFIX valido" >&2
+if [[ "$host" == localhost ]]; then host=""; fi
+if [[ -n "$host" && ! "$host" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ || "${#host}" -gt 253 || ! "$prefix" =~ ^\+[1-9][0-9]{0,2}$ ]]; then
+ echo "Verifica PDM_HOST (dominio minuscolo facoltativo) e PDM_PREFIX" >&2
  exit 2
 fi
 printf 'package org.pimodem.client;\nfinal class BuildOrigin { static final String HOST="%s", PREFIX="%s"; }\n' "$host" "$prefix" > "$out/BuildOrigin.java"
@@ -28,7 +29,13 @@ if [[ -n "$stun" ]] && { [[ ! "$stun" =~ ^[1-9][0-9]{0,4}$ ]] || (( stun > 65535
  echo "PDM_STUN_PORT non valida" >&2
  exit 2
 fi
-sed "s/PDM_STUN_PORT/$stun/g" assets/rtc.js > "$out/assets/rtc.js"
+zone="${TZ_FOR_MODEM:-$(read_setting TZ)}"
+zone="${zone:-Etc/UTC}"
+if [[ ! "$zone" =~ ^[a-zA-Z0-9_+./-]+$ || "$zone" == *..* || "$zone" == /* || ! -f "/usr/share/zoneinfo/$zone" ]]; then
+ echo "Fuso orario TZ non valido" >&2
+ exit 2
+fi
+sed -e "s/PDM_STUN_PORT/$stun/g" -e "s|__PI_TIMEZONE__|$zone|g" assets/rtc.js > "$out/assets/rtc.js"
 for asset in mobile.html mobile.js; do
  sed "s/+39/$prefix/g" "assets/$asset" > "$out/assets/$asset"
 done

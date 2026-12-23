@@ -14,7 +14,10 @@ import javax.net.ssl.HttpsURLConnection;
 import java.util.concurrent.*;
 
 public final class Listener extends Service {
-    static final String BASE="https://"+BuildOrigin.HOST;
+    Server server;
+    static boolean callBusy(){
+        return !ringing.isEmpty()||running&&!"".equals(phaseNow)&&!"idle".equals(phaseNow);
+    }
     static final String CALL="calls-v1", SILENT="quiet-v1", MONITOR="listen-v1", MISSED="missed-v1";
     static final int SERVICE_ID=51, RING_ID=52, MISSED_ID=53, TEST_ID=RING_ID;
     private static volatile String phaseNow="";
@@ -65,7 +68,7 @@ public final class Listener extends Service {
     private final Object retry=new Object();
     private final android.net.ConnectivityManager.NetworkCallback networks=new android.net.ConnectivityManager.NetworkCallback(){
         @Override public void onAvailable(android.net.Network n){
-            if(stopping)return;
+            if(stopping||!server.active())return;
             HttpsURLConnection conn=http;
             if(conn!=null&&lastContact!=0)conn.disconnect();
             synchronized(retry){retry.notifyAll();}
@@ -76,7 +79,7 @@ public final class Listener extends Service {
     private boolean silent;
     private int missed=-1;
 
-    static SharedPreferences prefs(Context c){return c.getSharedPreferences("alerts",MODE_PRIVATE);}
+    static SharedPreferences prefs(Context c){return c.getSharedPreferences("alerts"+Server.of(c).scope,MODE_PRIVATE);}
     static void channels(Context c){
         NotificationManager m=c.getSystemService(NotificationManager.class);
         NotificationChannel live=new NotificationChannel(MONITOR,"Collegamento al Pi",NotificationManager.IMPORTANCE_LOW);
@@ -99,7 +102,7 @@ public final class Listener extends Service {
         catch(IllegalStateException|SecurityException ignored){/* handled on next poll */}
     }
     private PendingIntent action(String op,String key){
-        Intent i=new Intent(this,Panel.class).setAction(op).putExtra("key",key);
+        Intent i=Pi.panel(this,op,key);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(this,(op+key).hashCode(),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
     }
@@ -129,7 +132,7 @@ public final class Listener extends Service {
     }
     private final IncomingFilter filter=new IncomingFilter();
     private synchronized void process(JSONObject data){
-        if(stopping)return;
+        if(stopping||!server.active())return;
         String phase=data.optString("state","idle");
         String key=data.optString("id","");
         boolean quiet=data.optBoolean("quiet",false);
@@ -153,7 +156,7 @@ public final class Listener extends Service {
                  .setStyle(Notification.CallStyle.forIncomingCall(caller,action("hangup",key),action("answer",key)))
                  ;
                 if(!quiet&&(Build.VERSION.SDK_INT<34||manager.canUseFullScreenIntent())){
-                    Intent page=new Intent(this,Incoming.class).putExtra("key",key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    Intent page=new Intent(this,Incoming.class).putExtra("scope",server.scope).putExtra("key",key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     incoming.setFullScreenIntent(PendingIntent.getActivity(this,key.hashCode(),page,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT),true);
                 }
                 Notification n=incoming.build();
@@ -205,7 +208,7 @@ public final class Listener extends Service {
         }
     }
     private JSONObject read(boolean wait)throws Exception{
-        URL url=new URL(BASE+"/api/line/state"+(wait?"?wait=true":""));
+        URL url=new URL(server.base+"/api/line/state"+(wait?"?wait=true":""));
         HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
         http=c;
         c.setConnectTimeout(5000);c.setReadTimeout(wait?24000:5500);
@@ -230,16 +233,16 @@ public final class Listener extends Service {
     private void listen(){
         boolean wait=false;
         int delay=1;
-        while(!stopping&&!Thread.currentThread().isInterrupted()){
+        while(!stopping&&server.active()&&!Thread.currentThread().isInterrupted()){
             try{
                 JSONObject data=read(wait);
-                if(stopping)return;
+                if(stopping||!server.active())return;
                 process(data);
                 delay=1;wait="idle".equals(data.optString("state"));
                 Thread.sleep(wait?180:950);
             }catch(InterruptedException ex){return;}
             catch(Exception e){
-                if(stopping)return;
+                if(stopping||!server.active())return;
                 wait=false;phaseNow="";cancelTest();
                 update("Modem non raggiungibile · Riprovo");
                 try{synchronized(retry){retry.wait(1000L*delay);}}catch(InterruptedException ex){return;}
@@ -248,9 +251,10 @@ public final class Listener extends Service {
         }
     }
     @Override public void onCreate(){
-        super.onCreate();missed=prefs(this).getInt("missed",-1);channels(this);manager=getSystemService(NotificationManager.class);
+        super.onCreate();server=Server.get(this);missed=prefs(this).getInt("missed",-1);channels(this);manager=getSystemService(NotificationManager.class);
     }
     @Override public synchronized int onStartCommand(Intent intent,int flags,int id){
+        if(!server.active()){stopSelf();return START_NOT_STICKY;}
         String op=intent==null?"start":intent.getAction();
         if("reply".equals(op)){
             if(running&&alerts!=null){alerts.reply(intent);return START_STICKY;}

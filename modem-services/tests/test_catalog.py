@@ -23,6 +23,32 @@ class Modules(unittest.TestCase):
         return sp.check_output([ROOT / "stack","catalog",*args], text=True,
                                env=dict(os.environ,PDM_PROFILES="demo")).splitlines()
 
+    def test_init_preserves_local_config(self):
+        with TemporaryDirectory() as d:
+            base=Path(d)
+            script=base/"stack"
+            script.write_bytes((ROOT/"stack").read_bytes())
+            example=base/".env.example"
+            example.write_bytes((ROOT/".env.example").read_bytes())
+            env=base/".env"
+            sp.check_output(["sh",script,"init"])
+            self.assertEqual(env.read_bytes(), example.read_bytes())
+            self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+            env.write_text("PDM_PROFILES=modem\n")
+            sp.check_output(["sh",script,"init"])
+            self.assertEqual(env.read_text(),"PDM_PROFILES=modem\n")
+
+    def test_doctor_demo(self):
+        doctor = module("tools/doctor.py")
+        env = dict(PDM_PROFILES="", PDM_HOST="localhost", PDM_PREFIX="+39")
+        ui = dict(environment=env,volumes=[])
+        self.assertEqual(list(doctor.problems({"modem-ui":ui})),[])
+        ui["volumes"].append(dict(type="bind",source="/",target="/host"))
+        self.assertTrue(list(doctor.problems({"modem-ui":ui})))
+        ui["volumes"].clear()
+        env["PDM_HOST"]="https://example.org"
+        self.assertTrue(list(doctor.problems({"modem-ui":ui})))
+
     def test_selection(self):
         self.assertEqual(len(self.stack("demo")),1)
         self.assertEqual(len(self.stack("full")),20)

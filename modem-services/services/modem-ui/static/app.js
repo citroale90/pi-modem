@@ -111,6 +111,7 @@ function radioCellLabel(cell,technology){
  return fields.join(' · ');
 }
 function radioSourceLabel(radio){
+ if(radio?.source==='demo')return 'Simulazione locale';
  if(!radio?.updated_at)return radio?.error?'Lettura temporaneamente non disponibile':'In attesa di lettura';
  const age=Math.max(0,Math.round(Date.now()/1000-radio.updated_at));
  return (radio.source==='qmi'?'QMI condiviso':'Modem')+' · '+(age<2?'appena aggiornata':age+' s fa')+(radio.stale?' · ultimo dato disponibile':'');
@@ -1001,6 +1002,7 @@ function renderDiagnostics(){
   ['Self-Healing',!sh?.available||sh.overall==='pending'?null:sh.container_ok===true&&sh.overall==='ok',
    !sh?.available?'dati non disponibili':sh.overall==='ok'?'operativo · '+sh.level:sh.overall==='pending'?'in verifica':'da controllare']
  ];
+ if(!PDM.live)checks.push(['Demo locale',!!modem,'Radio, rete e host simulati']);
  for(const svc of sv.filter(x=>x.metadata?.diagnostic)){
   checks.push([svc.metadata.title||svc.name,checked(svc),'servizio '+(svc.health||svc.state)])
  }
@@ -1201,7 +1203,7 @@ function renderMonitor(m){
  const v=m.monitor||{}, now=m.ts||Date.now()/1000;
  const hour=t=>new Date(t*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
  const span=n=>n<60?Math.max(0,Math.round(n))+' s':Math.floor(n/60)+' min';
- const info=v.measured?'5G misurato':v.nsa===true?'5G disponibile · nessuna misura':v.valid?'5G senza misure':'Misure non disponibili';
+ const info=!PDM.live?'Demo · misure LTE e 5G simulate':v.measured?'5G misurato':v.nsa===true?'5G disponibile · nessuna misura':v.valid?'5G senza misure':'Misure non disponibili';
  const last=!v.measured&&v.last?' · ultima misura '+hour(v.last):'';
  $('#nrMini').textContent=info+last;
  $('#nrStatus').textContent=info+last+(v.traffic!=null?' · traffico '+fmt(v.traffic,2)+' Mbit/s':'');
@@ -1212,7 +1214,7 @@ function renderMonitor(m){
   if(['primary','active'].includes(b.state))el.className='live';
   bands.append(el);
  }
- if(!bands.childElementCount)bands.textContent='Bande LTE non disponibili';
+ if(!bands.childElementCount)bands.textContent=PDM.live?'Bande LTE non disponibili':'Demo · '+(m.status?.bands||[]).join(' · ');
  const item=(parent,heading,detail,cls='')=>{
   const row=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');
   row.className='nr-item '+cls;b.textContent=heading;s.textContent=detail;row.append(b,s);parent.append(row);
@@ -1225,24 +1227,26 @@ function renderMonitor(m){
   const after=delta==null?(v.valid?'Nessuna misura da '+span(now-c.end):'Verifica sospesa'):delta<=6?'5G presente al primo controllo':(c.before?'5G rilevato dopo ':'Prima misura dopo ')+span(delta);
   item(calls,hour(c.end)+' · '+after,before+(c.peak!=null?' · picco '+fmt(c.peak,2)+' Mbit/s':'')+(c.gap?' · stima':''),delta==null?'warning':'');
  }
- if(!calls.childElementCount)calls.textContent=v.phone?'Nessuna conversazione nelle ultime 24 ore':'Telefono non raggiungibile';
+ if(!calls.childElementCount)calls.textContent=!enabled('voice')?'Profilo voce disattivato':v.phone?'Nessuna conversazione nelle ultime 24 ore':'Telefono non raggiungibile';
  for(const e of v.events||[]){
   item(events,hour(e.start)+' → '+(e.end?hour(e.end):v.valid?'in corso':'da verificare'),span((e.end||now)-e.start)+(e.gap?' · stima':'')+(e.peak!=null?' · picco '+fmt(e.peak,2)+' Mbit/s':''),e.end?'':'warning');
  }
  if(!events.childElementCount)events.textContent='Nessuna perdita di misure registrata';
  const units=$('#unitCheck'),mini=$('#unitMini');units.replaceChildren();
+ mini.hidden=!enabled('security');
+ if(mini.hidden)return;
  let ok=true;
  for(const [name,title] of [['crowdsec','CrowdSec'],['crowdsec-firewall-bouncer','Firewall CrowdSec']]){
-   const u=v.units?.[name]||{},good=u.unit==='active'&&u.health==='healthy';
+   if(name!=='crowdsec'&&!enabled('firewall'))continue;
+   const u=v.units?.[name]||{},good=u.health==='healthy'||u.health==='running';
    ok=ok&&good;
    const row=document.createElement('div'),heading=document.createElement('strong'),status=document.createElement('span'),detail=document.createElement('small');
    row.className='unit-card';row.dataset.ok=String(good);
    heading.textContent=title;
    status.textContent=good?'Operativo':'Da verificare';
-   detail.textContent='Supervisione '+({active:'attiva',inactive:'ferma',failed:'in errore',activating:'in avvio'}[u.unit]||'non verificata')+
-     ' · '+({healthy:'Servizio sano',unhealthy:'Servizio in errore',running:'Servizio avviato',exited:'Servizio fermo',starting:'Servizio in avvio'}[u.health]||'Stato sconosciuto');
+   detail.textContent=({healthy:'Servizio sano',unhealthy:'Servizio in errore',running:'Servizio avviato',exited:'Servizio fermo',starting:'Servizio in avvio'}[u.health]||'Stato sconosciuto');
    row.append(heading,status,detail);units.append(row);
  }
- mini.textContent=ok?'CrowdSec · supervisione attiva':'CrowdSec · verifica in Diagnostica';
+ mini.textContent=ok?'CrowdSec · operativo':'CrowdSec · verifica in Diagnostica';
  mini.classList.toggle('warning',!ok);
 }

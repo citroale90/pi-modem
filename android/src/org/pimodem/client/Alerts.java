@@ -33,12 +33,12 @@ final class Alerts {
     Alerts(Listener s){
         errors=0;lastOk=0;meanMs=-1;
         service=s;nm=s.getSystemService(NotificationManager.class);
-        seen=s.getSharedPreferences("sms-alerts",Context.MODE_PRIVATE);
+        seen=s.getSharedPreferences("sms-alerts"+s.server.scope,Context.MODE_PRIVATE);
         NotificationChannel channel=new NotificationChannel(SMS,"SMS del Pi",NotificationManager.IMPORTANCE_DEFAULT);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         nm.createNotificationChannel(channel);
         polling.scheduleWithFixedDelay(this::check,1,14,TimeUnit.SECONDS);
-        polling.scheduleWithFixedDelay(()->Book.update(s.getApplicationContext(),false),5,1800,TimeUnit.SECONDS);
+        polling.scheduleWithFixedDelay(()->Book.update(s,false),5,1800,TimeUnit.SECONDS);
     }
     void close(){
         closed=true;polling.shutdownNow();replies.shutdown();
@@ -48,8 +48,8 @@ final class Alerts {
         if(closed||!Listener.running())return;
         try{
             long start=SystemClock.elapsedRealtime();
-            JSONArray rows=Pi.fetch("/api/sms/alerts",null).getJSONArray("threads");
-            if(closed)return;
+            JSONArray rows=Pi.fetch(service,"/api/sms/alerts",null).getJSONArray("threads");
+            if(closed||!service.server.active())return;
             Set<String> old=new HashSet<>(seen.getAll().keySet());
             boolean first=!Listener.prefs(service).getBoolean("smsBaseline",false);
             for(int i=0;i<rows.length();i++){
@@ -81,7 +81,7 @@ final class Alerts {
         Notification.Builder n=note(id,"SMS · "+id).setContentText(count==1?"Nuovo messaggio":count+" messaggi da leggere");
         if(!Pi.number(id).isEmpty()){
             Intent reply=new Intent(service,Listener.class).setAction("reply").setData(Uri.parse("pi-reply://event/"+event))
-                .putExtra("sender",id).putExtra("issued",SystemClock.elapsedRealtime());
+                .putExtra("scope",service.server.scope).putExtra("sender",id).putExtra("issued",SystemClock.elapsedRealtime());
             PendingIntent pi=PendingIntent.getService(service,0,reply,PendingIntent.FLAG_MUTABLE|PendingIntent.FLAG_ONE_SHOT);
             RemoteInput input=new RemoteInput.Builder("body").setLabel("Risposta via SIM del Pi").build();
             n.addAction(new Notification.Action.Builder(null,"Rispondi",pi).setAuthenticationRequired(true).addRemoteInput(input).build());
@@ -92,7 +92,7 @@ final class Alerts {
         Bundle data=RemoteInput.getResultsFromIntent(i);String id=i.getStringExtra("sender");
         long age=SystemClock.elapsedRealtime()-i.getLongExtra("issued",-3600001);
         String event=i.getData()==null?"":i.getData().getLastPathSegment();
-        if(id==null||Pi.number(id).isEmpty()||data==null||closed)return;
+        if(!service.server.active()||!service.server.scope.equals(i.getStringExtra("scope"))||id==null||Pi.number(id).isEmpty()||data==null||closed)return;
         String body=data.getCharSequence("body","").toString().trim();
         if(body.isEmpty()||body.length()>1600||age<0||age>3600000||!seen.getString(id,"-").equals(event)){
             nm.notify(id,72,note(id,"Apri la chat per rispondere").setContentText("Risposta non inviata").build());return;
@@ -101,7 +101,7 @@ final class Alerts {
         replies.execute(()->{
             String title;
             try{
-                Pi.fetch("/api/sms/send",new JSONObject().put("number",id).put("text",body));
+                Pi.fetch(service,"/api/sms/send",new JSONObject().put("number",id).put("text",body));
                 title="Risposta inviata";
             }catch(Exception ex){title="Invio non confermato · Controlla la chat";}
             if(!closed&&seen.getString(id,"-").equals(event))nm.notify(id,72,note(id,title).setOnlyAlertOnce(true).build());

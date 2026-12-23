@@ -557,7 +557,9 @@ for(const tones of [false,true]){
   $(tones?'tones':'digits').append(b);
  }
 }
-window.piPhone={localState,controls(){
+window.piPhone={localState,canChangeServer(){
+ return !busy&&!sending&&!preparing&&!local&&!state?.call;
+},controls(){
  const c=state?.call;
  return localState()==='active'&&online?local+'-'+revision+'-'+Number(!!c.muted):localState();
 },reconnect(){refresh();if(!document.hidden){loadSms();if(thread)readChat()}},appearance,handle(op,id){
@@ -616,6 +618,7 @@ function appearance(){
 $('theme').value=readPref('theme','auto');
 $('theme').onchange=()=>{appearance();savePrefs()};
 matchMedia('(prefers-color-scheme: light)').addEventListener('change',appearance);
+document.querySelector('#server span').textContent=location.hostname;
 $('options').onclick=()=>{syncStatus();$('identity').checked=!!window.PiLocalNumber?.visibleCaller?.();$('prefs').showModal()};
 $('identity').onchange=()=>{window.PiLocalNumber?.showCaller?.($('identity').checked)};
 $('done').onclick=()=>$('prefs').close();

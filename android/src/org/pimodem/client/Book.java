@@ -21,8 +21,8 @@ final class Book {
     static boolean permitted(Context c){
         return c.checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED;
     }
-    static Uri photo(Context c,String n){return permitted(c)?photos.get(Pi.number(n)):null;}
-    static SharedPreferences prefs(Context c){return c.getSharedPreferences(STORE,Context.MODE_PRIVATE);}
+    static Uri photo(Context c,String n){return permitted(c)?photos.get(Server.of(c).scope+Pi.number(n)):null;}
+    static SharedPreferences prefs(Context c){return c.getSharedPreferences(STORE+Server.of(c).scope,Context.MODE_PRIVATE);}
     static void message(Activity a,String msg){
         a.runOnUiThread(()->{if(!a.isDestroyed())Toast.makeText(a,msg,Toast.LENGTH_LONG).show();});
     }
@@ -70,7 +70,7 @@ final class Book {
         queue.execute(()->{
             try{
                 Map<String,Entry> rows=read(a);
-                JSONArray saved=Pi.fetch("/telefono/api/contacts",null).getJSONArray("contacts");
+                JSONArray saved=Pi.fetch(a,"/telefono/api/contacts",null).getJSONArray("contacts");
                 for(int i=0;i<saved.length();i++)rows.remove(saved.getJSONObject(i).getString("number"));
                 a.runOnUiThread(()->{if(!a.isDestroyed()&&!a.isFinishing())preview(a,new ArrayList<>(rows.values()),5000-saved.length());});
             }catch(Exception e){message(a,"Controlla il permesso Contatti e il collegamento al Pi.");}
@@ -130,14 +130,14 @@ final class Book {
         });
     }
     static void update(Context c,boolean manual){
-        if(!permitted(c)||prefs(c).getAll().isEmpty())return;
+        if(!Server.of(c).active()||!permitted(c)||prefs(c).getAll().isEmpty())return;
         if(!manual&&System.currentTimeMillis()-Listener.prefs(c).getLong("lastSync",0)<900000&&!photos.isEmpty())return;
         queue.execute(()->{
             try{
                 Map<String,Entry> rows=read(c);List<Entry> changed=new ArrayList<>();photos.clear();
                 for(String num:prefs(c).getAll().keySet()){
                     Entry row=rows.get(num);if(row==null)continue;
-                    if(row.photo!=null)photos.put(num,row.photo);
+                    if(row.photo!=null)photos.put(Server.of(c).scope+num,row.photo);
                     if(!row.name.equals(prefs(c).getString(num,"")))changed.add(row);
                 }
                 send(c,changed,false,manual);
@@ -160,14 +160,14 @@ final class Book {
                     batch.put(row.n,row);entries.put(val);
                 }
                 if(entries.length()==0)continue;
-                JSONObject result=Pi.fetch("/telefono/api/contacts/sync",new JSONObject().put("contacts",entries));
+                JSONObject result=Pi.fetch(c,"/telefono/api/contacts/sync",new JSONObject().put("contacts",entries));
                 JSONArray done=result.getJSONArray(adding?"imported":"updated");
                 SharedPreferences.Editor editor=prefs(c).edit();
                 for(int j=0;j<done.length();j++){
                     Entry row=batch.get(done.getString(j));
                     if(row==null||(!adding&&!prefs(c).contains(row.n)))continue;
                     editor.putString(row.n,row.name);
-                    if(row.photo!=null)photos.put(row.n,row.photo);
+                    if(row.photo!=null)photos.put(Server.of(c).scope+row.n,row.photo);
                     count++;
                 }
                 editor.apply();

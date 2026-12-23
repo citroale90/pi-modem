@@ -1,0 +1,5 @@
+**
+!entrypoint.sh
+!scripts/
+!scripts/*.sh
+!scripts/sms_ims.py

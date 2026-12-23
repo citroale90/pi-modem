@@ -2,6 +2,14 @@
 
 Il client include la schermata mobile, audio WebRTC, comandi chiamata, rubrica, avvisi in primo piano e SMS. Il servizio di ascolto e la WebView usano l’unico host HTTPS configurato. La WebView limita le richieste ai percorsi previsti su quell’origine.
 
+## Dominio sul telefono
+
+Dalla versione 1.4.0 apri **Impostazioni → Dominio del server**. Inserisci il nome DNS, ad esempio `modem.example.org`, e tocca **Salva**. Usa solo il nome del server che amministri. L’app usa HTTPS sulla porta 443 e richiede un certificato attendibile. Puoi riaprire la finestra toccando lo stato in alto a sinistra anche se il server precedente è irraggiungibile.
+
+Il dominio salvato sul dispositivo prevale sul valore iniziale dell’APK. Il cambio viene bloccato durante una chiamata o un invio SMS in primo piano. Riattiva gli avvisi e seleziona di nuovo i contatti sul nuovo server. I dati già salvati sul vecchio Pi rimangono lì. Cambiare dominio sul telefono non configura DNS, certificati o proxy sul server.
+
+[Schermata del primo avvio](../docs/assets/setup.png) · [Anteprima delle chiamate](../docs/assets/android.png)
+
 ## Server
 
 1. Configura `modem-services/.env` con `PDM_PROFILES=voice,sms`, `PDM_HOST=modem.example.org` e `PDM_PREFIX=+39`. Sostituisci il dominio con il nome DNS privato del tuo server. Usa lettere minuscole, senza schema, porta o percorso. Il client richiede HTTPS sulla porta 443.
@@ -17,7 +25,7 @@ Servono JDK 17, Android SDK con API 36 e Build Tools 35.0.0, Bash, OpenSSL e zip
 ./android/build.sh
 ```
 
-Lo script legge solo `PDM_HOST`, `PDM_PREFIX` e `PDM_STUN_PORT` come assegnazioni semplici nel file del server, senza virgolette. Le variabili esportate hanno precedenza. Puoi usare `PDM_ENV_FILE` con un percorso assoluto. Dopo una modifica ricompila e reinstalla il client.
+Lo script legge `PDM_HOST`, `PDM_PREFIX`, `PDM_STUN_PORT` e `TZ` come assegnazioni semplici nel file del server, senza virgolette. Le variabili esportate hanno precedenza. Puoi usare `PDM_ENV_FILE` con un percorso assoluto. Il dominio è modificabile nell’app. Per compilare senza includere alcun dominio usa `PDM_HOST=localhost ./android/build.sh`. Anche senza file di configurazione l’app chiede il dominio al primo avvio. Il prefisso, la porta STUN e il fuso orario richiedono una nuova compilazione. Per il fuso puoi anche esportare `TZ_FOR_MODEM`.
 
 L’APK per Android 12 o successivi viene scritto in `android/Pi-Modem.apk`. Alla prima esecuzione viene generata una firma in `private-signing/`, personalizzabile con `PI_MODEM_KEYS`. Proteggi e salva separatamente chiave e password per poter firmare gli aggiornamenti. L’identificatore `org.pimodem.client` permette un’installazione separata. Il progetto non contiene APK o chiavi di produzione.
 

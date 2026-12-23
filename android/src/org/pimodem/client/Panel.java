@@ -16,7 +16,8 @@ import java.util.Arrays;
 import org.json.JSONObject;
 
 public final class Panel extends Activity {
-    private static final String HOME=Listener.BASE+"/telefono/mobile.html";
+    Server server;
+    private String home;
     private final Handler main=new Handler(Looper.getMainLooper());
     private AudioManager audio;
     private PowerManager.WakeLock proximity;
@@ -118,7 +119,7 @@ public final class Panel extends Activity {
     private PermissionRequest mic;
     private final Runnable tick=new Runnable(){
         public void run(){
-            if(isDestroyed())return;
+            if(isDestroyed()||!server.active())return;
             boolean listening=Listener.running();
             alerts.setText(Listener.testing()?"Ferma prova":listening?"Avvisi ✓":"Attiva avvisi");
             info.setText(failed?"Pi non raggiungibile":Listener.status().replace("Avvisi attivi · Modem collegato","Pi · "+Listener.networkStatus()));
@@ -202,13 +203,14 @@ public final class Panel extends Activity {
         notice("Controllo aggiornamenti…");
         new Thread(()->{
             try{
-                JSONObject ver=Pi.fetch("/api/android/version",null);
+                JSONObject ver=Pi.fetch(this,"/api/android/version",null);
                 runOnUiThread(()->{
                     if(isDestroyed())return;
-                    if(ver.optInt("code")<=131){notice("Pi Modem 1.3.1 è aggiornato");return;}
+                    if(!server.active())return;
+                    if(ver.optInt("code")<=140){notice("Pi Modem 1.4.0 è aggiornato");return;}
                     new AlertDialog.Builder(this).setTitle("Disponibile Pi Modem "+ver.optString("version"))
                        .setMessage("Apri il download privato del Pi e conferma l’aggiornamento in Android.")
-                       .setPositiveButton("Scarica",(d,i)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(Listener.BASE+"/download/pi-modem.apk"))))
+                       .setPositiveButton("Scarica",(d,i)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(server.base+"/download/pi-modem.apk"))))
                        .setNegativeButton("Annulla",null).show();
                 });
             }catch(Exception e){runOnUiThread(()->notice("Controllo aggiornamenti non disponibile"));}
@@ -241,11 +243,12 @@ public final class Panel extends Activity {
         }).show();
     }
     private boolean trusted(Uri u){
-        return u!=null&&"https".equals(u.getScheme())&&BuildOrigin.HOST.equalsIgnoreCase(u.getHost())&&
+        return u!=null&&"https".equals(u.getScheme())&&server.active()&&server.host.equalsIgnoreCase(u.getHost())&&
                u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443);
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        server=Server.get(this);home=server.base+"/telefono/mobile.html";
         audio=getSystemService(AudioManager.class);
         PowerManager pm=getSystemService(PowerManager.class);
         if(pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)){
@@ -261,18 +264,19 @@ public final class Panel extends Activity {
         });
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(12),0,dp(6),0);
         info=new TextView(this);info.setTextColor(Color.rgb(200,218,239));info.setTextSize(12);info.setMaxLines(2);info.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.setOnClickListener(v->serverDialog());info.setContentDescription("Dominio del server");
         bar.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         route=control("Audio",v->devices());route.setVisibility(View.GONE);
         bar.addView(route);alerts=control("Avvisi",v->settings());bar.addView(alerts);
         bar.setMinimumHeight(dp(48));root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
-        retry=control("Riprova il collegamento al Pi",v->load());retry.setVisibility(View.GONE);
+        retry=control("Configura dominio del server",v->serverDialog());retry.setVisibility(View.GONE);
         root.addView(retry,new LinearLayout.LayoutParams(-1,dp(64)));
         web=new WebView(this);web.setBackgroundColor(Color.rgb(11,23,39));
         WebSettings w=web.getSettings();
         w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);
         w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         w.setMediaPlaybackRequiresUserGesture(false);
-        w.setUserAgentString(w.getUserAgentString()+" PiModemAndroid/1.3.1");
+        w.setUserAgentString(w.getUserAgentString()+" PiModemAndroid/1.4.0");
         // Settings for the packaged app only. No contact or secret access.
         web.addJavascriptInterface(new Object(){
             @JavascriptInterface public long syncTime(){return Listener.prefs(Panel.this).getLong("lastSync",0);}
@@ -283,18 +287,19 @@ public final class Panel extends Activity {
             }
             @JavascriptInterface public void theme(boolean light){runOnUiThread(()->applyTheme(light));}
             @JavascriptInterface public boolean remember(String n){
-                if(n==null||(!n.isEmpty()&&!n.matches("[+][1-9][0-9]{5,14}")))return false;
+                if(!server.active()||n==null||(!n.isEmpty()&&!n.matches("[+][1-9][0-9]{5,14}")))return false;
                 SharedPreferences p=Listener.prefs(Panel.this);
                 if(n.equals(p.getString("personal","")))return true;
                 return p.edit().putString("personal",n).commit();
             }
         },"PiLocalNumber");
         web.setWebViewClient(new WebViewClient(){
-            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&r.hasGesture()&&HOME.equals(v.getUrl())){
-                    if((Listener.BASE+"/telefono/android-sync").equals(r.getUrl().toString())){Book.menu(Panel.this);return true;}
-                    if((Listener.BASE+"/telefono/android-update").equals(r.getUrl().toString())){updateApp();return true;}
+            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(r.isForMainFrame()&&r.hasGesture()&&home.equals(v.getUrl())){
+                    if((server.base+"/telefono/android-sync").equals(r.getUrl().toString())){Book.menu(Panel.this);return true;}
+                    if((server.base+"/telefono/android-server").equals(r.getUrl().toString())){serverDialog();return true;}
+                    if((server.base+"/telefono/android-update").equals(r.getUrl().toString())){updateApp();return true;}
                 }
-                return !HOME.equals(r.getUrl().toString());}
+                return !home.equals(r.getUrl().toString());}
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest r){
                 Uri uri=r.getUrl();
                 String path=uri.getEncodedPath();
@@ -346,8 +351,49 @@ public final class Panel extends Activity {
         getSystemService(NotificationManager.class).cancel(LIVE_ID);
         audio.registerAudioDeviceCallback(devicesChanged,main);
         try{getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(networks);}catch(RuntimeException ignored){}
-        take(getIntent());load();main.post(tick);
+        if(server.active()){take(getIntent());load();main.post(tick);}
+        else{
+            info.setText("Server da configurare");
+            alerts.setVisibility(View.GONE);offline();serverDialog();
+        }
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::back);
+    }
+    private void serverDialog(){
+        EditText field=new EditText(this);
+        field.setSingleLine(true);field.setHint("modem.example.org");
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        field.setText(server.host);field.selectAll();
+        FrameLayout box=new FrameLayout(this);
+        box.setPadding(dp(20),dp(8),dp(20),0);box.addView(field);
+        String message="Inserisci solo il nome DNS del tuo Pi. La connessione usa HTTPS sulla porta 443.";
+        if(server.active())message+=" Cambiando dominio dovrai riattivare gli avvisi e selezionare di nuovo i contatti da sincronizzare.";
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Dominio del server")
+            .setMessage(message).setView(box).setPositiveButton("Salva",null).setNegativeButton("Annulla",null).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String name=Domain.normalize(field.getText().toString());
+            if(name.isEmpty()){
+                field.setError("Usa un dominio senza schema, porta o percorso");
+                field.requestFocus();return;
+            }
+            if(name.equals(server.host)){dialog.dismiss();return;}
+            if(!ready){applyServer(name,dialog,true);return;}
+            web.evaluateJavascript("window.piPhone?.canChangeServer()===true",result->
+                applyServer(name,dialog,"true".equals(result)));
+        });
+    }
+    private void applyServer(String name,AlertDialog dialog,boolean idle){
+        if(!dialog.isShowing()||isDestroyed()||isFinishing())return;
+        if(!idle||local||mic!=null||!pending.isEmpty()||Listener.callBusy()){
+            notice("Attendi la fine della chiamata o dell’operazione in corso.");return;
+        }
+        if(!Server.change(this,server,name)){notice("Impossibile salvare il dominio");return;}
+        dialog.dismiss();ready=false;
+        stopService(new Intent(this,Listener.class));
+        getSystemService(NotificationManager.class).cancelAll();
+        web.stopLoading();web.clearHistory();
+        setIntent(new Intent(this,Panel.class));
+        recreate();
     }
     private void offline(){
         ready=false;failed=true;setLocal(false);
@@ -355,9 +401,10 @@ public final class Panel extends Activity {
     }
     private void load(){
         failed=false;retry.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);
-        web.loadUrl(HOME);
+        web.loadUrl(home);
     }
     private void take(Intent i){
+        if(!server.active()||!server.scope.equals(i.getStringExtra("scope")))return;
         String op=i.getAction();
         if("mic-on".equals(op)||"mic-off".equals(op)||"endLocal".equals(op)){
             String value=i.getStringExtra("key");
@@ -465,7 +512,9 @@ public final class Panel extends Activity {
         refreshProximity();
     }
     @Override public void onResume(){
-        super.onResume();resumed=true;main.removeCallbacks(tick);main.post(tick);Book.update(getApplicationContext(),false);
+        super.onResume();resumed=true;
+        if(!server.active())return;
+        main.removeCallbacks(tick);main.post(tick);Book.update(this,false);
         SharedPreferences p=Listener.prefs(this);
         if(p.getBoolean("enabled",false)&&!Listener.running()){
             if(getSystemService(NotificationManager.class).areNotificationsEnabled())activate();

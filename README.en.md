@@ -4,19 +4,23 @@
 
 A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It combines LTE/5G measurements, radio history, SMS, WebRTC calls, optional service monitoring and an Android client. Voice relies on the modem’s USB layout, firmware, QMI, ADB and audio interfaces. Changing the APN or device path does not add support for another voice modem.
 
+[![Pi Modem dashboard with optional modules and sample data](docs/assets/dashboard.png)](docs/assets/overview.png)
+
+[Installation guide](docs/en/GUIDE.md) · [Screenshots](docs/en/GUIDE.md#screenshots) · [Web phone](docs/assets/telephone.png) · [Android](docs/assets/android.png)
+
 ## Try it
 
-On a Linux host with Compose, POSIX sh, awk and cksum, start with the local demo.
+On Linux, install Git and Docker with Compose v2. The [default demo](docs/assets/demo.png) works without a modem. The first build needs internet access to download images and packages.
 
 ```sh
-cd modem-services
-cp .env.example .env
+git clone https://github.com/citroale90/pi-modem.git
+cd pi-modem/modem-services
+./stack init
 ./stack config
-./stack list
 ./stack up
 ```
 
-Open [the dashboard](http://127.0.0.1:8900). Radio data is simulated. The demo has no device, system bus or engine socket mounted. The application uses host networking and listens on loopback. Use `./stack ps` to check status and `./stack down` to stop the selected deployment. Named volumes are preserved. For a compatible Podman Compose provider use `PDM_ENGINE=podman ./stack config`.
+Open [the dashboard](http://127.0.0.1:8900) on the host or [forward the port over SSH](docs/en/GUIDE.md#remote-access). Radio, host and network data are simulated. The demo has no devices, system bus or engine socket mounted. The application uses host networking and listens on loopback. `./stack init` preserves an existing `.env`. If Python 3 is installed, run `./stack doctor` to check prerequisites before starting. Use `./stack ps` to check status and `./stack down` to stop the selected deployment. Named volumes are preserved. With a compatible Podman Compose provider use `PDM_ENGINE=podman ./stack config`.
 
 ## Choose a deployment
 
@@ -42,12 +46,12 @@ Copy [config/services.env](modem-services/config/services.env) to `local/service
 SVC_MEDIA=media-server|view,external,diag|healthy|media|Media|home
 ```
 
-Fields represent container name, flags, probe, check ID, title and group. Use `running` for a process check, `healthy` for a native health check or `off` to disable the probe. The same catalog feeds Compose, the dashboard and the supervisor. For other image, volume or port mappings add `local/override.yaml`. Replacing a protocol-specific integration may also require adapting its client.
+Fields represent container name, flags, probe, check ID, title and group. Use `running` for a process check, `healthy` for a native health check or `off` to disable the probe. The same catalog feeds Compose, the dashboard and the supervisor. For other image, volume or port mappings add `local/override.yaml` for deployments with at least one active profile. Replacing a protocol-specific integration may also require adapting its client.
 
 Review with `./stack catalog` and `./stack config`. Applying with `./stack up` can recreate changed containers. Manual administrative actions, supervisor recovery, autoheal and SMS removal each have their own opt-in. The portable deployment leaves host reboot and radio recovery disabled. The network monitor uses configurable external IP services. Site credentials, keys, DNS, access rules, OIDC, certificates and persistent data stay outside Git. See [examples](modem-services/examples) for templates and [the profile guide](README.md) for individual prerequisites.
 
 ## Android and tests
 
-Use a private HTTPS hostname with a trusted certificate on port 443. Set `PDM_HOST` to the bare lowercase DNS name and select voice and SMS. Set the local dialing prefix with `PDM_PREFIX`. The optional STUN service uses the same hostname and `PDM_STUN_PORT`. From the repository root run `./android/build.sh` with JDK 17, Android SDK 36, Build Tools 35.0.0, OpenSSL and zip. Store the generated signing key and password securely. The server name is fixed at build time.
+Use a private HTTPS hostname with a trusted certificate on port 443. Set `PDM_HOST` to the bare lowercase DNS name and select voice and SMS. Set the local dialing prefix with `PDM_PREFIX`. The optional STUN service uses the same hostname and `PDM_STUN_PORT`. From the repository root run `./android/build.sh` with JDK 17, Android SDK 36, Build Tools 35.0.0, OpenSSL and zip. Store the generated signing key and password securely. From version 1.4.0, use **Impostazioni → Dominio del server** to change the DNS name on the phone. Build with `PDM_HOST=localhost ./android/build.sh` to prompt at first launch. Changing servers requires opting in again to notifications and contact sync.
 
 From `modem-services`, run `python3 -B tests/test_catalog.py` for offline configuration tests. Hardware voice, provider integration and private routing require checks on your installation.

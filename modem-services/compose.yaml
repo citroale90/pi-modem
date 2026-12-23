@@ -36,7 +36,7 @@ services:
     labels:
       pdm.autoheal: "${PDM_AUTOHEAL:-false}"
     volumes:
-      - ./config/catalog.awk:/etc/pi-modem/catalog/catalog.awk:ro
+      - ${PDM_AWK_FILE:-./config/catalog.awk}:/etc/pi-modem/catalog/catalog.awk:ro
       - ${PDM_SERVICES_FILE:-./config/services.env}:/etc/pi-modem/catalog/services.env:ro
       - dashboard:/app/data
     healthcheck:

@@ -1,0 +1,10 @@
+**
+!app/
+!app/*.py
+!app/pcm-arm.c
+!build-pcm.sh
+!requirements.txt
+!web/
+!web/*.js
+!web/*.html
+!web/*.css

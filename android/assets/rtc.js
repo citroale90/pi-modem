@@ -209,7 +209,7 @@ class BrowserRinger {
   constructor(){this.context=null;this.active=null;this.nodes=[]}
   async enable(){this.context=this.context||new AudioContext();await this.context.resume()}
   stop(){this.active=null;for(const node of this.nodes){try{node.stop()}catch{}}this.nodes=[];clearInterval(this.timer)}
-  update(state){const p=state?.settings;if(!p)return;const clock=new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());const quiet=p.quiet_enabled&&p.quiet_start!==p.quiet_end&&(p.quiet_start<p.quiet_end?clock>=p.quiet_start&&clock<p.quiet_end:clock>=p.quiet_start||clock<p.quiet_end);
+  update(state){const p=state?.settings;if(!p)return;const clock=new Intl.DateTimeFormat('it-IT',{timeZone:'__PI_TIMEZONE__',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());const quiet=p.quiet_enabled&&p.quiet_start!==p.quiet_end&&(p.quiet_start<p.quiet_end?clock>=p.quiet_start&&clock<p.quiet_end:clock>=p.quiet_start||clock<p.quiet_end);
     const call=state.call;if(!this.context||this.context.state!=='running'||!call||call.state!=='ringing'||state.ring_muted||quiet||p.ring_volume===0){this.stop();return}if(this.active===call.token)return;this.stop();this.active=call.token;
     const play=()=>{this.nodes.push(...playRingtoneBurst(this.context,p.ring_volume));this.nodes=this.nodes.slice(-4)};play();this.timer=setInterval(play,2000)
   }

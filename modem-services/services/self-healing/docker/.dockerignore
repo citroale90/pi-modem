@@ -1,0 +1,10 @@
+**
+!scripts/
+!scripts/*.sh
+!scripts/*.py
+!entrypoint.sh
+!watchdog.sh
+!config/
+!config/settings.conf
+!config/safety.conf
+!config/checks.conf

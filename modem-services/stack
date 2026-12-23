@@ -2,12 +2,22 @@
 set -eu
 cd "$(dirname "$0")"
 usage() {
-  echo "Uso: ./stack [config|list|up|build|ps|down|logs|catalog] [profili...]"
+  echo "Uso: ./stack [init|doctor|config|list|up|build|ps|down|logs|catalog] [profili...]"
   echo "Profili: demo modem qmi sms voice apk management recovery router proxy security firewall ddns identity vpn relay sharing vault terminal stream full"
 }
 command_name=${1:-config}
 if [ "$#" -gt 0 ]; then shift; fi
-case "$command_name" in config|list|up|build|ps|down|logs|catalog) ;; help|-h|--help) usage; exit 0;; *) usage >&2; exit 2;; esac
+case "$command_name" in init|doctor|config|list|up|build|ps|down|logs|catalog) ;; help|-h|--help) usage; exit 0;; *) usage >&2; exit 2;; esac
+if [ "$command_name" = init ]; then
+  if [ "$#" -ne 0 ]; then usage >&2; exit 2; fi
+  if [ -e .env ] || [ -L .env ]; then
+    echo ".env già presente, mantenuto."
+  else
+    (umask 077; set -C; cat .env.example > .env)
+    echo ".env creato. La configurazione iniziale avvia la demo locale."
+  fi
+  exit
+fi
 PDM_SELECTED=
 PDM_MODULES=modem-ui
 PDM_VOICE_TARGET=127.0.0.1:1
@@ -44,20 +54,24 @@ if [ "$#" -eq 0 ]; then
   if [ -z "$defaults" ] && [ -f .env ]; then
     defaults=$(awk -F= '$1=="PDM_PROFILES" {sub(/\r$/,""); print $2}' .env)
   fi
-  case "$defaults" in *[!a-z,]*) echo "PDM_PROFILES richiede una lista separata da virgole" >&2; exit 2;; esac
+  case "$defaults" in ,*|*,|*,,*|*[!a-z,]*) echo "PDM_PROFILES richiede una lista separata da virgole" >&2; exit 2;; esac
   saved=$IFS; IFS=,
   for p in $defaults; do select_profile "$p"; done
   IFS=$saved
 else
   for p in "$@"; do select_profile "$p"; done
 fi
+case ",$PDM_SELECTED," in
+  *,modem,*) ;;
+  *) echo "Modalità demo con dati radio, host e rete simulati." >&2;;
+esac
 export PDM_SELECTED PDM_MODULES PDM_VOICE_TARGET
 catalog=config
 PDM_SERVICES_FILE=./config/services.env
 if [ -f local/services.env ]; then PDM_SERVICES_FILE=./local/services.env; fi
 export PDM_SERVICES_FILE
 table=$(awk -f "$catalog/catalog.awk" "$PDM_SERVICES_FILE")
-PDM_CATALOG_REV=$(cksum < "$PDM_SERVICES_FILE" | awk '{print $1}')
+PDM_CATALOG_REV=$(cat "$catalog/catalog.awk" "$PDM_SERVICES_FILE" | cksum | awk '{print $1}')
 export PDM_CATALOG_REV
 if [ "$command_name" = catalog ]; then printf '%s\n' "$table"; exit; fi
 while IFS='|' read -r role physical flags probe rest; do
@@ -66,6 +80,31 @@ while IFS='|' read -r role physical flags probe rest; do
 done <<EOF
 $table
 EOF
+# Containers drop DAC_OVERRIDE. Keep the originals private even with umask 077.
+# A private parent protects the two non-secret files read via individual bind mounts.
+PDM_AWK_FILE=./config/catalog.awk
+if [ "$command_name" = up ]; then
+  (
+    umask 077
+    dir=./.runtime
+    if [ -L "$dir" ]; then echo "Directory .runtime non valida" >&2; exit 1; fi
+    mkdir -p "$dir"
+    chmod 700 "$dir"
+    stage_file() {
+      out=$(mktemp "$dir/registry.XXXXXXXX")
+      cat "$1" > "$out"
+      chmod 644 "$out"
+      mv -f "$out" "$dir/$2"
+    }
+    stage_file "$PDM_AWK_FILE" catalog.awk
+    stage_file "$PDM_SERVICES_FILE" services.env
+  )
+fi
+if [ -f .runtime/catalog.awk ] && [ -f .runtime/services.env ]; then
+  PDM_AWK_FILE=./.runtime/catalog.awk
+  PDM_SERVICES_FILE=./.runtime/services.env
+fi
+export PDM_AWK_FILE PDM_SERVICES_FILE
 case "${PDM_ENGINE:-docker}" in
   docker) set -- docker compose;;
   podman) set -- podman compose;;
@@ -75,8 +114,12 @@ set -- "$@" -f compose.yaml
 saved=$IFS; IFS=,
 for p in $PDM_SELECTED; do set -- "$@" -f "profiles/$p.yaml" --profile "$p"; done
 IFS=$saved
-if [ -f local/override.yaml ]; then set -- "$@" -f local/override.yaml; fi
+if [ -n "$PDM_SELECTED" ] && [ -f local/override.yaml ]; then set -- "$@" -f local/override.yaml; fi
 case "$command_name" in
+  doctor)
+    if ! command -v python3 >/dev/null; then echo "Il controllo facoltativo richiede Python 3." >&2; exit 2; fi
+    "$@" config --format json | python3 -IB tools/doctor.py
+    exit $?;;
   config) set -- "$@" config --quiet;;
   list) set -- "$@" config --services;;
   up) set -- "$@" up -d --build;;
