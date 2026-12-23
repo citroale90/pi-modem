@@ -1,8 +1,0 @@
-services:
-  modem-ui:
-    volumes:
-      - type: bind
-        source: ${PDM_APK:-../android/Pi-Modem.apk}
-        target: /app/android/Pi-Modem.apk
-        read_only: true
-        bind: {create_host_path: false}

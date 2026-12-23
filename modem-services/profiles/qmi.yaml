@@ -1,4 +1,0 @@
-services:
-  modem-ui:
-    devices:
-      - "${PDM_QMI:-/dev/cdc-wdm0}:${PDM_QMI:-/dev/cdc-wdm0}"

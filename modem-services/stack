@@ -2,12 +2,12 @@
 set -eu
 cd "$(dirname "$0")"
 usage() {
-  echo "Uso: ./stack [init|doctor|config|list|up|build|ps|down|logs|catalog] [profili...]"
-  echo "Profili: demo modem qmi sms voice apk management recovery router proxy security firewall ddns identity vpn relay sharing vault terminal stream full"
+  echo "Uso: ./stack [init|doctor|config|list|plan|apply|up|build|ps|down|logs|catalog] [profili...]"
+  echo "Profili o singoli servizi (vedi .env.example): demo modem qmi sms voice apk management recovery router proxy security firewall ddns identity vpn relay sharing vault terminal stream full"
 }
 command_name=${1:-config}
 if [ "$#" -gt 0 ]; then shift; fi
-case "$command_name" in init|doctor|config|list|up|build|ps|down|logs|catalog) ;; help|-h|--help) usage; exit 0;; *) usage >&2; exit 2;; esac
+case "$command_name" in init|doctor|config|list|plan|apply|up|build|ps|down|logs|catalog) ;; help|-h|--help) usage; exit 0;; *) usage >&2; exit 2;; esac
 if [ "$command_name" = init ]; then
   if [ "$#" -ne 0 ]; then usage >&2; exit 2; fi
   if [ -e .env ] || [ -L .env ]; then
@@ -18,112 +18,8 @@ if [ "$command_name" = init ]; then
   fi
   exit
 fi
-PDM_SELECTED=
-PDM_MODULES=modem-ui
-PDM_VOICE_TARGET=127.0.0.1:1
-select_profile() {
-  case ",$PDM_SELECTED," in *,"$1",*) return;; esac
-  case "$1" in
-    full) for profile in sms voice recovery router firewall ddns identity relay sharing vault terminal stream; do select_profile "$profile"; done; return;;
-    demo) return;;
-    apk) select_profile voice; select_profile sms; roles=;;
-    modem|management) roles=;;
-    qmi) select_profile modem; roles=;;
-    sms) select_profile qmi; roles=sms-service;;
-    voice) select_profile modem; select_profile proxy; roles=telephone-service; PDM_VOICE_TARGET=127.0.0.1:5000;;
-    recovery) select_profile management; roles=self-healing,autoheal;;
-    router) roles=eth-server;;
-    proxy) roles=caddy;;
-    security) select_profile management; select_profile proxy; roles=crowdsec;;
-    firewall) select_profile security; roles=crowdsec-firewall-bouncer;;
-    ddns) roles=ddns-updater;;
-    identity) roles=authentik-postgresql,authentik-server,authentik-worker;;
-    vpn) roles=netbird-server,netbird-dashboard;;
-    relay) select_profile vpn; roles=netbird-relay;;
-    sharing) select_profile vpn; roles=netbird-proxy;;
-    vault) roles=vaultwarden;;
-    terminal) roles=termix;;
-    stream) roles=termix-moonlight-web;;
-    *) usage >&2; exit 2;;
-  esac
-  PDM_SELECTED="$PDM_SELECTED${PDM_SELECTED:+,}$1"
-  PDM_MODULES="$PDM_MODULES${roles:+,$roles}"
-}
-if [ "$#" -eq 0 ]; then
-  defaults=${PDM_PROFILES:-}
-  if [ -z "$defaults" ] && [ -f .env ]; then
-    defaults=$(awk -F= '$1=="PDM_PROFILES" {sub(/\r$/,""); print $2}' .env)
-  fi
-  case "$defaults" in ,*|*,|*,,*|*[!a-z,]*) echo "PDM_PROFILES richiede una lista separata da virgole" >&2; exit 2;; esac
-  saved=$IFS; IFS=,
-  for p in $defaults; do select_profile "$p"; done
-  IFS=$saved
-else
-  for p in "$@"; do select_profile "$p"; done
+if ! command -v python3 >/dev/null; then
+  echo "Serve Python 3 per ./stack (solo gestione locale)." >&2
+  exit 2
 fi
-case ",$PDM_SELECTED," in
-  *,modem,*) ;;
-  *) echo "Modalità demo con dati radio, host e rete simulati." >&2;;
-esac
-export PDM_SELECTED PDM_MODULES PDM_VOICE_TARGET
-catalog=config
-PDM_SERVICES_FILE=./config/services.env
-if [ -f local/services.env ]; then PDM_SERVICES_FILE=./local/services.env; fi
-export PDM_SERVICES_FILE
-table=$(awk -f "$catalog/catalog.awk" "$PDM_SERVICES_FILE")
-PDM_CATALOG_REV=$(cat "$catalog/catalog.awk" "$PDM_SERVICES_FILE" | cksum | awk '{print $1}')
-export PDM_CATALOG_REV
-if [ "$command_name" = catalog ]; then printf '%s\n' "$table"; exit; fi
-while IFS='|' read -r role physical flags probe rest; do
-  key=$(printf '%s' "$role" | tr 'a-z-' 'A-Z_')
-  export "PDM_NAME_$key=$physical"
-done <<EOF
-$table
-EOF
-# Containers drop DAC_OVERRIDE. Keep the originals private even with umask 077.
-# A private parent protects the two non-secret files read via individual bind mounts.
-PDM_AWK_FILE=./config/catalog.awk
-if [ "$command_name" = up ]; then
-  (
-    umask 077
-    dir=./.runtime
-    if [ -L "$dir" ]; then echo "Directory .runtime non valida" >&2; exit 1; fi
-    mkdir -p "$dir"
-    chmod 700 "$dir"
-    stage_file() {
-      out=$(mktemp "$dir/registry.XXXXXXXX")
-      cat "$1" > "$out"
-      chmod 644 "$out"
-      mv -f "$out" "$dir/$2"
-    }
-    stage_file "$PDM_AWK_FILE" catalog.awk
-    stage_file "$PDM_SERVICES_FILE" services.env
-  )
-fi
-if [ -f .runtime/catalog.awk ] && [ -f .runtime/services.env ]; then
-  PDM_AWK_FILE=./.runtime/catalog.awk
-  PDM_SERVICES_FILE=./.runtime/services.env
-fi
-export PDM_AWK_FILE PDM_SERVICES_FILE
-case "${PDM_ENGINE:-docker}" in
-  docker) set -- docker compose;;
-  podman) set -- podman compose;;
-  *) echo "PDM_ENGINE deve essere docker o podman" >&2; exit 2;;
-esac
-set -- "$@" -f compose.yaml
-saved=$IFS; IFS=,
-for p in $PDM_SELECTED; do set -- "$@" -f "profiles/$p.yaml" --profile "$p"; done
-IFS=$saved
-if [ -n "$PDM_SELECTED" ] && [ -f local/override.yaml ]; then set -- "$@" -f local/override.yaml; fi
-case "$command_name" in
-  doctor)
-    if ! command -v python3 >/dev/null; then echo "Il controllo facoltativo richiede Python 3." >&2; exit 2; fi
-    "$@" config --format json | python3 -IB tools/doctor.py
-    exit $?;;
-  config) set -- "$@" config --quiet;;
-  list) set -- "$@" config --services;;
-  up) set -- "$@" up -d --build;;
-  logs) set -- "$@" logs --tail=80;;
-  *) set -- "$@" "$command_name";;
-esac
-exec "$@"
+exec python3 -EBs tools/stack.py "$command_name" "$@"

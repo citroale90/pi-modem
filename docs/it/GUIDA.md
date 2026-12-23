@@ -4,7 +4,7 @@
 
 ## 1. Avvia la demo
 
-Prepara un Raspberry Pi con Linux a 64 bit, Git, una shell POSIX, `awk`, `cksum`, `mktemp` e Docker con Compose v2. Le immagini locali si compilano al primo avvio. Il motore deve poter scaricare le dipendenze. Puoi provare l’interfaccia senza SIM, modem, dominio o account esterni.
+Prepara un Raspberry Pi con Linux a 64 bit, Git, una shell POSIX, `awk`, Python 3.8 o superiore e Docker con Compose e supporto JSON. Le immagini locali si compilano al primo avvio. Il motore deve poter scaricare le dipendenze. Puoi provare l’interfaccia senza SIM, modem, dominio o account esterni.
 
 ```sh
 docker info
@@ -18,7 +18,7 @@ cd pi-modem/modem-services
 ./stack ps
 ```
 
-Su un’installazione nuova `list` restituisce solo `modem-ui`. Se utilizzi un checkout già configurato, specifica `demo` dopo i comandi da `config` in poi per ignorare la selezione dei profili. Evita di sovrapporre più stack sullo stesso host. `init` conserva un eventuale `.env` esistente. `./stack doctor` è un controllo facoltativo con Python 3 e Compose con supporto JSON. Verifica file, dispositivi e impostazioni prima dell’avvio.
+Su un’installazione nuova `list` restituisce solo `modem-ui`. Se utilizzi un checkout già configurato, specifica `demo` dopo i comandi da `config` in poi per ignorare la selezione dei profili. Evita di sovrapporre più stack sullo stesso host. `init` conserva un eventuale `.env` esistente. `./stack doctor` è un controllo facoltativo. Verifica file, dispositivi e impostazioni prima dell’avvio.
 
 Apri [la demo sul Pi](http://127.0.0.1:8900). Dopo l’avvio [healthz](http://127.0.0.1:8900/healthz) deve restituire `"ok":true`. La demo usa dati sintetici anche per il sistema operativo e la rete. Tutti i processi persistenti del progetto girano nei container.
 
@@ -36,7 +36,7 @@ Apri [il tunnel locale](http://127.0.0.1:18900). Se l’inoltro è disabilitato,
 
 Arresta la demo con `./stack down`. I volumi sono conservati. Controlla che l’host disponga di ModemManager, D-Bus, driver e SIM funzionanti. Configura la connessione dati sull’host prima di attivare il monitoraggio. Identifica interfaccia e dispositivo QMI con `ip link`, `mmcli -L` e `ls /dev/cdc-wdm*`. In `.env` imposta i valori effettivi di `PDM_WWAN`, `PDM_QMI` e `TZ`, poi scegli i profili.
 
-| Obiettivo | Valore di `PDM_PROFILES` | Controllo preliminare |
+| Obiettivo | Valore di `COMPOSE_PROFILES` | Controllo preliminare |
 | --- | --- | --- |
 | Lettura del modem | `modem` | Connessione attiva e bus di sistema accessibile |
 | Aggiunta degli SMS | `modem,sms` | Dispositivo QMI corretto |
@@ -54,6 +54,23 @@ Arresta la demo con `./stack down`. I volumi sono conservati. Controlla che l’
 Il profilo `voice` include Caddy su loopback. Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per i client remoti. Per Android occorrono lo stesso dominio, una catena TLS attendibile e la porta 443. La porta 8900 da sola serve il pannello e non instrada le richieste a `/telefono/`.
 
 ## 3. Adatta l’installazione
+
+Le 20 definizioni sono in [docker-compose.yml](../../modem-services/docker-compose.yml). Modifica la riga attiva `COMPOSE_PROFILES` nel tuo `.env`. Durante la migrazione dalla versione precedente puoi rinominare `PDM_PROFILES` in `COMPOSE_PROFILES`. Lo script riconosce ancora la vecchia chiave se la nuova è assente. Per la demo scrivi `demo`.
+
+Per avere pannello, modem, SMS, telefonia, supervisione, Caddy e Termix usa `COMPOSE_PROFILES=modem,sms,voice,recovery,terminal`. Per disattivare Termix togli `,terminal`. Se un gruppo include un servizio, l’esclusione del solo nome individuale non lo disattiva. Per selezionare la singola applicazione Termix senza pannello usa `termix`. Le dipendenze restano incluse.
+
+```sh
+docker compose config --services
+./stack list
+./stack plan
+./stack apply
+./stack ps
+```
+
+`apply` richiede un elenco esplicito nel file e può arrestare i servizi esclusi. Verifica prima di escludere il router, il firewall o il collegamento VPN che stai usando. Il piano mostra i cambi di selezione. Una modifica alle impostazioni di un servizio attivo può comportarne la ricreazione. Le unità gestite da systemd richiedono anche l’allineamento dei relativi criteri di avvio. Il progetto portabile non installa unità sull’host.
+
+Il comando `./stack` passa in memoria a Compose gli accessi facoltativi del pannello definiti in `x-pdm-ui`. Avvia con questo comando per attivare D-Bus, QMI, gestione, archivio SMS e APK secondo i profili scelti. Python serve solo alla gestione locale. I processi permanenti sono nei container.
+
 
 - Copia [il catalogo](../../modem-services/config/services.env) in `local/services.env` per personalizzare nomi, sonde, azioni e servizi esterni. Segui [l’esempio](../../README.md#personalizza-un-servizio-una-sola-volta). Le copie in `.runtime/` vengono rigenerate a ogni `up`.
 - I profili attivi caricano `local/override.yaml`. Integra solo le sezioni che servono ai moduli selezionati. La demo senza profili lo ignora. Il proxy standard usa Caddy Alpine. [L’override di compilazione](../../modem-services/examples/override.caddy-build.yaml) serve solo per il Caddy personalizzato.

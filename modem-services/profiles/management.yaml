@@ -1,4 +1,0 @@
-services:
-  modem-ui:
-    volumes:
-      - ${PDM_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock

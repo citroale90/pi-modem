@@ -4,7 +4,7 @@
 
 ## 1. Start the dashboard
 
-Use a 64-bit Linux host with Git, Docker with Compose v2, POSIX sh, `awk`, `cksum` and `mktemp`. The first build needs internet access to download images and packages. No modem, SIM, domain or third-party account is required for the demo.
+Use a 64-bit Linux host with Git, Docker with Compose JSON support, POSIX sh, `awk` and Python 3.8 or newer. The first build needs internet access to download images and packages. No modem, SIM, domain or third-party account is required for the demo.
 
 ```sh
 docker info
@@ -18,7 +18,7 @@ cd pi-modem/modem-services
 ./stack ps
 ```
 
-On a clean checkout, `list` should show only `modem-ui`. The demo simulates the radio, host and network. Check [healthz](http://127.0.0.1:8900/healthz) for `"ok":true`, then open [the dashboard](http://127.0.0.1:8900). If installed, Python 3 and Compose JSON support enable an optional `./stack doctor` check before starting containers.
+On a clean checkout, `list` should show only `modem-ui`. The demo simulates the radio, host and network. Check [healthz](http://127.0.0.1:8900/healthz) for `"ok":true`, then open [the dashboard](http://127.0.0.1:8900). Use the optional `./stack doctor` check before starting containers.
 
 `init` keeps an existing `.env`. To ignore a previous profile selection, append `demo` to each command starting with `config`. Avoid overlapping deployments. All persistent project processes run in containers.
 
@@ -36,7 +36,7 @@ Open [the forwarded port](http://127.0.0.1:18900). Where forwarding is disabled,
 
 Run `./stack down` with the previous profile selection before switching deployments. This keeps named volumes. Prepare the host drivers, ModemManager, D-Bus and working data connection. Check `ip link`, `mmcli -L` and `ls /dev/cdc-wdm*` on the Pi. Set `PDM_WWAN`, `PDM_QMI` and `TZ` in `.env`.
 
-| Goal | `PDM_PROFILES` | Check before starting |
+| Goal | `COMPOSE_PROFILES` | Check before starting |
 | --- | --- | --- |
 | Radio measurements | `modem` | Active modem connection and system bus |
 | SMS | `modem,sms` | QMI device |
@@ -54,6 +54,21 @@ Run `./stack down` with the previous profile selection before switching deployme
 Use [the local proxy](http://127.0.0.1:8899/telefono/) for voice on the Pi. For Android, use a trusted certificate on port 443 with the same DNS name as `PDM_HOST`. Route `/telefono/*` to loopback port 5000 after removing the prefix and other traffic to loopback port 8900. Preserve the Host header and WebSocket upgrade. See the [Caddyfile](../../modem-services/examples/Caddyfile) and [TLS mounts](../../modem-services/examples/override.tls.yaml).
 
 ## 3. Customize and troubleshoot
+
+The [single manifest](../../modem-services/docker-compose.yml) defines all 20 services. Set `COMPOSE_PROFILES` in `.env`. The helper reads the legacy `PDM_PROFILES` if the new key is absent. Use `demo` for the default deployment. For example, set `COMPOSE_PROFILES=modem,sms,voice,recovery,terminal`. Remove `,terminal` to stop Termix. A group can still enable an individual service. Choose `termix` alone to run it without the dashboard.
+
+```sh
+docker compose config --services
+./stack list
+./stack plan
+./stack apply
+./stack ps
+```
+
+Check access before disabling routing, VPN or firewall services. The plan shows changes to the selection. Applying updates may also recreate a container whose settings changed. Hosts using systemd supervision must align boot policies separately. The portable deployment does not install host units.
+
+Launch through `./stack` to pass selected dashboard mounts from `x-pdm-ui` in memory, including D-Bus, QMI, the engine socket, SMS storage and the APK. Python is used for local management. Long-running processes remain containerized.
+
 
 - Copy the [catalog](../../modem-services/config/services.env) to `local/services.env` to adjust container names, probes and actions. Files in `.runtime/` are regenerated on `up`. For active profiles, merge overrides into `local/override.yaml`. The default demo ignores this file. The proxy uses Caddy Alpine unless you opt into [the custom build](../../modem-services/examples/override.caddy-build.yaml).
 - The engine socket gives extensive access to the host. Keep `PDM_ACTIONS`, `PDM_AUTOHEAL` and `PDM_HEAL_ACTIONS` disabled while reviewing the probes. The full stack includes DHCP and firewall services and requires additional site configuration.

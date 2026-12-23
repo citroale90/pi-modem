@@ -6,20 +6,23 @@ import sys
 
 
 def problems(services):
-    ui = services["modem-ui"]
-    env = ui["environment"]
-    profiles = set(filter(None, env["PDM_PROFILES"].split(",")))
-    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}",env.get("PDM_HOST","")):
-        yield "PDM_HOST deve contenere solo il nome DNS minuscolo."
-    if not re.fullmatch(r"\+[1-9][0-9]{0,2}",env.get("PDM_PREFIX","")):
-        yield "PDM_PREFIX deve essere un prefisso internazionale, ad esempio +39."
-    if "apk" in profiles and "." not in env.get("PDM_HOST",""):
-        yield "Per Android usa il dominio HTTPS del server in PDM_HOST."
-    if "modem" in profiles and not Path("/sys/class/net",env["WWAN_INTERFACE"]).exists():
-        yield "Interfaccia PDM_WWAN assente. Controlla ModemManager e il nome della WAN."
-    if "qmi" in profiles and not Path(env["SMS_QMI_DEVICE"]).is_char_device():
-        yield "Dispositivo PDM_QMI non disponibile."
-    if "voice" in profiles:
+    ui = services.get("modem-ui")
+    demo = False
+    if ui is not None:
+        env = ui["environment"]
+        profiles = set(filter(None, env["PDM_PROFILES"].split(",")))
+        demo = not profiles
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}",env.get("PDM_HOST","")):
+            yield "PDM_HOST deve contenere solo il nome DNS minuscolo."
+        if not re.fullmatch(r"\+[1-9][0-9]{0,2}",env.get("PDM_PREFIX","")):
+            yield "PDM_PREFIX deve essere un prefisso internazionale, ad esempio +39."
+        if "apk" in profiles and "." not in env.get("PDM_HOST",""):
+            yield "Per Android usa il dominio HTTPS del server in PDM_HOST."
+        if "modem" in profiles and not Path("/sys/class/net",env["WWAN_INTERFACE"]).exists():
+            yield "Interfaccia PDM_WWAN assente. Controlla ModemManager e il nome della WAN."
+        if "qmi" in profiles and not Path(env["SMS_QMI_DEVICE"]).is_char_device():
+            yield "Dispositivo PDM_QMI non disponibile."
+    if "telephone-service" in services:
         matches = []
         for vendor in Path("/sys/bus/usb/devices").glob("*/idVendor"):
             product = vendor.with_name("idProduct")
@@ -27,18 +30,18 @@ def problems(services):
                 matches.append(vendor)
         if len(matches) != 1:
             yield "Il profilo voice richiede un solo SIM8200 USB 1e0e:9001."
-    if "router" in profiles:
+    if "eth-server" in services:
         router = services["eth-server"]["environment"]
         if router.get("PDM_ROUTER_CONFIRM") != "yes" or not router.get("LAN") or not router.get("CIDR"):
             yield "Router inattivo. Controlla LAN dedicata, indirizzo e conferma esplicita."
-    if not profiles and (len(services)!=1 or ui.get("devices") or ui.get("privileged")):
+    if demo and (len(services)!=1 or ui.get("devices") or ui.get("privileged")):
         yield "La demo richiede un solo servizio privo di dispositivi e privilegi aggiuntivi."
     for service in services.values():
         for mount in service.get("volumes",[]):
             if mount.get("type")!="bind":
                 continue
             target = mount["target"]
-            if not profiles and target not in {"/etc/pi-modem/catalog/catalog.awk","/etc/pi-modem/catalog/services.env"}:
+            if demo and target not in {"/etc/pi-modem/catalog/catalog.awk","/etc/pi-modem/catalog/services.env"}:
                 yield "Mount non previsto per la demo."
             src = Path(mount["source"])
             if target.endswith(("/docker.sock","/system_bus_socket")):

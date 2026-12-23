@@ -10,7 +10,7 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 ## Try it
 
-On Linux, install Git and Docker with Compose v2. The [default demo](docs/assets/demo.png) works without a modem. The first build needs internet access to download images and packages.
+On Linux, install Git, Python 3.8 or newer, `awk` and Docker with Compose JSON support. The [default demo](docs/assets/demo.png) works without a modem. The first build needs internet access to download images and packages.
 
 ```sh
 git clone https://github.com/citroale90/pi-modem.git
@@ -20,11 +20,22 @@ cd pi-modem/modem-services
 ./stack up
 ```
 
-Open [the dashboard](http://127.0.0.1:8900) on the host or [forward the port over SSH](docs/en/GUIDE.md#remote-access). Radio, host and network data are simulated. The demo has no devices, system bus or engine socket mounted. The application uses host networking and listens on loopback. `./stack init` preserves an existing `.env`. If Python 3 is installed, run `./stack doctor` to check prerequisites before starting. Use `./stack ps` to check status and `./stack down` to stop the selected deployment. Named volumes are preserved. With a compatible Podman Compose provider use `PDM_ENGINE=podman ./stack config`.
+Open [the dashboard](http://127.0.0.1:8900) on the host or [forward the port over SSH](docs/en/GUIDE.md#remote-access). Radio, host and network data are simulated. The demo has no devices, system bus or engine socket mounted. The application uses host networking and listens on loopback. `./stack init` preserves an existing `.env`. Run `./stack doctor` to check prerequisites before starting. Use `./stack ps` to check status and `./stack down` to stop the selected deployment. Named volumes are preserved. With a compatible Podman Compose provider use `PDM_ENGINE=podman ./stack config`.
 
 ## Choose a deployment
 
-Set `PDM_PROFILES=modem,sms,voice,management,recovery` in [your local .env](modem-services/.env.example) or pass a space-separated selection to each command. For example, `./stack list voice sms` lists the dashboard, telephone, proxy and SMS collector. The script selects the corresponding [Compose files](modem-services/profiles) and dependencies. `./stack catalog full` lists the complete 20-service catalog. The optional APK download requires a local Android build.
+Set `COMPOSE_PROFILES=modem,sms,voice,management,recovery` in [your local .env](modem-services/.env.example) or pass a space-separated selection to each command. For example, `./stack list voice sms` lists the dashboard, telephone, proxy and SMS collector. All 20 services live in [docker-compose.yml](modem-services/docker-compose.yml). The first profile of each service is its individual role. Other profiles are groups or dependency selectors. `./stack catalog full` lists the complete 20-service catalog. The optional APK download requires a local Android build.
+
+Use `docker compose config --services` to inspect native selection. **Use `./stack` to launch** so the dashboard has the requested hardware mounts, the registry matches the recovery checks and active credentials are validated. A bare Compose launch selects services but leaves the dashboard in simulation mode. The helper selects mounts from `x-pdm-ui` in memory.
+
+Add or remove `terminal` to toggle Termix. Choose `self-healing` for the supervisor alone or `recovery` for the supervisor and Autoheal. Replace `full` with the explicit list in the example file before excluding individual services.
+
+```sh
+./stack plan
+./stack apply
+```
+
+The plan lists starts and stops. Apply reconciles the saved selection and stops excluded services belonging to this project, preserving volumes. Compose may recreate changed containers. The `up` command leaves excluded services running.
 
 | Selection | Purpose |
 | --- | --- |
@@ -54,4 +65,4 @@ Review with `./stack catalog` and `./stack config`. Applying with `./stack up` c
 
 Use a private HTTPS hostname with a trusted certificate on port 443. Set `PDM_HOST` to the bare lowercase DNS name and select voice and SMS. Set the local dialing prefix with `PDM_PREFIX`. The optional STUN service uses the same hostname and `PDM_STUN_PORT`. From the repository root run `./android/build.sh` with JDK 17, Android SDK 36, Build Tools 35.0.0, OpenSSL and zip. Store the generated signing key and password securely. From version 1.4.0, use **Impostazioni → Dominio del server** to change the DNS name on the phone. Build with `PDM_HOST=localhost ./android/build.sh` to prompt at first launch. Changing servers requires opting in again to notifications and contact sync.
 
-From `modem-services`, run `python3 -B tests/test_catalog.py` for offline configuration tests. Hardware voice, provider integration and private routing require checks on your installation.
+From `modem-services`, run `python3 -B -m unittest discover -s tests` for offline configuration tests. Hardware voice, provider integration and private routing require checks on your installation.

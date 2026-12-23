@@ -12,7 +12,7 @@ La schermata mostra moduli facoltativi con dati di esempio. [Al primo avvio](doc
 
 ## Prova il pannello
 
-Usa un host Linux con Git, Docker con Compose v2 e gli strumenti di base della shell. Per la demo basta l’accesso al registro delle immagini e ai pacchetti durante la compilazione. Il modem può restare scollegato.
+Usa un host Linux con Git, Docker con Compose e supporto JSON, Python 3.8 o successivo, `awk` e gli strumenti di base della shell. Per la demo basta l’accesso al registro delle immagini e ai pacchetti durante la compilazione. Il modem può restare scollegato.
 
 ```sh
 git clone https://github.com/citroale90/pi-modem.git
@@ -24,16 +24,16 @@ cd pi-modem/modem-services
 
 Apri [il pannello locale](http://127.0.0.1:8900). Da un altro computer usa il [tunnel SSH](docs/it/GUIDA.md#accesso-da-un-altro-computer) se consentito sul Pi. La demo simula radio, host e rete. Il pannello ascolta su loopback, usa un volume dedicato e lascia scollegati dispositivi, D-Bus e socket del motore.
 
-`./stack init` crea `.env` privato e conserva i valori esistenti. Se hai Python 3, `./stack doctor` verifica i prerequisiti dei profili senza avviarli. Il pannello e le attività periodiche girano nei container. Con Podman e un provider Compose compatibile puoi usare `PDM_ENGINE=podman ./stack config`. Verifica il percorso di `PDM_SOCKET` prima di attivare la gestione.
+`./stack init` crea `.env` privato e conserva i valori esistenti. `./stack doctor` verifica i prerequisiti dei profili senza avviarli. Il pannello e le attività periodiche girano nei container. Con Podman e un provider Compose compatibile puoi usare `PDM_ENGINE=podman ./stack config`. Verifica il percorso di `PDM_SOCKET` prima di attivare la gestione.
 
-`./stack ps` mostra lo stato. `./stack logs` legge gli ultimi log. `./stack down` arresta il progetto selezionato e conserva i volumi. Prima di ridurre i profili verifica quali servizi vanno spenti, perché Compose può lasciare attivi i container esclusi. Evita di sovrapporre due installazioni che usano lo stesso modem, le stesse porte o lo stesso socket.
+`./stack ps` mostra lo stato. `./stack logs` legge gli ultimi log. `./stack down` arresta il progetto selezionato e conserva i volumi. Per spegnere i servizi esclusi usa `./stack plan` e poi `./stack apply`. Evita di sovrapporre due installazioni che usano lo stesso modem, le stesse porte o lo stesso socket.
 
 ## Scegli i moduli
 
-Imposta `PDM_PROFILES` in [modem-services/.env](modem-services/.env.example) con nomi separati da virgola, senza spazi. Puoi provare un insieme diverso passando i nomi come argomenti. Gli argomenti sostituiscono la selezione del file per quel comando.
+Imposta `COMPOSE_PROFILES` in [modem-services/.env](modem-services/.env.example) con nomi separati da virgola, senza spazi. Puoi provare un insieme diverso passando i nomi come argomenti. Gli argomenti sostituiscono la selezione del file per quel comando.
 
 ```dotenv
-PDM_PROFILES=modem,sms,voice,management,recovery
+COMPOSE_PROFILES=modem,sms,voice,management,recovery
 PDM_HOST=modem.example.org
 PDM_WWAN=wwan0
 PDM_QMI=/dev/cdc-wdm0
@@ -50,11 +50,22 @@ PDM_HEAL_ACTIONS=false
 ./stack catalog full
 ```
 
-Il comando `config` valida senza stampare le credenziali. Il comando `catalog` mostra ruoli e permessi effettivi. Le [definizioni dei profili](modem-services/profiles) vengono unite a [compose.yaml](modem-services/compose.yaml) solo quando servono. Questo consente di iniziare senza configurare gli altri servizi. Vedi anche i [profili Compose](https://docs.docker.com/compose/how-tos/profiles/).
+Tutti i 20 servizi sono in [docker-compose.yml](modem-services/docker-compose.yml). Il primo nome in ogni elenco `profiles` identifica il servizio singolo. Gli altri sono gruppi o dipendenze. Con `docker compose config --services` puoi vedere quali servizi selezionano i [profili nativi](https://docs.docker.com/compose/how-tos/profiles/).
+
+Per esempio, aggiungi `terminal` all’elenco sopra per attivare Termix. Rimuovilo per spegnerlo. Puoi scegliere `self-healing` senza Autoheal oppure `recovery` per entrambi. Se usi `full`, sostituiscilo con la lista esplicita di [.env.example](modem-services/.env.example) prima di escludere singoli servizi.
+
+```sh
+./stack plan
+./stack apply
+```
+
+`plan` mostra gli avvii e gli arresti previsti. `apply` legge la selezione salvata, aggiorna i servizi scelti e arresta quelli esclusi del progetto senza cancellare i volumi. Compose può ricreare i container con configurazione cambiata. `up` lascia in funzione i servizi rimossi dalla selezione.
+
+**Avvia tramite `./stack`** per validare i segreti dei soli moduli selezionati, sincronizzare il catalogo con il supervisore e assegnare al pannello gli accessi previsti da `x-pdm-ui`. Lo script passa queste opzioni in memoria al motore. Con il solo `docker compose up` i servizi seguono i profili ma il pannello resta in modalità simulata, senza accesso a hardware e socket.
 
 | Profilo | Cosa aggiunge | Prerequisiti e comportamento |
 | --- | --- | --- |
-| `demo` | Solo modem-ui | Selezione predefinita con `PDM_PROFILES` vuoto |
+| `demo` | Solo modem-ui | Selezione iniziale `COMPOSE_PROFILES=demo` |
 | `modem` / `qmi` | Lettura reale / dispositivo QMI | ModemManager già funzionante sul sistema, bus di sistema e driver USB. QMI include modem |
 | `sms` | sms-service | Include QMI. Archivia su volume e lascia i messaggi sul modem se `PDM_SMS_PURGE=false` |
 | `voice` | telephone-service | Include modem e proxy. Richiede il SIM8200 previsto, ADB autorizzato e audio compatibile |
@@ -69,7 +80,7 @@ Il comando `config` valida senza stampare le credenziali. Il comando `catalog` m
 | `vpn` | NetBird server e dashboard | Richiede dominio, OIDC e `local/netbird.yaml` |
 | `relay` / `sharing` | NetBird relay / reverse proxy | Includono vpn. Richiedono certificati e segreti propri |
 | `vault` | Vaultwarden | Registrazioni chiuse per impostazione iniziale |
-| `terminal` / `stream` | Termix / Moonlight Web | Configurazione e credenziali separate, porte nella cartella profiles |
+| `terminal` / `stream` | Termix / Moonlight Web | Configurazione e credenziali separate, porte nel Compose |
 | `full` | Tutti i 20 servizi | Include router e firewall. Il download APK rimane facoltativo |
 
 ## Personalizza un servizio una sola volta
@@ -107,7 +118,7 @@ Verifica con `./stack catalog` e `./stack config`, poi applica con `./stack up` 
 
 ## Verifiche e trasferimento
 
-Da `modem-services`, `python3 -B tests/test_catalog.py` verifica i profili, una sostituzione di servizio, i dati non validi e il piano di rete senza accedere a un modem. Per validare il proprio insieme usa `./stack config`. La configurazione completa richiede i valori privati indicati in `.env.example`.
+Da `modem-services`, `python3 -B -m unittest discover -s tests` verifica i profili, una sostituzione di servizio, i dati non validi e il piano di rete senza accedere a un modem. Per validare il proprio insieme usa `./stack config`. La configurazione completa richiede i valori privati indicati in `.env.example`.
 
 Conserva separatamente `.env`, `local/`, le chiavi Android e un backup coerente dei volumi. Su un altro host verifica percorsi dei dispositivi, rete, driver, accesso D-Bus e socket prima di ripristinare lo stato. Per installazioni riproducibili fissa le versioni delle immagini dopo averle verificate sulla tua architettura.
 
