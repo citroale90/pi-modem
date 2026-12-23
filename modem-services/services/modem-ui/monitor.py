@@ -49,7 +49,7 @@ async def supervision():
     return result
 
 def recent_calls():
-    if 'voice' not in os.getenv('PDM_PROFILES','').split(','):return False,[]
+    if os.getenv('PDM_ENABLED_TELEPHONE_SERVICE') != '1':return False,[]
     with urllib.request.urlopen('http://127.0.0.1:5000/api/status?book=omit',timeout=1.5) as r:
         v=json.load(r)
     if abs(time.time()-v['updated'])>12:raise ValueError()

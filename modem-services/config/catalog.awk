@@ -20,7 +20,10 @@ FILENAME==ARGV[1] {
     split($1,parts,"=")
     role=tolower(substr(parts[1],5))
     gsub(/_/,"-",role)
-    name=parts[2]
+    key=substr(parts[1],5)
+    setting="PDM_ENABLED_" key
+    override=ENVIRON["PDM_NAME_" key]
+    name=(override!="" ? override : parts[2])
     if (!valid(role) || !valid(name) || !valid($4) || role in declared || name in names || $4 in ids) fail("invalid or duplicate role, container or check")
     declared[role]=1
     names[name]=ids[$4]=1
@@ -30,7 +33,10 @@ FILENAME==ARGV[1] {
     if ($3 !~ /^(off|healthy|running)$/ || $5 ~ /[[:cntrl:]<>]/ || $6 !~ /^[a-z0-9-]+$/) fail("invalid probe, title or group")
     if ((has($2,"action") || has($2,"restart")) && !has($2,"view")) fail("hidden action")
     if (role=="modem-ui" && has($2,"action")) fail("cannot stop dashboard")
-    if (modules!="" && !(role in active) && !has($2,"external")) next
+    if (setting in ENVIRON) {
+        if (ENVIRON[setting] !~ /^[01]$/) fail("expected 0 or 1 for " key)
+        if (ENVIRON[setting]=="0") next
+    } else if ((modules!="" || "PDM_ENABLED_MODEM_UI" in ENVIRON) && !(role in active) && !has($2,"external")) next
     if (has($2,"hidden") && has($2,"view")) fail("conflicting visibility")
     target[role]=name
     policy[role]=$2

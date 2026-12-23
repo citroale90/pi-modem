@@ -7,6 +7,7 @@ import json
 from http.client import HTTPException as HTTPClientError
 import urllib.request
 from link_events import LinkEvents
+from features import dashboard_features
 import logging
 import os
 import time
@@ -64,9 +65,9 @@ from fastapi.responses import Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 import re
 
-profiles = set(filter(None,os.getenv("PDM_PROFILES","").split(",")))
-live = "modem" in profiles and os.getenv("PDM_LIVE")=="1"
-actions = os.getenv("PDM_ACTIONS")=="true"
+profiles = dashboard_features(os.environ)
+live = "modem" in profiles
+actions = os.getenv("PDM_ACTIONS")=="true" and (live or "management" in profiles)
 prefix = os.getenv("PDM_PREFIX","+39")
 if not re.fullmatch(r"\+[1-9][0-9]{0,2}",prefix):
     raise ValueError("PDM_PREFIX non valido")

@@ -26,6 +26,7 @@ if [ -f /self-healing/config/safety.conf ]; then
 fi
 
 DDNS_CONTAINER="${DDNS_CONTAINER:-ddns-updater}"
+if [[ "${PDM_ENABLED_DDNS_UPDATER:-1}" == 0 ]]; then DDNS_CONTAINER=disabled; fi
 IP_CHECK_URLS="${IP_CHECK_URLS:-${NETWORK_EGRESS_URLS:-https://api.ipify.org https://ifconfig.me https://icanhazip.com https://ipv4.icanhazip.com}}"
 
 NETWORK_CONNECT_TIMEOUT_SECONDS="${NETWORK_CONNECT_TIMEOUT_SECONDS:-10}"

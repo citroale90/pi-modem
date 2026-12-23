@@ -1,0 +1,90 @@
+"""Offline contract tests and optional Compose rendering without a daemon."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess as sp
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "services/modem-ui"))
+from features import dashboard_features
+
+YAML = (ROOT / "docker-compose.yml").read_text()
+EXAMPLE = (ROOT / ".env.example").read_text()
+FLAGS = dict(re.findall(r"^  PDM_ENABLED_(\w+): \"\$\{(\w+):-\d\}\"", YAML, re.M))
+NAMES = dict(re.findall(r"^  PDM_NAME_(\w+): &name-([\w-]+) ", YAML, re.M))
+SAMPLE = dict(re.findall(r"^([A-Z_]+)=(.*)$", EXAMPLE, re.M))
+CAT = ROOT / "config"
+
+
+def table(**env):
+    result = sp.check_output(
+        ["awk", "-f", CAT / "catalog.awk", CAT / "services.env"],
+        text=True, env={"PATH": os.environ["PATH"], **env})
+    return dict(line.split("|")[:2] for line in result.splitlines())
+
+
+class Catalog(unittest.TestCase):
+    def test_one_switch_per_service(self):
+        self.assertEqual(len(set(FLAGS.values())), 20)
+        self.assertEqual(FLAGS.keys(), NAMES.keys())
+        self.assertEqual(YAML.count("    scale:"), 20)
+        self.assertEqual(YAML.count("      <<: *catalog"), 2)
+        for role, flag in FLAGS.items():
+            body = YAML.split("\n  " + NAMES[role] + ":\n", 1)[1]
+            body = re.split(r"\n  [a-z]", body)[0]
+            default = "1" if flag == "MODEM_UI" else "0"
+            self.assertIn("scale: $" + "{" + flag + ":-" + default + "}", body)
+            self.assertIn("container_name: *name-" + NAMES[role], body)
+            self.assertIn(flag, SAMPLE)
+            self.assertEqual(SAMPLE[flag] == "1", flag == "MODEM_UI")
+
+    def test_exclusions_and_names(self):
+        full = {"PDM_ENABLED_" + role: "1" for role in FLAGS}
+        full["PDM_NAME_TERMIX"] = "example-terminal"
+        all_services = table(**full)
+        self.assertEqual(len(all_services), 20)
+        self.assertEqual(all_services["termix"], "example-terminal")
+        for role in FLAGS:
+            selected = {**full, "PDM_ENABLED_" + role: "0"}
+            self.assertEqual(set(table(**selected)), set(all_services) - {role.lower().replace("_", "-")})
+
+    def test_capabilities(self):
+        self.assertFalse(dashboard_features({}))
+        flags = {"PDM_ENABLED_" + role: "1" for role in FLAGS}
+        self.assertEqual(dashboard_features(flags), {"sms", "voice"})
+        flags.update(PDM_LIVE="1", PDM_HAS_QMI="1", PDM_MANAGEMENT="1")
+        self.assertEqual(dashboard_features(flags),
+                         {"sms", "voice", "modem", "qmi", "management", "recovery", "firewall", "security"})
+        flags.update(PDM_ENABLED_TELEPHONE_SERVICE="0", PDM_ENABLED_SMS_SERVICE="0")
+        self.assertFalse({"sms","voice"} & dashboard_features(flags))
+
+
+@unittest.skipUnless(shutil.which("docker"), "Compose CLI unavailable")
+class Compose(unittest.TestCase):
+    def render(self, **env):
+        # Use a clean environment and the tracked example, never the operator's .env.
+        args = ["docker", "compose", "--env-file", ".env.example", "-f", "docker-compose.yml",
+                "config", "--format", "json"]
+        safe = {k: os.environ[k] for k in ("PATH", "HOME") if k in os.environ}
+        return json.loads(sp.check_output(args, cwd=ROOT, env={**safe, **env}))["services"]
+
+    def test_clean_install(self):
+        services = self.render()
+        self.assertEqual(set(services), {"modem-ui"})
+        ui = services["modem-ui"]
+        self.assertFalse(dashboard_features(ui["environment"]))
+        self.assertTrue(all(v["source"].startswith(str(CAT) + "/")
+                            for v in ui["volumes"] if v["type"] == "bind"))
+        self.assertEqual(ui["devices"][0]["source"], "/dev/null")
+
+    def test_termix(self):
+        for state in ("1", "0"):
+            services = self.render(TERMIX=state, PDM_NAME_TERMIX="example-terminal")
+            self.assertEqual(services["termix"].get("scale", 1), int(state))
+            env = services["modem-ui"]["environment"]
+            self.assertEqual("termix" in table(**env), state == "1")
+            self.assertEqual(env["PDM_NAME_TERMIX"], services["termix"]["container_name"])

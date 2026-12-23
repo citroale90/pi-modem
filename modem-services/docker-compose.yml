@@ -1,10 +1,8 @@
-# pi-modem • Scelta servizi / Service selection: COMPOSE_PROFILES in .env
-# Un solo file / One file. ./stack adds only the requested dashboard mounts.
-# Primo nome di ogni lista = ruolo nel catalogo / First profile = catalog role.
+# pi-modem • .env → docker compose up -d
+# Blank skips unused modules. Use 1 to run, 0 to stop an installed service.
 name: pi-modem
 
 x-id-env: &identity
-  AUTHENTIK_SECRET_KEY: ${PDM_AUTHENTIK_SECRET:-}
   AUTHENTIK_POSTGRESQL__HOST: postgresql
   AUTHENTIK_POSTGRESQL__USER: authentik
   AUTHENTIK_POSTGRESQL__NAME: authentik
@@ -13,47 +11,65 @@ x-id-env: &identity
 x-id: &authentik
   image: ghcr.io/goauthentik/server:2026.8
   restart: unless-stopped
-  environment: *identity
   depends_on:
     postgresql: {condition: service_healthy}
   volumes:
     - identity_data:/data
     - identity_templates:/templates
 
-# Accessi facoltativi del pannello / Optional dashboard access.
-# These are inactive until ./stack enables the corresponding capability.
-x-pdm-ui:
-  modem:
-    environment:
-      PDM_LIVE: "1"
-    volumes:
-      - /run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro
-      - /sys/class/thermal:/host-sys/class/thermal:ro
-  qmi:
-    devices:
-      - "${PDM_QMI:-/dev/cdc-wdm0}:${PDM_QMI:-/dev/cdc-wdm0}"
-  management:
-    volumes:
-      - ${PDM_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
-  apk:
-    volumes:
-      - type: bind
-        source: ${PDM_APK:-../android/Pi-Modem.apk}
-        target: /app/android/Pi-Modem.apk
-        read_only: true
-        bind: {create_host_path: false}
-  sms:
-    volumes:
-      - sms_threads:/sms/threads
-      - sms_logs:/sms/data:ro
+# Dashboard and supervisor receive only the service switches and names.
+x-catalog: &catalog
+  PDM_CATALOG: /etc/pi-modem/catalog
+  PDM_CATALOG_REV: "${PDM_CATALOG_REV:-0}"
+  PDM_ENABLED_MODEM_UI: "${MODEM_UI:-1}"
+  PDM_ENABLED_SMS_SERVICE: "${SMS:-0}"
+  PDM_ENABLED_TELEPHONE_SERVICE: "${TELEPHONE:-0}"
+  PDM_ENABLED_CADDY: "${CADDY:-0}"
+  PDM_ENABLED_CROWDSEC: "${CROWDSEC:-0}"
+  PDM_ENABLED_CROWDSEC_FIREWALL_BOUNCER: "${FIREWALL:-0}"
+  PDM_ENABLED_SELF_HEALING: "${SELF_HEALING:-0}"
+  PDM_ENABLED_AUTOHEAL: "${AUTOHEAL:-0}"
+  PDM_ENABLED_ETH_SERVER: "${ROUTER:-0}"
+  PDM_ENABLED_DDNS_UPDATER: "${DDNS:-0}"
+  PDM_ENABLED_AUTHENTIK_POSTGRESQL: "${AUTHENTIK_DATABASE:-0}"
+  PDM_ENABLED_AUTHENTIK_SERVER: "${AUTHENTIK:-0}"
+  PDM_ENABLED_AUTHENTIK_WORKER: "${AUTHENTIK_WORKER:-0}"
+  PDM_ENABLED_NETBIRD_SERVER: "${NETBIRD:-0}"
+  PDM_ENABLED_NETBIRD_DASHBOARD: "${NETBIRD_DASHBOARD:-0}"
+  PDM_ENABLED_NETBIRD_RELAY: "${NETBIRD_RELAY:-0}"
+  PDM_ENABLED_NETBIRD_PROXY: "${NETBIRD_PROXY:-0}"
+  PDM_ENABLED_VAULTWARDEN: "${VAULTWARDEN:-0}"
+  PDM_ENABLED_TERMIX: "${TERMIX:-0}"
+  PDM_ENABLED_TERMIX_MOONLIGHT_WEB: "${MOONLIGHT:-0}"
+  PDM_NAME_MODEM_UI: &name-modem-ui ${PDM_NAME_MODEM_UI:-pdm-modem-ui}
+  PDM_NAME_SMS_SERVICE: &name-sms-service ${PDM_NAME_SMS_SERVICE:-pdm-sms-service}
+  PDM_NAME_TELEPHONE_SERVICE: &name-telephone-service ${PDM_NAME_TELEPHONE_SERVICE:-pdm-telephone-service}
+  PDM_NAME_CADDY: &name-caddy ${PDM_NAME_CADDY:-pdm-caddy}
+  PDM_NAME_CROWDSEC: &name-crowdsec ${PDM_NAME_CROWDSEC:-pdm-crowdsec}
+  PDM_NAME_CROWDSEC_FIREWALL_BOUNCER: &name-crowdsec-firewall-bouncer ${PDM_NAME_CROWDSEC_FIREWALL_BOUNCER:-pdm-crowdsec-firewall-bouncer}
+  PDM_NAME_SELF_HEALING: &name-self-healing ${PDM_NAME_SELF_HEALING:-pdm-self-healing}
+  PDM_NAME_AUTOHEAL: &name-autoheal ${PDM_NAME_AUTOHEAL:-pdm-autoheal}
+  PDM_NAME_ETH_SERVER: &name-eth-server ${PDM_NAME_ETH_SERVER:-pdm-eth-server}
+  PDM_NAME_DDNS_UPDATER: &name-ddns-updater ${PDM_NAME_DDNS_UPDATER:-pdm-ddns-updater}
+  PDM_NAME_AUTHENTIK_POSTGRESQL: &name-postgresql ${PDM_NAME_AUTHENTIK_POSTGRESQL:-pdm-authentik-postgresql}
+  PDM_NAME_AUTHENTIK_SERVER: &name-server ${PDM_NAME_AUTHENTIK_SERVER:-pdm-authentik-server}
+  PDM_NAME_AUTHENTIK_WORKER: &name-worker ${PDM_NAME_AUTHENTIK_WORKER:-pdm-authentik-worker}
+  PDM_NAME_NETBIRD_SERVER: &name-netbird ${PDM_NAME_NETBIRD_SERVER:-pdm-netbird-server}
+  PDM_NAME_NETBIRD_DASHBOARD: &name-netbird-dashboard ${PDM_NAME_NETBIRD_DASHBOARD:-pdm-netbird-dashboard}
+  PDM_NAME_NETBIRD_RELAY: &name-netbird-relay ${PDM_NAME_NETBIRD_RELAY:-pdm-netbird-relay}
+  PDM_NAME_NETBIRD_PROXY: &name-netbird-proxy ${PDM_NAME_NETBIRD_PROXY:-pdm-netbird-proxy}
+  PDM_NAME_VAULTWARDEN: &name-vaultwarden ${PDM_NAME_VAULTWARDEN:-pdm-vaultwarden}
+  PDM_NAME_TERMIX: &name-termix ${PDM_NAME_TERMIX:-pdm-termix}
+  PDM_NAME_TERMIX_MOONLIGHT_WEB: &name-moonlight-web ${PDM_NAME_TERMIX_MOONLIGHT_WEB:-pdm-termix-moonlight-web}
 
 services:
 
   # Pannello e SIM / Dashboard and SIM
   modem-ui:
-    profiles: [modem-ui, demo, modem, qmi, sms, voice, apk, management, recovery, security, firewall, proxy, router, ddns, identity, vpn, relay, sharing, vault, terminal, stream, full]
-    container_name: ${PDM_NAME_MODEM_UI:-pdm-modem-ui}
+    scale: ${MODEM_UI:-1}
+    container_name: *name-modem-ui
     image: localhost/pi-modem-ui:local
+    pull_policy: never
     build:
       context: .
       dockerfile: services/modem-ui/Dockerfile
@@ -67,14 +83,14 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
+      <<: *catalog
+      PDM_LIVE: "${PDM_DBUS:+1}"
+      PDM_MANAGEMENT: "${PDM_UI_SOCKET:+1}"
+      PDM_HAS_QMI: "${PDM_QMI:+1}"
       POLL_INTERVAL: "${PDM_POLL_SECONDS:-5}"
       HISTORY_SECONDS: "${PDM_HISTORY_SECONDS:-3600}"
       AT_MODE: "off"
       TZ: ${TZ:-Etc/UTC}
-      PDM_PROFILES: ${PDM_SELECTED:-}
-      PDM_CATALOG_REV: "${PDM_CATALOG_REV:-0}"
-      PDM_CATALOG: /etc/pi-modem/catalog
-      PDM_MODULES: ${PDM_MODULES:-modem-ui}
       PDM_LAN: ${PDM_LAN:-eth0}
       PDM_HOST: ${PDM_HOST:-localhost}
       PDM_ACTIONS: ${PDM_ACTIONS:-false}
@@ -84,12 +100,36 @@ services:
       SMS_QMI_DEVICE: ${PDM_QMI:-/dev/cdc-wdm0}
       DEFAULT_APN: ${PDM_APN:-}
       PYTHONDONTWRITEBYTECODE: "1"
+    devices:
+      - "${PDM_QMI:-/dev/null}:${PDM_QMI:-/dev/pdm-unused}"
     labels:
       pdm.autoheal: "${PDM_AUTOHEAL:-false}"
     volumes:
       - ${PDM_AWK_FILE:-./config/catalog.awk}:/etc/pi-modem/catalog/catalog.awk:ro
       - ${PDM_SERVICES_FILE:-./config/services.env}:/etc/pi-modem/catalog/services.env:ro
       - dashboard:/app/data
+      - sms_threads_${SMS:-0}:/sms/threads
+      - sms_logs_${SMS:-0}:/sms/data:ro
+      - type: bind
+        source: ${PDM_DBUS:-./config/disabled}
+        target: /var/run/dbus/system_bus_socket
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PDM_THERMAL:-./config/disabled}
+        target: /host-sys/class/thermal
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PDM_UI_SOCKET:-./config/disabled}
+        target: /var/run/docker.sock
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PDM_APK:-./config/disabled}
+        target: /app/android/Pi-Modem.apk
+        read_only: true
+        bind: {create_host_path: false}
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:${PDM_HTTP_PORT:-8900}/healthz"]
       interval: 30s
@@ -98,9 +138,11 @@ services:
       retries: 3
 
   sms-service:
-    profiles: [sms-service, sms, apk, full]
-    container_name: ${PDM_NAME_SMS_SERVICE:-pdm-sms-service}
+    profiles: ["pdm${SMS:+-managed}"]
+    scale: ${SMS:-0}
+    container_name: *name-sms-service
     image: localhost/pi-modem-sms:local
+    pull_policy: never
     build: ./services/sms-service
     restart: unless-stopped
     environment:
@@ -108,9 +150,13 @@ services:
       SMS_DIR: /sms/threads
       PDM_SMS_PURGE: "${PDM_SMS_PURGE:-false}"
     volumes:
-      - /run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro
-      - sms_threads:/sms/threads
-      - sms_logs:/var/log
+      - type: bind
+        source: ${PDM_DBUS:-/run/dbus/system_bus_socket}
+        target: /var/run/dbus/system_bus_socket
+        read_only: true
+        bind: {create_host_path: false}
+      - sms_threads_1:/sms/threads
+      - sms_logs_1:/var/log
       - sms_state:/var/lib/sms-collector
     healthcheck:
       test: ["CMD-SHELL", "test -e /var/log/sms-collector.heartbeat && test $$(( $$(date +%s) - $$(stat -c %Y /var/log/sms-collector.heartbeat) )) -lt 120"]
@@ -119,9 +165,11 @@ services:
       retries: 3
 
   telephone-service:
-    profiles: [telephone-service, voice, apk, full]
+    profiles: ["pdm${TELEPHONE:+-managed}"]
+    scale: ${TELEPHONE:-0}
     image: localhost/pi-modem-voice:local
-    container_name: ${PDM_NAME_TELEPHONE_SERVICE:-pdm-telephone-service}
+    pull_policy: never
+    container_name: *name-telephone-service
     build: ./services/telephone-service
     network_mode: host
     restart: unless-stopped
@@ -152,8 +200,9 @@ services:
 
   # Proxy e protezione / Proxy and security
   caddy:
-    profiles: [caddy, proxy, voice, apk, security, firewall, full]
-    container_name: ${PDM_NAME_CADDY:-pdm-caddy}
+    profiles: ["pdm${CADDY:+-managed}"]
+    scale: ${CADDY:-0}
+    container_name: *name-caddy
     image: docker.io/library/caddy:2-alpine
     restart: unless-stopped
     network_mode: host
@@ -161,9 +210,21 @@ services:
       PDM_HTTP_PORT: ${PDM_HTTP_PORT:-8900}
       PDM_HOST: ${PDM_HOST:-localhost}
       PDM_PROXY_PORT: ${PDM_PROXY_PORT:-8899}
-      PDM_VOICE_TARGET: ${PDM_VOICE_TARGET:-127.0.0.1:1}
+      PDM_TLS_BIND: ${PDM_TLS_BIND:-127.0.0.1}
+      PDM_TELEPHONE: "${TELEPHONE:-0}"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export PDM_VOICE_TARGET=127.0.0.1:1
+        if [ "$$PDM_TELEPHONE" = 1 ]; then export PDM_VOICE_TARGET=127.0.0.1:5000; fi
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     volumes:
       - ${PDM_CADDYFILE:-./services/caddy/Caddyfile}:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: ${PDM_TLS_DIR:-./config/disabled}
+        target: /etc/pi-modem/tls
+        read_only: true
+        bind: {create_host_path: false}
       - caddy_data:/data
       - caddy_config:/config
       - proxy_logs:/var/log/caddy
@@ -173,8 +234,9 @@ services:
       timeout: 5s
 
   crowdsec:
-    profiles: [crowdsec, security, firewall, crowdsec-firewall-bouncer, full]
-    container_name: ${PDM_NAME_CROWDSEC:-pdm-crowdsec}
+    profiles: ["pdm${CROWDSEC:+-managed}"]
+    scale: ${CROWDSEC:-0}
+    container_name: *name-crowdsec
     image: docker.io/crowdsecurity/crowdsec:latest
     environment:
       COLLECTIONS: crowdsecurity/caddy
@@ -192,8 +254,9 @@ services:
       start_period: 2m
 
   crowdsec-firewall-bouncer:
-    profiles: [crowdsec-firewall-bouncer, firewall, full]
-    container_name: ${PDM_NAME_CROWDSEC_FIREWALL_BOUNCER:-pdm-crowdsec-firewall-bouncer}
+    profiles: ["pdm${FIREWALL:+-managed}"]
+    scale: ${FIREWALL:-0}
+    container_name: *name-crowdsec-firewall-bouncer
     image: ghcr.io/shgew/cs-firewall-bouncer-docker:latest
     network_mode: host
     depends_on:
@@ -201,28 +264,28 @@ services:
     cap_add: [NET_ADMIN, NET_RAW]
     environment:
       CROWDSEC_API_URL: http://127.0.0.1:18088/
-      CROWDSEC_API_KEY: ${PDM_BOUNCER_KEY:-}
+      CROWDSEC_API_KEY: ${FIREWALL:+${PDM_BOUNCER_KEY:?Set PDM_BOUNCER_KEY in .env}}
     restart: unless-stopped
 
   # Monitoraggio e ripristino / Monitoring and recovery
   self-healing:
-    profiles: [self-healing, recovery, full]
-    container_name: ${PDM_NAME_SELF_HEALING:-pdm-self-healing}
+    profiles: ["pdm${SELF_HEALING:+-managed}"]
+    scale: ${SELF_HEALING:-0}
+    container_name: *name-self-healing
     image: localhost/pi-modem-recovery:local
+    pull_policy: never
     build: ./services/self-healing/docker
     restart: unless-stopped
     cap_drop: [ALL]
     environment:
       TZ: ${TZ:-Etc/UTC}
+      <<: *catalog
       PDM_HEAL_ACTIONS: "${PDM_HEAL_ACTIONS:-false}"
-      PDM_CATALOG_REV: "${PDM_CATALOG_REV:-0}"
       NETWORK_FAILURE_CONFIRMATIONS: "${PDM_FAILURE_CONFIRMATIONS:-3}"
       MAX_CONTAINER_ACTIONS_PER_CYCLE: "${PDM_REPAIR_LIMIT:-2}"
       RESTART_COOLDOWN_SECONDS: "${PDM_RESTART_COOLDOWN:-600}"
-      PDM_CATALOG: /etc/pi-modem/catalog
-      PDM_MODULES: ${PDM_MODULES:-modem-ui}
-      PDM_TERMIX_CONTAINER: ${PDM_NAME_TERMIX:-pdm-termix}
-      DDNS_CONTAINER: ${PDM_NAME_DDNS_UPDATER:-disabled}
+      PDM_TERMIX_CONTAINER: *name-termix
+      DDNS_CONTAINER: *name-ddns-updater
       NETWORK_EGRESS_URLS: ${PDM_EGRESS:-https://api.ipify.org https://ifconfig.me https://icanhazip.com}
       WWAN_DATA_INTERFACE: ${PDM_WWAN:-wwan0}
       WWAN_CONTROL_PORT: ${PDM_CONTROL_PORT:-cdc-wdm0}
@@ -240,10 +303,12 @@ services:
       retries: 2
       start_period: 180s
   autoheal:
-    profiles: [autoheal, recovery, full]
-    container_name: ${PDM_NAME_AUTOHEAL:-pdm-autoheal}
+    profiles: ["pdm${AUTOHEAL:+-managed}"]
+    scale: ${AUTOHEAL:-0}
+    container_name: *name-autoheal
     build: ./services/autoheal
     image: localhost/pi-modem-autoheal:local
+    pull_policy: never
     restart: unless-stopped
     environment:
       AUTOHEAL_CONTAINER_LABEL: pdm.autoheal
@@ -254,10 +319,12 @@ services:
 
   # Rete / Networking
   eth-server:
-    profiles: [eth-server, router, full]
+    profiles: ["pdm${ROUTER:+-managed}"]
+    scale: ${ROUTER:-0}
     image: localhost/pi-modem-router:local
+    pull_policy: never
     build: ./services/eth-server
-    container_name: ${PDM_NAME_ETH_SERVER:-pdm-eth-server}
+    container_name: *name-eth-server
     network_mode: host
     cap_add: [NET_ADMIN, NET_RAW]
     restart: "no"
@@ -270,8 +337,9 @@ services:
     volumes: [router_leases:/var/lib/misc]
 
   ddns-updater:
-    profiles: [ddns-updater, ddns, full]
-    container_name: ${PDM_NAME_DDNS_UPDATER:-pdm-ddns-updater}
+    profiles: ["pdm${DDNS:+-managed}"]
+    scale: ${DDNS:-0}
+    container_name: *name-ddns-updater
     image: ghcr.io/qdm12/ddns-updater:latest
     restart: unless-stopped
     environment:
@@ -290,14 +358,15 @@ services:
 
   # Identità / Identity
   postgresql:
-    profiles: [authentik-postgresql, postgresql, authentik-server, authentik-worker, server, worker, identity, full]
-    container_name: ${PDM_NAME_AUTHENTIK_POSTGRESQL:-pdm-authentik-postgresql}
+    profiles: ["pdm${AUTHENTIK_DATABASE:+-managed}"]
+    scale: ${AUTHENTIK_DATABASE:-0}
+    container_name: *name-postgresql
     image: docker.io/library/postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: authentik
       POSTGRES_USER: authentik
-      POSTGRES_PASSWORD: ${PDM_PG_PASSWORD:-}
+      POSTGRES_PASSWORD: ${AUTHENTIK_DATABASE:+${PDM_PG_PASSWORD:?Set PDM_PG_PASSWORD in .env}}
     volumes: [identity_db:/var/lib/postgresql]
     healthcheck:
       test: ["CMD","pg_isready","-U","authentik","-d","authentik"]
@@ -305,16 +374,24 @@ services:
       timeout: 5s
       retries: 12
   server:
-    profiles: [authentik-server, server, identity, full]
+    profiles: ["pdm${AUTHENTIK:+-managed}"]
+    scale: ${AUTHENTIK:-0}
     <<: *authentik
-    container_name: ${PDM_NAME_AUTHENTIK_SERVER:-pdm-authentik-server}
+    container_name: *name-server
     command: server
+    environment:
+      <<: *identity
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK:+${PDM_AUTHENTIK_SECRET:?Set PDM_AUTHENTIK_SECRET in .env}}
     ports: ["127.0.0.1:19000:9000"]
   worker:
-    profiles: [authentik-worker, worker, identity, full]
+    profiles: ["pdm${AUTHENTIK_WORKER:+-managed}"]
+    scale: ${AUTHENTIK_WORKER:-0}
     <<: *authentik
-    container_name: ${PDM_NAME_AUTHENTIK_WORKER:-pdm-authentik-worker}
+    container_name: *name-worker
     command: worker
+    environment:
+      <<: *identity
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_WORKER:+${PDM_AUTHENTIK_SECRET:?Set PDM_AUTHENTIK_SECRET in .env}}
     user: root
     volumes:
       - identity_data:/data
@@ -323,8 +400,9 @@ services:
 
   # NetBird
   netbird:
-    profiles: [netbird-server, netbird, netbird-dashboard, netbird-proxy, vpn, relay, sharing, full]
-    container_name: ${PDM_NAME_NETBIRD_SERVER:-pdm-netbird-server}
+    profiles: ["pdm${NETBIRD:+-managed}"]
+    scale: ${NETBIRD:-0}
+    container_name: *name-netbird
     image: docker.io/netbirdio/netbird-server:latest
     command: ["--config", "/etc/netbird/config.yaml"]
     volumes:
@@ -343,17 +421,18 @@ services:
       interval: 30s
       timeout: 5s
   netbird-dashboard:
-    profiles: [netbird-dashboard, vpn, relay, sharing, full]
-    container_name: ${PDM_NAME_NETBIRD_DASHBOARD:-pdm-netbird-dashboard}
+    profiles: ["pdm${NETBIRD_DASHBOARD:+-managed}"]
+    scale: ${NETBIRD_DASHBOARD:-0}
+    container_name: *name-netbird-dashboard
     image: docker.io/netbirdio/dashboard:latest
     depends_on: [netbird]
     restart: unless-stopped
     environment:
-      NETBIRD_MGMT_API_ENDPOINT: https://${PDM_VPN_HOST:-}
-      NETBIRD_MGMT_GRPC_API_ENDPOINT: https://${PDM_VPN_HOST:-}
-      AUTH_AUTHORITY: ${PDM_OIDC_ISSUER:-}
-      AUTH_CLIENT_ID: ${PDM_OIDC_CLIENT:-}
-      AUTH_AUDIENCE: ${PDM_OIDC_CLIENT:-}
+      NETBIRD_MGMT_API_ENDPOINT: https://${NETBIRD_DASHBOARD:+${PDM_VPN_HOST:?Set PDM_VPN_HOST in .env}}
+      NETBIRD_MGMT_GRPC_API_ENDPOINT: https://${NETBIRD_DASHBOARD:+${PDM_VPN_HOST:?Set PDM_VPN_HOST in .env}}
+      AUTH_AUTHORITY: ${NETBIRD_DASHBOARD:+${PDM_OIDC_ISSUER:?Set PDM_OIDC_ISSUER in .env}}
+      AUTH_CLIENT_ID: ${NETBIRD_DASHBOARD:+${PDM_OIDC_CLIENT:?Set PDM_OIDC_CLIENT in .env}}
+      AUTH_AUDIENCE: ${NETBIRD_DASHBOARD:+${PDM_OIDC_CLIENT:?Set PDM_OIDC_CLIENT in .env}}
       AUTH_REDIRECT_URI: /auth
       AUTH_SILENT_REDIRECT_URI: /silent-auth
       AUTH_SUPPORTED_SCOPES: "openid profile email offline_access"
@@ -362,17 +441,18 @@ services:
     ports: ["127.0.0.1:18082:80"]
 
   netbird-relay:
-    profiles: [netbird-relay, relay, full]
+    profiles: ["pdm${NETBIRD_RELAY:+-managed}"]
+    scale: ${NETBIRD_RELAY:-0}
     image: docker.io/netbirdio/relay:latest
-    container_name: ${PDM_NAME_NETBIRD_RELAY:-pdm-netbird-relay}
+    container_name: *name-netbird-relay
     entrypoint: ["/busybox/sh","/etc/netbird/relay-entrypoint.sh"]
     cap_drop: [ALL]
     read_only: true
     restart: unless-stopped
     environment:
       NB_LISTEN_ADDRESS: ":8443"
-      NB_EXPOSED_ADDRESS: rels://${PDM_RELAY_HOST:-}:443
-      NB_AUTH_SECRET: ${PDM_RELAY_SECRET:-}
+      NB_EXPOSED_ADDRESS: rels://${NETBIRD_RELAY:+${PDM_RELAY_HOST:?Set PDM_RELAY_HOST in .env}}:443
+      NB_AUTH_SECRET: ${NETBIRD_RELAY:+${PDM_RELAY_SECRET:?Set PDM_RELAY_SECRET in .env}}
       NB_ENABLE_STUN: "true"
       NB_STUN_PORTS: "3480"
       NB_TLS_CERT_FILE: /etc/netbird/tls/cert.pem
@@ -387,16 +467,17 @@ services:
       timeout: 5s
 
   netbird-proxy:
-    profiles: [netbird-proxy, sharing, full]
-    container_name: ${PDM_NAME_NETBIRD_PROXY:-pdm-netbird-proxy}
+    profiles: ["pdm${NETBIRD_PROXY:+-managed}"]
+    scale: ${NETBIRD_PROXY:-0}
+    container_name: *name-netbird-proxy
     image: docker.io/netbirdio/reverse-proxy:latest
     cap_drop: [ALL]
     restart: unless-stopped
     depends_on: [netbird]
     environment:
-      NB_PROXY_DOMAIN: ${PDM_SHARING_DOMAIN:-}
-      NB_PROXY_TOKEN: ${PDM_PROXY_TOKEN:-}
-      NB_PROXY_MANAGEMENT_ADDRESS: https://${PDM_VPN_HOST:-}
+      NB_PROXY_DOMAIN: ${NETBIRD_PROXY:+${PDM_SHARING_DOMAIN:?Set PDM_SHARING_DOMAIN in .env}}
+      NB_PROXY_TOKEN: ${NETBIRD_PROXY:+${PDM_PROXY_TOKEN:?Set PDM_PROXY_TOKEN in .env}}
+      NB_PROXY_MANAGEMENT_ADDRESS: https://${NETBIRD_PROXY:+${PDM_VPN_HOST:?Set PDM_VPN_HOST in .env}}
       NB_PROXY_ADDRESS: ":8443"
       NB_PROXY_ACME_CERTIFICATES: "false"
       NB_PROXY_CERTIFICATE_FILE: /certs/cert.pem
@@ -411,8 +492,9 @@ services:
 
   # Applicazioni / Applications
   vaultwarden:
-    profiles: [vaultwarden, vault, full]
-    container_name: ${PDM_NAME_VAULTWARDEN:-pdm-vaultwarden}
+    profiles: ["pdm${VAULTWARDEN:+-managed}"]
+    scale: ${VAULTWARDEN:-0}
+    container_name: *name-vaultwarden
     image: docker.io/vaultwarden/server:latest
     restart: unless-stopped
     environment:
@@ -424,8 +506,9 @@ services:
     volumes: [vault_data:/data]
 
   termix:
-    profiles: [termix, terminal, full]
-    container_name: ${PDM_NAME_TERMIX:-pdm-termix}
+    profiles: ["pdm${TERMIX:+-managed}"]
+    scale: ${TERMIX:-0}
+    container_name: *name-termix
     image: ghcr.io/lukegus/termix:latest
     environment:
       PORT: "8090"
@@ -436,8 +519,9 @@ services:
     volumes: [terminal_data:/app/data]
 
   moonlight-web:
-    profiles: [termix-moonlight-web, moonlight-web, stream, full]
-    container_name: ${PDM_NAME_TERMIX_MOONLIGHT_WEB:-pdm-termix-moonlight-web}
+    profiles: ["pdm${MOONLIGHT:+-managed}"]
+    scale: ${MOONLIGHT:-0}
+    container_name: *name-moonlight-web
     image: docker.io/mrcreativ3001/moonlight-web-stream:latest
     network_mode: host
     restart: unless-stopped
@@ -449,9 +533,14 @@ services:
     volumes: [moonlight_data:/moonlight-web/server]
 
 volumes:
-  dashboard: {}
-  sms_threads: {}
-  sms_logs: {}
+  dashboard:
+    name: "${COMPOSE_PROJECT_NAME:-pi-modem}_${PDM_DBUS:+live_}dashboard"
+  sms_threads_0: {}
+  sms_logs_0: {}
+  sms_threads_1:
+    name: "${COMPOSE_PROJECT_NAME:-pi-modem}_sms_threads"
+  sms_logs_1:
+    name: "${COMPOSE_PROJECT_NAME:-pi-modem}_sms_logs"
   sms_state: {}
   voice_data: {}
   voice_adb: {}

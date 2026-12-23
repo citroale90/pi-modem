@@ -12,9 +12,9 @@ Il dominio salvato sul dispositivo prevale sul valore iniziale dell’APK. Il ca
 
 ## Server
 
-1. Configura `modem-services/.env` con `COMPOSE_PROFILES=voice,sms`, `PDM_HOST=modem.example.org` e `PDM_PREFIX=+39`. Sostituisci il dominio con il nome DNS privato del tuo server. Usa lettere minuscole, senza schema, porta o percorso. Il client richiede HTTPS sulla porta 443.
+1. Configura `modem-services/.env` con `MODEM_UI=1`, `TELEPHONE=1`, `SMS=1`, `PDM_DBUS=/run/dbus/system_bus_socket`, `PDM_QMI=/dev/cdc-wdm0` (verifica il percorso), `PDM_HOST=modem.example.org` e `PDM_PREFIX=+39`. Sostituisci il dominio con il nome DNS privato del tuo server. Usa lettere minuscole, senza schema, porta o percorso. Il client richiede HTTPS sulla porta 443.
 2. Usa un certificato valido e attendibile sul telefono. Limita la raggiungibilità del server alla LAN o VPN fidata. Un proxy HTTPS già disponibile può instradare `/telefono/*` verso il servizio su loopback 5000 rimuovendo il prefisso e il resto delle richieste verso il pannello su loopback 8900. Mantieni l’host originale e il WebSocket.
-3. Per usare il Caddy incluso al posto di un proxy preesistente, prepara `local/tls/cert.pem` con la catena completa e `local/tls/key.pem` con la chiave privata leggibile dal solo servizio. Da `modem-services` copia [Caddyfile](../modem-services/examples/Caddyfile) in `local/Caddyfile` e [override.tls.yaml](../modem-services/examples/override.tls.yaml) in `local/override.yaml`. Integra le impostazioni se hai già un override. Imposta `PDM_CADDYFILE=./local/Caddyfile` e `PDM_TLS_BIND` sull’IP privato del server. Il gestore dei certificati deve rinnovarli e ricaricare Caddy.
+3. Per usare il Caddy incluso al posto di un proxy preesistente, prepara `local/tls/cert.pem` con la catena completa e `local/tls/key.pem` con la chiave privata leggibile dal solo servizio. Da `modem-services` copia [Caddyfile](../modem-services/examples/Caddyfile) in `local/Caddyfile`. Imposta `CADDY=1`, `PDM_TLS_DIR=./local/tls`, `PDM_CADDYFILE=./local/Caddyfile` e `PDM_TLS_BIND` sull’IP privato del server. Il gestore dei certificati deve rinnovarli e ricaricare Caddy.
 4. Per collegamenti che richiedono STUN imposta `PDM_STUN_PORT` sulla porta del servizio disponibile allo stesso nome DNS, ad esempio 3480 con il relay dedicato. Se il valore resta vuoto i client usano i candidati locali. Verifica la raggiungibilità diretta fra telefono e Pi per l’audio.
 
 ## Compilazione
@@ -29,7 +29,7 @@ Lo script legge `PDM_HOST`, `PDM_PREFIX`, `PDM_STUN_PORT` e `TZ` come assegnazio
 
 L’APK per Android 12 o successivi viene scritto in `android/Pi-Modem.apk`. Alla prima esecuzione viene generata una firma in `private-signing/`, personalizzabile con `PI_MODEM_KEYS`. Proteggi e salva separatamente chiave e password per poter firmare gli aggiornamenti. L’identificatore `org.pimodem.client` permette un’installazione separata. Il progetto non contiene APK o chiavi di produzione.
 
-Per rendere disponibile il download sul tuo server, dopo la compilazione seleziona `apk` insieme agli altri profili desiderati, valida con `./stack config` e applica con `./stack up`. Per gli aggiornamenti allinea codice e versione nel manifesto Android e in `/api/android/version`.
+Per rendere disponibile il download sul tuo server, dopo la compilazione imposta `PDM_APK=../android/Pi-Modem.apk` nel file `modem-services/.env`. Da `modem-services` esegui `docker compose config -q` e `docker compose up -d`. Per sostituire un APK già montato usa `docker compose up -d --force-recreate --no-deps modem-ui`. Per gli aggiornamenti allinea codice e versione nel manifesto Android e in `/api/android/version`.
 
 ## Prova
 

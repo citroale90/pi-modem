@@ -1,24 +1,21 @@
 # Installare pi-modem
 
-[Progetto e profili](../../README.md) · [Android](../../android/README.md) · [English](../en/GUIDE.md)
+[Progetto e servizi](../../README.md) · [Android](../../android/README.md) · [English](../en/GUIDE.md)
 
 ## 1. Avvia la demo
 
-Prepara un Raspberry Pi con Linux a 64 bit, Git, una shell POSIX, `awk`, Python 3.8 o superiore e Docker con Compose e supporto JSON. Le immagini locali si compilano al primo avvio. Il motore deve poter scaricare le dipendenze. Puoi provare l’interfaccia senza SIM, modem, dominio o account esterni.
+Usa Linux a 64 bit, Git e Docker con Compose recente. Verifica prima `docker info` e `docker compose version`. La compilazione richiede accesso a Internet. Sulla macchina host puoi avviare il progetto senza installare Python o script di gestione.
 
 ```sh
-docker info
-docker compose version
 git clone https://github.com/citroale90/pi-modem.git
 cd pi-modem/modem-services
-./stack init
-./stack config
-./stack list
-./stack up
-./stack ps
+test -e .env || (umask 077 && cp .env.example .env)
+docker compose config -q
+docker compose up -d
+docker compose ps
 ```
 
-Su un’installazione nuova `list` restituisce solo `modem-ui`. Se utilizzi un checkout già configurato, specifica `demo` dopo i comandi da `config` in poi per ignorare la selezione dei profili. Evita di sovrapporre più stack sullo stesso host. `init` conserva un eventuale `.env` esistente. `./stack doctor` è un controllo facoltativo. Verifica file, dispositivi e impostazioni prima dell’avvio.
+Al primo avvio `docker compose ps` mostra solo `modem-ui`. Il comando di copia preserva un eventuale `.env` esistente. Per un aggiornamento leggi prima la sezione sulla migrazione.
 
 Apri [la demo sul Pi](http://127.0.0.1:8900). Dopo l’avvio [healthz](http://127.0.0.1:8900/healthz) deve restituire `"ok":true`. La demo usa dati sintetici anche per il sistema operativo e la rete. Tutti i processi persistenti del progetto girano nei container.
 
@@ -34,59 +31,57 @@ Apri [il tunnel locale](http://127.0.0.1:18900). Se l’inoltro è disabilitato,
 
 ## 2. Attiva il modem
 
-Arresta la demo con `./stack down`. I volumi sono conservati. Controlla che l’host disponga di ModemManager, D-Bus, driver e SIM funzionanti. Configura la connessione dati sull’host prima di attivare il monitoraggio. Identifica interfaccia e dispositivo QMI con `ip link`, `mmcli -L` e `ls /dev/cdc-wdm*`. In `.env` imposta i valori effettivi di `PDM_WWAN`, `PDM_QMI` e `TZ`, poi scegli i profili.
+Prepara driver, ModemManager, D-Bus, SIM e connessione dati funzionanti. Verifica `ip link`, `mmcli -L` e `ls /dev/cdc-wdm*`. Parti dal file di esempio e modifica le righe già presenti. Rimuovi il `#` davanti ai percorsi che vuoi usare. Per la sola lettura bastano `MODEM_UI=1` e `PDM_DBUS` con il percorso corretto. L’esempio seguente include anche SMS, telefonia, proxy locale, gestione e supervisione.
 
-| Obiettivo | Valore di `COMPOSE_PROFILES` | Controllo preliminare |
-| --- | --- | --- |
-| Lettura del modem | `modem` | Connessione attiva e bus di sistema accessibile |
-| Aggiunta degli SMS | `modem,sms` | Dispositivo QMI corretto |
-| Telefono e SMS | `voice,sms` | SIM8200 M44A predisposto per voce, ADB, audio e proxy HTTPS |
-| Aggiunta della supervisione | `voice,sms,recovery` | Socket del motore e servizi da controllare |
-
-```sh
-./stack list
-./stack catalog
-./stack config
-./stack doctor
-./stack up
+```dotenv
+MODEM_UI=1
+PDM_DBUS=/run/dbus/system_bus_socket
+PDM_WWAN=wwan0
+PDM_QMI=/dev/cdc-wdm0
+SMS=1
+TELEPHONE=1
+CADDY=1
+PDM_UI_SOCKET=/var/run/docker.sock
+SELF_HEALING=1
+PDM_ACTIONS=false
+PDM_HEAL_ACTIONS=false
 ```
 
-Il profilo `voice` include Caddy su loopback. Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per i client remoti. Per Android occorrono lo stesso dominio, una catena TLS attendibile e la porta 443. La porta 8900 da sola serve il pannello e non instrada le richieste a `/telefono/`.
-
-## 3. Adatta l’installazione
-
-Le 20 definizioni sono in [docker-compose.yml](../../modem-services/docker-compose.yml). Modifica la riga attiva `COMPOSE_PROFILES` nel tuo `.env`. Durante la migrazione dalla versione precedente puoi rinominare `PDM_PROFILES` in `COMPOSE_PROFILES`. Lo script riconosce ancora la vecchia chiave se la nuova è assente. Per la demo scrivi `demo`.
-
-Per avere pannello, modem, SMS, telefonia, supervisione, Caddy e Termix usa `COMPOSE_PROFILES=modem,sms,voice,recovery,terminal`. Per disattivare Termix togli `,terminal`. Se un gruppo include un servizio, l’esclusione del solo nome individuale non lo disattiva. Per selezionare la singola applicazione Termix senza pannello usa `termix`. Le dipendenze restano incluse.
+Il socket di gestione consente ampio accesso al sistema. Su Podman verifica il percorso effettivo e adatta sia `PDM_UI_SOCKET` sia `PDM_SOCKET`. Per la temperatura abilita `PDM_THERMAL=/sys/class/thermal`. Per tornare alla demo disattiva i servizi usati con `0` e rimuovi i percorsi facoltativi del pannello. Il volume radio della demo è separato da quello reale.
 
 ```sh
-docker compose config --services
-./stack list
-./stack plan
-./stack apply
-./stack ps
+docker compose config -q
+docker compose --dry-run up -d
+docker compose up -d
+docker compose ps
 ```
 
-`apply` richiede un elenco esplicito nel file e può arrestare i servizi esclusi. Verifica prima di escludere il router, il firewall o il collegamento VPN che stai usando. Il piano mostra i cambi di selezione. Una modifica alle impostazioni di un servizio attivo può comportarne la ricreazione. Le unità gestite da systemd richiedono anche l’allineamento dei relativi criteri di avvio. Il progetto portabile non installa unità sull’host.
+Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per Android e i client remoti. La porta 8900 serve il pannello. Il proxy instrada anche `/telefono/`. Mantieni `PDM_HOST` coerente con il dominio configurato sul telefono.
 
-Il comando `./stack` passa in memoria a Compose gli accessi facoltativi del pannello definiti in `x-pdm-ui`. Avvia con questo comando per attivare D-Bus, QMI, gestione, archivio SMS e APK secondo i profili scelti. Python serve solo alla gestione locale. I processi permanenti sono nei container.
+## 3. Modifica i servizi
 
+- Tieni `COMPOSE_PROFILES=pdm-managed`. I [20 interruttori](../../README.md#scegli-i-moduli) hanno tre stati. Lascia vuoti i servizi mai configurati. Imposta `1` per avviare, `0` per fermare e rimuovere un container già installato. Svuotare la riga lascia in esecuzione un eventuale container esistente.
+- `docker compose config --services` elenca anche i servizi con scala zero. `docker compose ps` mostra quelli attivi. Per esempio, modifica `TERMIX=1` in `TERMIX=0` e usa `docker compose up -d` per spegnere Termix conservando i volumi.
+- Imposta nomi, titoli e permessi come indicato nella [guida al catalogo](../../README.md#personalizza-un-servizio-una-sola-volta). Controlla prima le sonde con `PDM_ACTIONS=false`, `PDM_AUTOHEAL=false` e `PDM_HEAL_ACTIONS=false`.
+- Per compilare la variante personalizzata di Caddy puoi usare [l’override facoltativo](../../modem-services/examples/override.caddy-build.yaml) con `docker compose -f docker-compose.yml -f examples/override.caddy-build.yaml up -d --build caddy`. La configurazione standard e HTTPS funzionano con il solo Compose principale.
 
-- Copia [il catalogo](../../modem-services/config/services.env) in `local/services.env` per personalizzare nomi, sonde, azioni e servizi esterni. Segui [l’esempio](../../README.md#personalizza-un-servizio-una-sola-volta). Le copie in `.runtime/` vengono rigenerate a ogni `up`.
-- I profili attivi caricano `local/override.yaml`. Integra solo le sezioni che servono ai moduli selezionati. La demo senza profili lo ignora. Il proxy standard usa Caddy Alpine. [L’override di compilazione](../../modem-services/examples/override.caddy-build.yaml) serve solo per il Caddy personalizzato.
-- Il socket del motore dà ampi privilegi sul sistema. Inizia con `PDM_ACTIONS=false`, `PDM_AUTOHEAL=false` e `PDM_HEAL_ACTIONS=false`. Controlla le sonde prima di autorizzare riparazioni. Per tutti i 20 servizi consulta [profili e prerequisiti](../../README.md#scegli-i-moduli). `full` comprende DHCP e firewall e richiede configurazioni private.
-- Se usi Docker Compose con il socket compatibile di Podman, mantieni il comando predefinito e controlla il contesto del client. Con `podman compose` esporta `PDM_ENGINE=podman` nella shell. Per la gestione imposta `PDM_SOCKET` al socket effettivo dell’host.
+## Migrazione
+
+Fai una copia privata di `.env`, `local/` e dei dati persistenti. Se usavi i profili, riporta nel nuovo modello tutti i servizi attivi, i percorsi, le credenziali e le porte. Sostituisci la vecchia lista con `COMPOSE_PROFILES=pdm-managed`. Per il vecchio gruppo voce imposta `TELEPHONE=1`, `CADDY=1` e `PDM_DBUS`. Per il ripristino usa `SELF_HEALING=1` e, se necessario, `AUTOHEAL=1`. Trasferisci i nomi personalizzati in `PDM_NAME_*` e indica il file delle sonde con `PDM_SERVICES_FILE`. Se usavi `local/override.yaml`, verifica le tue modifiche e imposta `COMPOSE_FILE=docker-compose.yml:local/override.yaml` su Linux per caricarlo esplicitamente.
+
+Mantieni il nome progetto e le destinazioni dei volumi. Ricompila le immagini locali con `docker compose up -d --build` dopo aver verificato il piano in una finestra di manutenzione. Coordina eventuali unità di avvio esterne. Il progetto non installa servizi sull’host.
 
 ## Risoluzione dei problemi
 
 | Sintomo | Verifica |
 | --- | --- |
-| La compilazione non scarica pacchetti | Controlla DNS e connettività del motore durante la build. Riprova con `./stack build`. |
-| La pagina non si apre | Consulta `./stack ps` e `./stack logs`. Se la porta è occupata, cambia `PDM_HTTP_PORT` e adegua il tunnel. |
-| Manca una scheda | Controlla `./stack list` e usa profili separati da virgole senza spazi in `.env`. |
-| Il telefono non si collega | Verifica DNS, VPN, certificato, dominio in Impostazioni e instradamento di `/telefono/` prima di controllare l’audio. |
+| Errore durante la build | Verifica la connettività del motore e riprova con `docker compose build modem-ui`. |
+| La pagina non si apre | Consulta `docker compose ps` e `docker compose logs --tail 50 modem-ui`. Controlla porta e tunnel. |
+| Manca una scheda | Verifica il relativo interruttore e `PDM_UI_SOCKET` per gestione, sicurezza o supervisione. |
+| Errore sul catalogo | Verifica che il catalogo e `config/catalog.awk` siano leggibili dai container e privi di segreti. Incrementa `PDM_CATALOG_REV` dopo le modifiche. |
+| Il telefono non si collega | Controlla DNS, VPN, certificato, dominio e instradamento di `/telefono/`. |
 
-Per fermare lo stack usa `./stack down` con la selezione con cui lo hai avviato. Conserva separatamente `.env`, `local/`, le chiavi Android e un backup coerente dei volumi. Escludi questi dati dalle segnalazioni e controlla sempre i log prima di condividerli.
+`docker compose down` ferma il progetto e conserva i volumi. Tieni privati configurazione, chiavi Android e backup. Evita di condividere l’output completo di `docker compose config` perché può contenere segreti.
 
 ## Schermate
 

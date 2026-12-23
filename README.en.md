@@ -1,6 +1,6 @@
 # pi-modem
 
-[Italian guide and profile reference](README.md) · [Android](android/README.md) · [GPL v3](LICENSE)
+[Italian guide and service reference](README.md) · [Android](android/README.md) · [GPL v3](LICENSE)
 
 A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It combines LTE/5G measurements, radio history, SMS, WebRTC calls, optional service monitoring and an Android client. Voice relies on the modem’s USB layout, firmware, QMI, ADB and audio interfaces. Changing the APN or device path does not add support for another voice modem.
 
@@ -10,59 +10,68 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 ## Try it
 
-On Linux, install Git, Python 3.8 or newer, `awk` and Docker with Compose JSON support. The [default demo](docs/assets/demo.png) works without a modem. The first build needs internet access to download images and packages.
+Use Linux, Git and Docker with a recent Compose plugin. The [default demo](docs/assets/demo.png) builds inside a container and needs internet access on first use. Tested with Compose 5.8.1 on ARM64 using Podman’s compatible API.
 
 ```sh
 git clone https://github.com/citroale90/pi-modem.git
 cd pi-modem/modem-services
-./stack init
-./stack config
-./stack up
+test -e .env || (umask 077 && cp .env.example .env)
+docker compose config -q
+docker compose up -d
+docker compose ps
 ```
 
-Open [the dashboard](http://127.0.0.1:8900) on the host or [forward the port over SSH](docs/en/GUIDE.md#remote-access). Radio, host and network data are simulated. The demo has no devices, system bus or engine socket mounted. The application uses host networking and listens on loopback. `./stack init` preserves an existing `.env`. Run `./stack doctor` to check prerequisites before starting. Use `./stack ps` to check status and `./stack down` to stop the selected deployment. Named volumes are preserved. With a compatible Podman Compose provider use `PDM_ENGINE=podman ./stack config`.
+Open [the dashboard](http://127.0.0.1:8900) or [forward the port over SSH](docs/en/GUIDE.md#remote-access). Radio, host and network data are simulated. The demo has its own volume and no access to the modem, real SMS or engine socket. An existing `.env` keeps its settings.
 
 ## Choose a deployment
 
-Set `COMPOSE_PROFILES=modem,sms,voice,management,recovery` in [your local .env](modem-services/.env.example) or pass a space-separated selection to each command. For example, `./stack list voice sms` lists the dashboard, telephone, proxy and SMS collector. All 20 services live in [docker-compose.yml](modem-services/docker-compose.yml). The first profile of each service is its individual role. Other profiles are groups or dependency selectors. `./stack catalog full` lists the complete 20-service catalog. The optional APK download requires a local Android build.
+[One Compose file](modem-services/docker-compose.yml) contains all 20 services. Edit the existing lines in [.env](modem-services/.env.example) and run **`docker compose up -d`**. Keep `COMPOSE_PROFILES=pdm-managed` unchanged.
 
-Use `docker compose config --services` to inspect native selection. **Use `./stack` to launch** so the dashboard has the requested hardware mounts, the registry matches the recovery checks and active credentials are validated. A bare Compose launch selects services but leaves the dashboard in simulation mode. The helper selects mounts from `x-pdm-ui` in memory.
+| Setting | Meaning |
+| --- | --- |
+| `TERMIX=` | Unused. Skips image downloads and builds. |
+| `TERMIX=1` | Run this service. |
+| `TERMIX=0` | Stop and remove the container while retaining its persistent volumes. |
 
-Add or remove `terminal` to toggle Termix. Choose `self-healing` for the supervisor alone or `recovery` for the supervisor and Autoheal. Replace `full` with the explicit list in the example file before excluding individual services.
+Use **`0` to stop an existing service**. Clearing its value leaves a running container unmanaged. Keep credentials and dependencies for configured modules at zero, as Compose can still validate their settings and resolve images. `MODEM_UI` defaults to 1. To preview changes and apply them, run the following commands.
 
 ```sh
-./stack plan
-./stack apply
+docker compose config -q
+docker compose --dry-run up -d
+docker compose up -d
+docker compose ps
 ```
 
-The plan lists starts and stops. Apply reconciles the saved selection and stops excluded services belonging to this project, preserving volumes. Compose may recreate changed containers. The `up` command leaves excluded services running.
+Changing the selection can recreate the dashboard and supervisor so they read the same active catalog. Check the plan carefully before stopping networking or any service your access depends on. Back up files held only inside containers.
 
-| Selection | Purpose |
+| Switches | Requirements |
 | --- | --- |
-| demo, modem, qmi | Synthetic data, host ModemManager, optional QMI device |
-| sms, voice, apk | Archive and send messages, voice bridge, signed client download |
-| management, recovery | Engine statistics, self-healing and autoheal |
-| proxy, security, firewall | Caddy, CrowdSec and host firewall bouncer |
-| router, ddns | DHCP and NAT on a dedicated LAN, optional DDNS updater |
-| identity, vpn, relay, sharing | Authentik with PostgreSQL, NetBird server, dashboard, relay and reverse proxy |
-| vault, terminal, stream | Vaultwarden, Termix and Moonlight Web |
+| `MODEM_UI` | Demo by default. Set `PDM_DBUS` to the system bus for live monitoring. |
+| `SMS`, `TELEPHONE`, `CADDY` | QMI device, voice-ready modem and a proxy for `/telefono/`. Included proxy defaults to loopback. |
+| `SELF_HEALING`, `AUTOHEAL` | Set `PDM_SOCKET` for the engine. Recovery actions and Autoheal labels are separate opt-ins. |
+| `CROWDSEC`, `FIREWALL` | Caddy access logs, CrowdSec and a registered firewall bouncer key. |
+| `ROUTER`, `DDNS` | DHCP and NAT need a dedicated LAN, IPv4 forwarding, configured gateway and explicit confirmation. DDNS uses `local/ddns.json`. |
+| `AUTHENTIK`, `AUTHENTIK_DATABASE`, `AUTHENTIK_WORKER` | The database and worker follow Authentik by default. Set distinct database and application secrets. |
+| `NETBIRD`, `NETBIRD_DASHBOARD` | The dashboard follows the server. Provide `local/netbird.yaml`, OIDC and DNS. |
+| `NETBIRD_RELAY`, `NETBIRD_PROXY` | Configure addresses, credentials and `cert.pem` and `key.pem` under `local/relay` and `local/sharing`. Review UDP port exposure. |
+| `VAULTWARDEN`, `TERMIX`, `MOONLIGHT` | Independent applications. Review authentication and port bindings. |
 
-Keep the dashboard on a restricted, trusted network. It has no built-in authentication. Engine socket access gives administrative control over the host. The voice profile needs access to USB devices and an already provisioned modem. Review all mounts before enabling a profile. Router and firewall can change host networking. Reserve a dedicated LAN with IPv4 forwarding and a configured gateway before enabling DHCP. The complete profile includes both services.
+The dashboard has no built-in authentication. Restrict it to a trusted LAN or VPN. The voice container needs USB device access. The engine socket grants administrative control of the host. Review all mounts before enabling services.
 
 ## Customize the service list
 
-Copy [config/services.env](modem-services/config/services.env) to `local/services.env` under `modem-services`. The local copy takes precedence. Edit one row to change the container name associated with a logical role. Add an external service without recovery permissions using the following example.
+Set `PDM_UI_SOCKET` to enable the container view. Rename managed containers in `.env`, for example `PDM_NAME_TERMIX=terminal`. The dashboard and supervisor share the names defined in `x-catalog`. To customize probes, permissions or labels, copy [the catalog](modem-services/config/services.env) to `local/services.env`, set `PDM_SERVICES_FILE=./local/services.env` and increment `PDM_CATALOG_REV` after edits. Keep the file readable and free of secrets. To observe an external service add a row like this one.
 
 ```dotenv
 SVC_MEDIA=media-server|view,external,diag|healthy|media|Media|home
 ```
 
-Fields represent container name, flags, probe, check ID, title and group. Use `running` for a process check, `healthy` for a native health check or `off` to disable the probe. The same catalog feeds Compose, the dashboard and the supervisor. For other image, volume or port mappings add `local/override.yaml` for deployments with at least one active profile. Replacing a protocol-specific integration may also require adapting its client.
+Fields are container name, permissions, probe, check ID, title and group. Use `running` for a process check, `healthy` for a native health check or `off` to disable the probe. For a managed service the name from Compose takes precedence. A protocol change may require an adapter change.
 
-Review with `./stack catalog` and `./stack config`. Applying with `./stack up` can recreate changed containers. Manual administrative actions, supervisor recovery, autoheal and SMS removal each have their own opt-in. The portable deployment leaves host reboot and radio recovery disabled. The network monitor uses configurable external IP services. Site credentials, keys, DNS, access rules, OIDC, certificates and persistent data stay outside Git. See [examples](modem-services/examples) for templates and [the profile guide](README.md) for individual prerequisites.
+Recovery, manual commands, Autoheal and SMS removal each have their own opt-in. The portable deployment leaves host reboot and radio recovery disabled. The network monitor uses configurable external IP services. Keep credentials, keys, DNS, access rules, OIDC, certificates and persistent data outside Git. See [examples](modem-services/examples) for templates and [the installation guide](docs/en/GUIDE.md) for migration.
 
 ## Android and tests
 
-Use a private HTTPS hostname with a trusted certificate on port 443. Set `PDM_HOST` to the bare lowercase DNS name and select voice and SMS. Set the local dialing prefix with `PDM_PREFIX`. The optional STUN service uses the same hostname and `PDM_STUN_PORT`. From the repository root run `./android/build.sh` with JDK 17, Android SDK 36, Build Tools 35.0.0, OpenSSL and zip. Store the generated signing key and password securely. From version 1.4.0, use **Impostazioni → Dominio del server** to change the DNS name on the phone. Build with `PDM_HOST=localhost ./android/build.sh` to prompt at first launch. Changing servers requires opting in again to notifications and contact sync.
+Use a private HTTPS hostname with a trusted certificate on port 443. Set `PDM_HOST` to the bare lowercase DNS name and set `TELEPHONE=1` and `SMS=1`. Set the local dialing prefix with `PDM_PREFIX`. The optional STUN service uses the same hostname and `PDM_STUN_PORT`. From the repository root run `./android/build.sh` with JDK 17, Android SDK 36, Build Tools 35.0.0, OpenSSL and zip. Store the generated signing key and password securely. From version 1.4.0, use **Impostazioni → Dominio del server** to change the DNS name on the phone. Build with `PDM_HOST=localhost ./android/build.sh` to prompt at first launch. Changing servers requires opting in again to notifications and contact sync.
 
 From `modem-services`, run `python3 -B -m unittest discover -s tests` for offline configuration tests. Hardware voice, provider integration and private routing require checks on your installation.
