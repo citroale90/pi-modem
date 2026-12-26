@@ -1,0 +1,155 @@
+'use strict';
+(()=>{
+ const btn=$('#sqmSwitch'),raw=$('#rawSpeed');
+ let current={},reading=false,pending=false,revision=0;
+ function display(d){
+  current=d;
+  const on=d.mode==='active',busy=!!state.speed?.running||startingTest||pending||d.mode==='bypass';
+  const free=on&&d.rates?.[0]===null;
+  const text=(key,v)=>$('#sqm'+key).textContent=v;
+  const names={active:'attivo',off:'disattivato',waiting:'in attesa della rete',bypass:'in pausa per la prova',error:'ripristino in corso',unavailable:'non disponibile'};
+  text('Label','CAKE · '+(names[d.mode]||'non disponibile')+(d.iface?' · '+d.iface:'')+(d.call?' · chiamata in corso':''));
+  btn.setAttribute('aria-checked',String(!!d.enabled));
+  btn.disabled=!PDM.actions||!d.ok||!d.master||busy;
+  btn.textContent=!d.ok?'Non disponibile':!d.master?'Disabilitato da .env':d.enabled?'Disattiva CAKE':'Attiva CAKE';
+  raw.disabled=!PDM.actions||!on||busy;
+  if(raw.disabled&&!startingTest)raw.checked=false;
+  for(const [i,name] of ['Down','Up'].entries()){
+   text(name,on&&d.rates?.[i]===null?'Senza limite':on?measure(d.rates?.[i],'Mbps'):'—');
+   text(name+'Note',on?'Traffico '+measure(d.traffic?.[i],'Mbps'):'Limite non attivo');
+  }
+  text('Delay',on?measure(d.delay,'ms'):'—');
+  $('#sqmDelay').classList.toggle('high',on&&d.delay>d.target);
+  text('Goal',d.target?'Soglia +'+d.target+' ms':'—');
+  const pair=v=>v?.map(x=>fmt(x)).join(' / ')+' ms';
+  text('Pings',on&&d.ping?pair(d.ping):'—');
+  text('Base',on&&d.base?'Base '+pair(d.base):'');
+  // Non rappresentare un limite assente come velocità nulla.
+  const a=d.trace||[];
+  const fields=[1,2];
+  text('ChartLabel','Traffico effettivo · Mbps');
+  $('.sqm-track').hidden=a.length<2;
+  if(a.length>=2)draw($('#sqmChart'),fields.map(i=>({values:a.map(x=>x[i])})),{min:0,max:Math.max(1,Math.ceil(Math.max(...a.map(x=>Math.max(...fields.map(i=>x[i])))))),showScale:true,unit:'Mbps',pad:16});
+  const note=on?(d.missing?'Misure parziali · adattamento sospeso. ':d.up_mode==='full'?'Upload libero · CAKE separa i flussi. '+(free?'Download libero. ':d.call?'Protezione chiamata sul download. ':'Download regolato per il ritardo. '):'Gestione adattiva. ')+
+   (d.queues?'Scarti CAKE dall’attivazione '+(free?'':'↓ '+fmt(d.queues[0].drops,0)+' · ')+'↑ '+fmt(d.queues[1].drops,0):''):
+   d.mode==='bypass'?'Riattivazione a fine prova o entro '+d.remaining+' s.':
+   d.mode==='error'?'Controllo della rete in corso. Nuovo tentativo automatico.':
+   !d.ok?'Il controllo SQM non risponde.':d.mode==='off'?'La linea usa le code di sistema.':'In attesa dell’interfaccia cellulare.';
+  text('Note',note);
+  showQuality(d,a);
+ }
+ async function refresh(){
+  if(reading||pending||activeView!=='connection'||document.hidden)return;
+  reading=true;const id=revision;
+  try{const [data,quality]=await Promise.all([get('/api/sqm'),get('/api/sqm/quality').catch(()=>({}))]);if(!pending&&id===revision)display({...data,quality})}
+  catch{if(!pending&&id===revision)display({mode:'unavailable'})}
+  finally{reading=false}
+ }
+ btn.onclick=async()=>{
+  if(pending||btn.disabled)return;
+  pending=true;revision++;btn.disabled=true;
+  try{
+   await post('/api/sqm/'+(current.enabled?'off':'on'));
+  }catch(e){toast(e.message,true)}
+  finally{pending=false;refresh()}
+ };
+ const names={b3:'B3 + n78',b7:'B7 + n78',multi:'B1 + B3 + B7 + n78',other:'Altro profilo',auto:'Automatico',off:'Disattivato'};
+ const reasons={avvio:'Prima lettura',preferenza:'Preferenza ripristinata',degrado:'Ritardo persistente',connettivita:'Linea assente','assenza-n78':'Perdita di n78',policy:'Configurazione',esterno:'Cambio osservato'};
+ const label=(id,value)=>$('#'+id).textContent=value;
+ const tick=t=>new Date(t*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+ const value=(n,unit='')=>Number.isFinite(n)?fmt(n,1)+unit:'—';
+ let historyKey='',lastRead=0;
+ function showQuality(d,a){
+  const q=d.quality||{},fresh=q.ok&&q.active&&q.observed>0&&Math.abs(Date.now()/1000-q.observed)<360;
+  if(d.ok)lastRead=Date.now();
+  label('qpPreferred',fresh?names[q.preferred?.replace(/^prefer_(b[37])_n78$/,'$1')]||'—':'—');
+  label('qpBands',fresh?names[q.profile]||'—':'—');
+  label('qpChange',fresh&&q.changed?(reasons[q.reason]||'Rilevato')+' · '+new Date(1000*q.changed).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'In attesa di una lettura valida');
+  label('qpStatus',fresh?[(q.slow?'Ritardo persistente':q.enabled?'Controllo degrado attivo':'Controllo degrado spento'),q.ddns==='sync'?'DDNS locale coerente':q.ddns==='pending'?'DDNS in aggiornamento':'DDNS non verificato',q.remote?'Sessione interattiva':'',q.storage===false?'Storico non salvato':''].filter(Boolean).join(' · '):'Dati di self-healing non disponibili');
+  const lines=['dl','ul'].map(k=>a.map(x=>x[6]===k?x[7]:null));
+  $('#qDelayBox').hidden=a.length<2;
+  if(a.length>=2){
+   draw($('#qDelay'),lines.map(values=>({values})),{min:0,max:Math.max(4,Math.ceil(Math.max(...lines.flat().filter(Number.isFinite)))),showScale:true,unit:'ms',pad:16});
+   label('qSummary',lines.map((l,i)=>(i?'↑ ':'↓ ')+value(Math.max(...l.filter(Number.isFinite)),' ms')).join(' · ')+' di picco · RTT minore tra le sonde'+(q.learned?' · Riferimento orario ↓ '+value(q.learned,' Mbps'):''));
+  }
+  const key=JSON.stringify(q.history||[]);
+  if(historyKey===key)return;
+  historyKey=key;
+  const list=$('#qHours');list.replaceChildren();
+  if(!q.history?.length)list.textContent='In attesa di misure';
+  for(const x of q.history||[]){
+   const row=document.createElement('div');row.className='q-hour';
+   for(const [k,v] of [[tick(x.t),names[x.p]||'—'],['Mbps ↓ / ↑',value(x.down)+' / '+value(x.up)],['Riposo',value(x.idle)],['P95 ↓',value(x.dl)],['P95 ↑',value(x.ul)]]){
+    const part=document.createElement('span'),title=document.createElement('small'),num=document.createElement('b');
+    title.textContent=k;num.textContent=v;part.append(title,num);row.append(part);
+   }
+   list.append(row);
+  }
+ }
+ const storage='pi-modem.positions.v1',angles=['0','15','30','45'];
+ let positions={},trial=null;
+ try{const saved=JSON.parse(localStorage.getItem(storage));if(saved&&typeof saved==='object')positions=saved}catch{}
+ function renderAngles(){
+  const list=$('#qaRows');list.replaceChildren();
+  for(const a of angles){
+   const rec=positions[a];if(!Array.isArray(rec))continue;
+   const box=document.createElement('section');box.className='rl-box';
+   for(const [i,t] of rec.entries()){
+    const el=document.createElement(i?'span':'b');if(i)el.className='hint';
+    el.textContent=String(t);box.append(el);
+   }
+   list.append(box);
+  }
+  $$('#qaButtons button').forEach(b=>b.disabled=!!trial);
+ }
+ function finish(cancel){
+  const t=trial;if(!t)return;
+  clearInterval(t.timer);trial=null;
+  const med=vs=>{vs=vs.filter(Number.isFinite).sort((a,b)=>a-b);return vs.length?(vs[(vs.length-1)>>1]+vs[vs.length>>1])/2:null};
+  if(cancel||t.rows.length<5||t.channels.size!==1){
+   label('qaNote',cancel?'Misura annullata':'Letture insufficienti o canale cambiato. Ripeti la misura su un solo canale.');
+  }else{
+   const total=t.blocks.reduce((a,b)=>a+b,0);
+   positions[t.angle]=[t.angle+'° · '+tick(Date.now()/1000)+' · NR '+[...t.channels][0],
+    'SNR '+value(med(t.rows.map(x=>x.snr)),' dB')+' · Scarto '+value(med(t.rows.map(x=>Math.max(...x.rx)-Math.min(...x.rx))),' dB'),
+    'RX 0–3 · '+[0,1,2,3].map(i=>value(med(t.rows.map(x=>x.rx[i])))).join(' / ')+' dBm',
+    total?'Layer 1–4 · '+t.blocks.map(n=>value(100*n/total,'%')).join(' / '):'Layer non disponibili',
+    'Traffico mediano ↓ '+value(med(t.loads),' Mbps')];
+   try{localStorage.setItem(storage,JSON.stringify(positions));label('qaNote','Misura salvata nel browser')}catch{label('qaNote','Salvataggio locale non disponibile')}
+  }
+  renderAngles();
+ }
+ document.addEventListener('radio-reading',({detail:x})=>{
+  if(!trial||x.limited||x.mode==='reserved'||x.now-x.checked>6||!x.arfcn||x.rx?.length!==4||!x.rx.every(Number.isFinite))return;
+  trial.channels.add(x.arfcn);
+  if(x.checked!==trial.checked){trial.rows.push(x);trial.checked=x.checked}
+  const s=x.sample;
+  if(x.mode==='live'&&s&&s.ts>trial.ts&&x.now-s.ts<2.8&&s.channel===x.arfcn){
+   trial.ts=s.ts;s.blocks.forEach((v,i)=>trial.blocks[i]+=v);
+  }
+  if(Date.now()-lastRead<4500&&lastRead!==trial.last&&current.traffic){trial.loads.push(current.traffic[0]);trial.last=lastRead}
+ });
+ $('#qaButtons').onclick=e=>{
+  if(trial)return;
+  if(e.target.id==='qaClear'){positions={};try{localStorage.removeItem(storage)}catch{}renderAngles();label('qaNote','');return}
+  const angle=e.target.dataset.angle;if(!angles.includes(angle))return;
+  const end=Date.now()+30000;
+  trial={angle,rows:[],channels:new Set(),blocks:[0,0,0,0],ts:Date.now()/1000,loads:[]};
+  renderAngles();label('qaNote','Misura a '+angle+'° in corso');
+  trial.timer=setInterval(()=>{
+   if(document.hidden||activeView!=='connection')return finish(true);
+   const left=Math.ceil((end-Date.now())/1000);
+   if(left<=0)return finish(false);
+   label('qaNote',angle+'° · '+left+' s rimanenti');
+  },500);
+ };
+ renderAngles();
+
+ if(!PDM.sqm)return;
+ window.updateSQM=refresh;
+ document.addEventListener('click',e=>{if(e.target.closest('[data-view="connection"]'))refresh()});
+ document.addEventListener('visibilitychange',refresh);
+ const observer=new ResizeObserver(()=>{if(activeView==='connection'&&current.ok)display(current)});
+ observer.observe($('.sqm-body'));
+ setInterval(refresh,2000);refresh();
+})();

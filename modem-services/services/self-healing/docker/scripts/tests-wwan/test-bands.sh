@@ -13,6 +13,7 @@ CONFIG_DIR=$tmp; WWAN_USB_PORT=6-1
 SH_DIAGNOSTIC=false; CHECK_ONLY=false; DRY_RUN=false
 SH_REMEDIATION_ENABLED=true; WWAN_RECOVERY_ENABLED=true; WWAN_BAND_POLICY=prefer_b3_n78
 log(){ :; }
+wwan_host(){ echo sync; }
 wwan_now(){ echo "$clock"; }
 wwan_boot(){ echo "$bid"; }
 wwan_links_ok(){ [[ $usb == yes ]]; }
@@ -24,7 +25,7 @@ wwan_failed_twice(){ [[ $down == yes ]]; }
 wwan_no_connectivity(){ [[ $tcp == fail ]]; }
 band_qmi(){
     case "$1" in
-      read) [[ "$radio" != unknown ]] || return 1; echo "$radio";;
+      read-hierarchy|read) [[ "$radio" != unknown ]] || return 1; echo "$radio";;
       probe) echo "$phone";;
       prefer|restore) echo "$1" >> "$tmp/actions"; echo "$response";;
       *) return 1;;

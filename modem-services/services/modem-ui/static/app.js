@@ -1312,7 +1312,17 @@ async function requestManual(action,label,success){
 }
 $('#reconnectBtn').onclick=()=>requestManual('reconnect','Riconnettere il modem?','Riconnessione completata');
 $('#resetBtn').onclick=()=>requestManual('reset','Eseguire il reset hardware del modem?','Reset completato');
-$('#speedBtn').onclick=async()=>{try{await post('/api/speedtest/start');toast('Speedtest avviato');state.speed={...(state.speed||{}),running:true};renderSpeed()}catch(e){toast(e.message,true)}};
+let startingTest=false;
+$('#speedBtn').onclick=async()=>{
+ if(startingTest||state.speed?.running)return;
+ const raw=$('#rawSpeed');
+ startingTest=true;$('#speedBtn').disabled=true;
+ try{
+  await post('/api/speedtest/start'+(PDM.sqm&&raw.checked&&!raw.disabled?'?raw=true':''));
+  toast('Speedtest avviato');state.speed={...(state.speed||{}),running:true};renderSpeed()
+ }catch(e){toast(e.message,true)}
+ finally{raw.checked=false;startingTest=false;$('#speedBtn').disabled=!!state.speed?.running;window.updateSQM?.()}
+};
 $('#smsSearch').addEventListener('input',()=>{const query=$('#smsSearch').value.trim(),version=++smsSearchVersion;clearTimeout(smsSearchTimer);if(!query){state.smsSearchResults=null;renderSMS();return}smsSearchTimer=setTimeout(async()=>{try{const r=await get(`/api/sms/search?q=${encodeURIComponent(query)}`);if(version!==smsSearchVersion)return;state.smsSearchResults=window.telephoneSmsMatches?.(r.results||[],query)||r.results||[];renderSMS()}catch{if(version===smsSearchVersion)toast('Ricerca SMS non disponibile. Riprova.',true)}},250)});
 $('#smsRefreshBtn').onclick=()=>loadSmsThreads();
 $('#smsNewBtn').onclick=()=>{$('#smsRecipientForm').hidden=false;$('#smsRecipient').focus()};
@@ -1347,6 +1357,7 @@ function renderMonitor(m){
  const last=!v.measured&&v.last?' · ultima misura '+hour(v.last):'';
  $('#nrMini').textContent=info+last;
  $('#nrStatus').textContent=info+last+(v.traffic!=null?' · traffico '+fmt(v.traffic,2)+' Mbit/s':'');
+ if(!PDM.mimo){
  const bands=$('#caBands');bands.replaceChildren();
  for(const b of v.bands||[]){
   const el=document.createElement('span');
@@ -1355,6 +1366,7 @@ function renderMonitor(m){
   bands.append(el);
  }
  if(!bands.childElementCount)bands.textContent=PDM.live?'Bande LTE non disponibili':'Demo · '+(m.status?.bands||[]).join(' · ');
+ }
  const item=(parent,heading,detail,cls='')=>{
   const row=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');
   row.className='nr-item '+cls;b.textContent=heading;s.textContent=detail;row.append(b,s);parent.append(row);

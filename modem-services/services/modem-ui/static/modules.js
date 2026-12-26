@@ -17,6 +17,10 @@ const moduleFor = {
   if(!enabled('security')) omit('#unitCheck,#ovSecurity,#securityState,#scenarioBars,#overviewSecurityActivity',true);
   if(!enabled('recovery')) omit('#selfHealBadge,.selfheal-diagnostics',true);
   if(!enabled('voice')) omit('#imsRefresh',true);
+  if(!PDM.sqm) omit('#sqm,#rawLabel,.q-profile');
+  if(!PDM.mimo) omit('#radioLive > :not(.q-profile):not(#caBands)');
+  if(!PDM.live) omit('#rxPanel');
+  if(!PDM.actions) omit('#sqmSwitch,#rawLabel');
   if(!PDM.apk) omit('.android-row');
   if(!PDM.actions) omit('#reconnectBtn,#resetBtn,#speedBtn,#manualNote');
   if(!PDM.live){

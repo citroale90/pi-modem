@@ -11,9 +11,22 @@ try {
  await page.addInitScript(()=>{ window.WebSocket=class{readyState=1;static OPEN=1;constructor(){setTimeout(()=>this.onopen?.(),20)}send(){}close(){}} });
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url()),p=u.pathname;
+  const k=p,now=Date.now()/1000;
+  if(u.host==='dashboard.example.org'&&mode==='full'){
+ const trace=Array.from({length:60},(_,i)=>[now-60+i,i<5?2:i<30?100+Math.sin(i)*15+i:2,i<30||i>50?.5:32+Math.cos(i)*3,null,null,11,i<30?'dl':'ul',28+Math.sin(i)*3]);
+  if(k==='/api/diagnostics/rx'){
+   const t=Math.floor(now*100);
+   const cpu=Object.fromEntries([.38,.29,.26,.33].map((x,i)=>[i,[t,Math.floor(t*x),t]]));
+   return r.fulfill({json:{ok:true,at:now,bytes:t*142000,dropped:0,errors:0,mask:15,selected:[0,1,2,3],index:6,cpu}})
+  }
+  if(k==='/api/radio/day')return r.fulfill({json:{minutes:0,points:[],until:now}});
+  if(k==='/api/sqm')return r.fulfill({json:{ok:true,enabled:true,master:true,iface:'wwan0',mode:'active',rates:[mode==='full'?null:110,null],target:30,delay:1.6,traffic:[.2,.1],ping:[30.7,25],base:[28.9,17.7],trace,down_mode:'responsive',up_mode:'full',queues:[{drops:1},{drops:2}]}});
+  if(k==='/api/sqm/quality')return r.fulfill({json:{ok:true,active:true,enabled:true,observed:now,preferred:'prefer_b7_n78',profile:'b7',reason:'preferenza',changed:now-80,ddns:'sync',storage:true,learned:125,history:[{t:now,p:'multi',down:138.1,up:60,dl:100.5,ul:95,idle:35}]}});
+  if(k.startsWith('/api/radio/live'))return r.fulfill({json:{mode:'live',active:true,total:[1,20,16,0],sample:{blocks:[2,8,10,0],channel:636480,ts:Date.now()/1000},now:Date.now()/1000,checked:Date.now()/1000,bands:[{state:'primary',band:'B7',width:20}],snr:4.5,nr:'n78',arfcn:636480,rx:[-90,-94,-91,-93]}});
+  }
   if(u.host!=='dashboard.example.org'||r.request().method()!=='GET'){bad.push(p);return r.abort()}
-  if(p==='/features.js')return r.fulfill({contentType:'application/javascript',body:'window.PDM='+JSON.stringify({profiles,live,actions:live,apk:live,prefix:'+39',wan:'wwan0',lan:'eth0'})+';'});
-  if(p==='/api/status')return r.fulfill({json:{ts:Date.now()/1000,errors:[],demo:!live,status:{state:'connected',operator:'Demo',access_tech:['lte','5g'],signal_quality:88},signal:{lte:{rsrp:-87,snr:12},nr5g:{rsrp:-90,snr:16}},active_radio:{lte:true,nr5g:true},cell:{},point:{},radio:{},monitor:{}}});
+  if(p==='/features.js')return r.fulfill({contentType:'application/javascript',body:'window.PDM='+JSON.stringify({profiles,live,sqm:mode==='full',mimo:mode==='full',actions:live,apk:live,prefix:'+39',wan:'wwan0',lan:'eth0'})+';'});
+  if(p==='/api/status')return r.fulfill({json:{ts:Date.now()/1000,errors:[],demo:!live,status:{state:'connected',operator:'Demo',access_tech:['lte','5g'],signal_quality:88},signal:{lte:{rsrp:-87,snr:12},nr5g:{rsrp:-90,snr:16}},active_radio:{lte:true,nr5g:true},cell:{},point:{},radio:{},monitor:{measured:true,valid:true,phone:true,traffic:.2}}});
   if(p==='/api/history')return r.fulfill({json:{points:Array.from({length:20},(_,i)=>({ts:Date.now()/1000-95+5*i,lte_rsrp:-90+i%5,nr_rsrp:-102+i%7,lte_snr:17,nr_snr:12}))}});
   if(p==='/api/speedtest/history'&&live)return r.fulfill({json:{results:[{timestamp:new Date().toISOString(),download_mbps:370,upload_mbps:52,ping_ms:20}]}});
   if(['/api/network','/api/system','/api/radio/day'].includes(p)||live&&p.startsWith('/api/'))return r.fulfill({json:{points:[],interfaces:[],services:[],threads:[],available:false}});
@@ -68,6 +81,20 @@ try {
        if(gap<0)errors.push('gap '+width+' '+gap);
        if(await page.locator('#meterLTE b').textContent()!=='-87')errors.push('no signal');
      }
+     if(name==='diagnostics'&&mode==='full'&&width===1280){
+       await page.locator('#rxPanel').scrollIntoViewIfNeeded();
+       await page.waitForFunction(()=>document.querySelectorAll('#rxCores progress').length===4,null,{timeout:5600});
+       if(process.env.GALLERY==='1')await page.locator('#rxPanel').screenshot({style:'#nav{position:static!important}',path:require('path').join(__dirname,'../../docs/assets/rx.png')});
+     }
+     if(name==='connection'&&mode==='full'){
+       await page.waitForFunction(()=>document.querySelector('#sqmUp').textContent==='Senza limite'&&document.querySelector('#rlNr').textContent.includes('n78'),null,{timeout:4200});
+       if(process.env.GALLERY==='1'&&[1280,390].includes(width)){
+         const file=key=>require('path').join(__dirname,'../../docs/assets/',key+(width===390?'-mobile':'')+'.png');
+         await page.locator('#sqm').screenshot({style:'#nav{position:static!important}',path:file('quality')});
+         await page.locator('.nr-history').screenshot({style:'#nav{position:static!important}',path:file('connection')});
+       }
+     }
+     if(name==='connection'&&mode!=='full')assert.equal(await page.locator('#sqm:visible,#rlStart:visible,#rawLabel:visible').count(),0);
      if(name==='connection')assert.equal(await page.locator('#connection .rat-bars i').count(),10);
    }
  }

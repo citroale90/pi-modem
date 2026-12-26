@@ -246,7 +246,40 @@ if('ResizeObserver' in window){
  for(const el of [$('shell'),$('title'),$('lists').querySelector('header'),document.querySelector('#shell nav')])sizes.observe(el);
 }
 window.addEventListener('resize',fitControls);
+// Animare solo l'azione dell'utente, mai il polling dei contatti.
+const motionOK=()=>!document.hidden && window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+function reveal(node,x,y,delay=0){
+ if(!motionOK()||!node?.animate)return;
+ node.animate([{opacity:.32,transform:'translate('+x+'px,'+y+'px)'},{opacity:1,transform:'none'}],
+  {duration:246,delay,easing:'cubic-bezier(.18,.76,.22,1)',fill:'backwards'});
+}
+function moveTab(prev,next){
+ if(!motionOK())return;
+ const dest=document.querySelector('nav [aria-current]');
+ if(!dest?.animate)return;
+ const rect=dest.getBoundingClientRect();
+ const delta=prev?prev.left-rect.left:0;
+ const sign=delta>0?-1:1;
+ // Il testo e le aree di tocco restano fermi durante il cambio di scheda.
+ const mark=dest.querySelector('svg');
+ mark?.animate([{transform:'scale(.76) translateY(3px)'},{transform:'scale(1.14) translateY(-2px)',offset:.54},{transform:'none'}],{duration:285});
+ const group=next==='keys'?$('digits'):$('rows');
+ const entries=next==='keys'?group.children:group.querySelectorAll('.row,.favorites,.empty');
+ for(let i=0;i<Math.min(entries.length,12);i++)
+  reveal(entries[i],sign*10,8,Math.min(next==='keys'?Math.floor(i/3):i,5)*24);
+ reveal($(next==='keys'?'keyboard':'lists').querySelector('h1'),sign*8,0);
+ if(!delta||!rect.width||!prev.width||Math.abs(prev.top-rect.top)>5)return;
+ const pill=el('i','slideTab');
+ pill.setAttribute('aria-hidden','true');
+ dest.append(pill);dest.classList.add('sliding');
+ const effect=pill.animate([{transform:'translateX('+delta+'px) scaleX('+(prev.width/rect.width)+')'},{transform:'none'}],
+  {duration:248,easing:'cubic-bezier(.2,.8,.2,1)'});
+ const done=()=>{pill.remove();if(!dest.querySelector('.slideTab'))dest.classList.remove('sliding')};
+ effect.onfinish=effect.oncancel=done;
+}
 function navigate(next){
+ const previous=document.querySelector('nav [aria-current]')?.getBoundingClientRect();
+ const changed=tab!==next||thread;
  document.activeElement?.blur();thread='';loadId++;tab=next;listKey='';
  document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  if(tab==='keys')syncDial();
@@ -262,6 +295,7 @@ function navigate(next){
  fitControls();
  $('query').value='';$('rows').scrollTop=0;renderList();
  if(next==='sms')loadSms();
+ if(changed)moveTab(previous,next);
 }
 function prepare(n){$('number').value=clean(n);navigate('keys')}
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>navigate(b.dataset.tab);
@@ -391,7 +425,9 @@ async function readChat(){
   b.append(el('time','',m.timestamp||''));items.append(b);
  }
  if(!data.messages.length)items.append(el('div','empty','Inizia la conversazione'));
+ const added=box.querySelectorAll('.bubble').length<data.messages.length;
  box.replaceChildren(items);
+ if(added&&bottom)reveal(box.querySelector('.bubble:last-child'),0,9);
  if(bottom){followLatest=true;box.scrollTop=box.scrollHeight}
  requestAnimationFrame(markVisible);
 }
@@ -481,6 +517,7 @@ function renderCall(){
  show('remoteLabel',elsewhere);
  for(const id of ['resume','live'])$(id).classList.toggle('elsewhere',elsewhere);
  if(!c)return;
+ $('live').dataset.phase=c.state;
  const ringing=c.state==='ringing',active=c.state==='active';
  const name=contact(c.number)?.name||c.name||c.number||'Numero privato';
  const seconds=Math.max(0,Date.now()/1000-c.connected);
@@ -587,6 +624,10 @@ for(const tones of [false,true]){
    if(tones){if(localState()==='active')act('dtmf',{digit:d});return}
    const input=$('number');if((d!=='+'||!input.value)&&input.value.length+d.length<=18)input.value+=d;syncDial();
   };
+  b.addEventListener('pointerdown',()=>{
+   if(!motionOK()||!b.animate||b.disabled)return;
+   b.animate([{transform:'scale(1)'},{transform:'scale(.9)',offset:.25},{transform:'scale(1.035)',offset:.73},{transform:'scale(1)'}],{duration:205,easing:'ease-out'});
+  },{passive:true});
   $(tones?'tones':'digits').append(b);
  }
 }

@@ -1,0 +1,441 @@
+"""Pi modem: gestione indipendente delle code. Nessun comando radio o di routing."""
+import asyncio, collections, contextlib, fcntl, ipaddress, json, os, re, secrets
+import http.client
+from line_quality import Quality, interactive
+import struct
+import signal, socket, statistics, subprocess, sys, time
+from pathlib import Path
+
+clock = time.monotonic
+ipc = Path('/run/pi-sqm/control')
+setting = Path('/var/lib/self-healing/sqm-enabled')
+beat = Path('/tmp/self-healing/sqm-beat')
+ifb = 'ifbpi5g'
+alias = 'pi-lab-sqm-v1'
+pref = 51231
+
+def option(name, default, low, high):
+    n = int(os.getenv('SQM_'+name, default))
+    if not low <= n <= high:
+        raise ValueError(name)
+    return n
+
+def cmd(*args):
+    p = subprocess.run(args, text=True, capture_output=True, timeout=2, env={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C'})
+    if p.returncode:
+        raise RuntimeError(' '.join(args[:5])+': '+p.stderr.strip()[:120])
+    return p.stdout
+
+def log(msg):
+    print('[sqm]', msg, flush=True)
+
+def qdiscs(dev):
+    return json.loads(cmd('tc','-j','-s','qdisc','show','dev',dev))
+
+def root(q):
+    return next((x for x in q if x.get('root')),{})
+
+def ours(q,n):
+    return q.get('handle') == n+':' and q.get('kind') == 'cake'
+
+def filters(dev):
+    return json.loads(cmd('tc','-j','filter','show','dev',dev,'ingress'))
+
+def redirects(items):
+    return bool(items) and all(v.get('pref')==pref and v.get('kind')=='matchall' for v in items) and any(
+        a.get('kind')=='mirred' and a.get('to_dev')==ifb and a.get('mirred_action')=='redirect'
+        for v in items for a in v.get('options',{}).get('actions',[]))
+
+def ipv4(dev):
+    # L'indirizzo rimane in memoria per riconoscere una nuova sessione sulla stessa USB.
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+        try:
+            return fcntl.ioctl(sock,0x8915,struct.pack("256s",dev.encode()))[20:24]
+        except OSError:
+            return None
+
+def link(dev):
+    return Path('/sys/class/net')/dev
+
+def tagged():
+    return link(ifb).exists() and (link(ifb)/'ifalias').read_text().strip()==alias
+
+def iface():
+    name = os.getenv('SQM_IFACE','wwan0')
+    if not re.fullmatch('wwan[0-9]{1,3}', name):
+        raise ValueError('interfaccia WWAN non valida')
+    return name
+
+def remove_ingress(dev):
+    # Non eliminare discipline o filtri di terzi.
+    if link(dev).exists() and any(v['kind']=='ingress' for v in qdiscs(dev)):
+        items=filters(dev)
+        if redirects(items):
+            cmd('tc','filter','del','dev',dev,'ingress','pref',str(pref))
+            if not filters(dev):
+                cmd('tc','qdisc','del','dev',dev,'ingress')
+        elif tagged() and items:
+            raise RuntimeError("Filtri ingress modificati esternamente")
+    if tagged():
+        cmd('ip','link','del',ifb)
+
+def cleanup(dev):
+    try:
+        remove_ingress(dev)
+    finally:
+        if link(dev).exists() and ours(root(qdiscs(dev)),'51'):
+            cmd('tc','qdisc','del','dev',dev,'root','handle','51:')
+
+def cake(dev,handle,rate,down,change=False):
+    # I flussi radi (SSH, voce e tunnel interattivi) beneficiano delle code separate.
+    # In ingresso ignora le priorità DSCP esterne. In uscita conserva quelle locali.
+    opts=['besteffort','dual-dsthost','ingress','wash'] if down else ['diffserv4','dual-srchost']
+    bandwidth=['unlimited'] if rate is None else ['bandwidth',str(rate)+'mbit']
+    cmd('tc','qdisc','change' if change else 'replace','dev',dev,'root','handle',handle+':',
+        'cake',*bandwidth,'nat','rtt','100ms',*opts)
+
+def add_ingress(dev,rate):
+    if link(ifb).exists() or any(v['kind'] in ('ingress','clsact') for v in qdiscs(dev)):
+        raise RuntimeError('Ingress già occupato')
+    ingress=False
+    try:
+        cmd('ip','link','add',ifb,'type','ifb')
+        cmd('ip','link','set',ifb,'alias',alias)
+        cmd('ip','link','set',ifb,'up')
+        cake(ifb,'52',rate,True)
+        cmd('tc','qdisc','add','dev',dev,'handle','ffff:','ingress')
+        ingress=True
+        cmd('tc','filter','add','dev',dev,'ingress','protocol','all','pref',str(pref),
+            'matchall','action','mirred','egress','redirect','dev',ifb)
+        if not redirects(filters(dev)):
+            raise RuntimeError('Verifica redirect fallita')
+    except Exception:
+        if ingress and not filters(dev):
+            cmd('tc','qdisc','del','dev',dev,'ingress')
+        remove_ingress(dev)
+        raise
+
+def attach(dev,rates):
+    q=qdiscs(dev)
+    if root(q).get('kind') not in ('fq_codel','noqueue') or root(q).get('handle')!='0:' or len(q)!=1 or link(ifb).exists():
+        raise RuntimeError('Code esistenti non gestite da SQM')
+    try:
+        cake(dev,'51',rates[1],False)
+        if rates[0] is not None:
+            add_ingress(dev,rates[0])
+    except Exception:
+        cleanup(dev)
+        raise
+
+def stats(dev,shaped=True):
+    up=root(qdiscs(dev))
+    down=root(qdiscs(ifb)) if shaped else None
+    if not ours(up,'51') or (shaped and (not tagged() or not ours(down,'52') or not redirects(filters(dev)))):
+        raise RuntimeError('Code o filtro mancanti')
+    if not shaped and tagged():
+        raise RuntimeError('IFB residua')
+    return [dict(rate=None if q['options']['bandwidth'] in ('unlimited',0) else round(q['options']['bandwidth']/125000),drops=q.get('drops',0),
+                 queue=q.get('backlog',0),bytes=q.get('bytes',0),marks=sum(t.get('ecn_mark',0) for t in q.get('tins',[]))) if q else dict(rate=None,drops=None,queue=None,bytes=None,marks=None) for q in (down,up)]
+
+def probe(dev,host):
+    try:
+        out=cmd('ping','-n','-c','1','-W','1','-I',dev,host)
+        return float(re.search(r'time[<=]([0-9.]+)',out)[1])
+    except (OSError,RuntimeError,subprocess.TimeoutExpired,TypeError):
+        return None
+
+def call_busy():
+    if os.getenv('PDM_ENABLED_TELEPHONE_SERVICE')!='1':return None
+    # Solo il booleano, nessun contatto, audio o numero nei log o nello stato.
+    conn=http.client.HTTPConnection('127.0.0.1',5000,timeout=.6)
+    try:
+        conn.request('GET','/api/status?book=omit')
+        response=conn.getresponse()
+        if response.status==200:
+            return bool(json.loads(response.read()).get('call'))
+    except (OSError,ValueError,http.client.HTTPException):
+        pass
+    finally:
+        conn.close()
+    return None
+
+class Adaptive:
+    def __init__(self):
+        self.bounds=[]
+        for key,default in [('DOWN',(20,68,155)),('UP',(8,46,85))]:
+            limits=[option(key+'_'+label,v,4,1000) for label,v in zip(('MIN','BASE','MAX'),default)]
+            if limits!=sorted(limits):raise ValueError('Limiti '+key)
+            self.bounds.append(limits)
+        self.rates=[b[1] for b in self.bounds]
+        self.target=option('DELAY_MS',30,12,150)
+        self.samples=[collections.deque(maxlen=150) for _ in range(2)]
+        self.count=[0,0]
+        self.history=[collections.deque(),collections.deque()]
+        self.changed=[0,0]
+        self.hold=option('HOLD_SECONDS',5,3,30)
+        self.retain=option('RETAIN_PCT',85,60,95)/100
+        self.step=option('CUT_PCT',10,5,20)/100
+        self.peak_window=option('PEAK_SECONDS',90,20,300)
+        self.last=[clock(),clock()]
+        self.excess=None
+        self.baseline=[None,None]
+        self.misses=0
+
+    def update(self,loads,pings):
+        deltas=[]
+        for i,ping in enumerate(pings):
+            if ping is None:continue
+            ref=self.samples[i]
+            if max(loads)<2 or not ref:
+                ref.append(ping)
+            self.baseline[i]=round(sorted(ref)[len(ref)//5],1)
+            deltas.append(ping-self.baseline[i])
+        self.misses=0 if len(deltas)==2 else self.misses+1
+        self.excess=round(max(0,min(deltas)),1) if len(deltas)==2 else None
+        now=clock()
+        for i,(lo,base,hi) in enumerate(self.bounds):
+            rate=self.rates[i]
+            # Proteggere la capacità osservata: un picco di ritardo non è una stima
+            # della capacità. I campioni vecchi scadono se la cella cambia carico.
+            recent=self.history[i]
+            recent.append((now,min(rate,loads[i])))
+            while recent and recent[0][0]<now-self.peak_window:recent.popleft()
+            peak=max(x[1] for x in recent)
+            floor=max(lo,round(peak*self.retain))
+            # Non penalizzare ACK o traffico minimo per una congestione nell'altro senso.
+            loaded=loads[i]>max(2,rate*.44,loads[1-i]*.12)
+            if loaded:self.last[i]=now
+            if self.excess is None:
+                self.count[i]=0
+                if self.misses>=8:self.rates[i]=base
+            elif loaded and self.excess>self.target:
+                self.count[i]=max(0,self.count[i])+1
+                if self.count[i]>=2 and now-self.changed[i]>=self.hold:
+                    self.rates[i]=min(rate,max(floor,round(rate*(1-self.step))))
+                    self.changed[i]=now
+                    self.count[i]=0
+            elif loaded and self.excess<self.target*.6 and loads[i]>=rate*.74:
+                self.count[i]=min(0,self.count[i])-1
+                if self.count[i]<=-3 and now-self.changed[i]>=3:
+                    self.rates[i]=min(hi,rate+max(2,round(rate*.08)))
+                    self.changed[i]=now
+                    self.count[i]=0
+            else:
+                self.count[i]=0
+                if now-self.last[i]>=18 and rate!=base:
+                    self.rates[i]=rate+max(-6,min(6,base-rate))
+        return self.rates
+
+class Manager:
+    def __init__(self):
+        self.dev=iface()
+        self.master=option('ENABLED',1,0,1)
+        self.enabled=bool(self.master and (not setting.exists() or setting.read_text().strip()!='0'))
+        self.hosts=[str(ipaddress.IPv4Address(os.getenv('SQM_PROBE_'+str(i+1),v))) for i,v in enumerate(['1.1.1.1','8.8.8.8'])]
+        if len(set(self.hosts))!=2:raise ValueError('Sonde duplicate')
+        self.period=option('INTERVAL',1,1,5)
+        self.idle=option('IDLE_INTERVAL',5,2,30)
+        self.profile=os.getenv('SQM_DOWN_MODE','responsive')
+        self.up=os.getenv('SQM_UP_MODE','full')
+        if self.up not in ('full','adaptive'):raise ValueError('SQM_UP_MODE')
+        self.quality=Quality()
+        self.remote=None
+        self.degrade=option('DEGRADE',0,0,1)
+        if self.profile not in ('full','adaptive','responsive'):
+            raise ValueError('SQM_DOWN_MODE')
+        self.policy=Adaptive()
+        self.until=0
+        self.token=''
+        self.index=None
+        self.rev=0
+        self.wake=asyncio.Event()
+        self.state={'mode':'waiting'}
+        self.check_at=0
+        self.prev=None
+        self.probe_at=0
+        self.trace=collections.deque(maxlen=60)
+        self.retry=0
+        self.call_at=0
+        self.call=None
+        self.margin=option('CALL_MARGIN',15,0,40)
+        self.effective=None
+
+    def stop(self,mode):
+        self.rev+=1
+        cleanup(self.dev)
+        self.index=None
+        self.prev=None
+        self.state={'mode':mode}
+        self.wake.set()
+
+    def control(self,op):
+        if op=='quality':
+            now=int(time.time())
+            data=self.quality.report(now,clock())
+            return dict(data,ok=True,active=self.state.get('mode')=='active',remote=self.remote,
+                        call=self.call,age=now-self.trace[-1][0] if self.trace else None,enabled=bool(self.degrade))
+        if op=='status':pass
+        elif op in ('on','off'):
+            if not self.master or self.until>clock():raise ValueError('Comando non disponibile')
+            temp=setting.with_suffix('.tmp')
+            temp.write_text('1' if op=='on' else '0')
+            temp.replace(setting)
+            self.enabled=op=='on'
+            self.stop('waiting' if self.enabled else 'off')
+            self.retry=0
+        elif op=='pause':
+            if self.until>clock():raise ValueError('Prova in corso')
+            if not self.index or self.state.get('mode')!='active':
+                raise ValueError('SQM non attivo')
+            self.stop('bypass')
+            self.until=clock()+180
+            self.token=secrets.token_hex(16)
+        elif self.token and op=='resume '+self.token:
+            self.until=0
+            self.token=''
+            self.wake.set()
+        else:raise ValueError('Comando non valido')
+        return dict(self.state,down_mode=self.profile,up_mode=self.up,ok=True,enabled=self.enabled,master=bool(self.master),iface=self.dev,
+            remaining=max(0,round(self.until-clock())),target=self.policy.target,
+            limits=[self.policy.bounds[0],None if self.up=='full' else self.policy.bounds[1]],trace=list(self.trace) if op=='status' and self.index else [],
+            token=self.token if op=='pause' else None)
+
+    async def client(self,reader,writer):
+        try:
+            op=(await asyncio.wait_for(reader.readline(),1)).decode().strip()
+            result=self.control(op)
+        except Exception as e:
+            result=dict(ok=False,error=str(e)[:100])
+        try:
+            writer.write(json.dumps(result).encode()+b'\n')
+            await writer.drain()
+        finally:writer.close()
+
+    async def tick(self):
+        now=clock()
+        if self.until and self.until<=now:
+            self.until=0
+            self.token=''
+        mode='bypass' if self.until else 'off' if not self.enabled else 'waiting'
+        p=link(self.dev)
+        session=ipv4(self.dev)
+        if not session or self.until or not self.enabled or not p.exists() or not (int((p/'flags').read_text(),16)&1):
+            if self.index is not None:self.stop(mode)
+            self.state={'mode':mode}
+            return
+        if now<self.retry:return
+        idx=(int((p/'ifindex').read_text()),session)
+        if self.index!=idx:
+            cleanup(self.dev)
+            self.policy=Adaptive()
+            self.effective=list(self.policy.rates)
+            self.quality.session()
+            self.state={}
+            self.call=self.remote=None
+            if self.up=='full':self.effective[1]=None
+            if self.profile in ('full','responsive'):
+                self.effective[0]=None
+            attach(self.dev,self.effective)
+            self.call_at=0
+            self.index=idx
+            self.prev=None
+            self.trace.clear()
+            self.probe_at=self.check_at=0
+            log('CAKE attivo su '+self.dev)
+        if now>=self.check_at:
+            self.state['queues']=stats(self.dev,self.effective[0] is not None)
+            if [x['rate'] for x in self.state['queues']]!=self.effective:
+                raise RuntimeError('Velocità non applicata')
+            self.check_at=now+5
+        counters=[int((p/'statistics'/name).read_text()) for name in ('rx_bytes','tx_bytes')]
+        loads=[0,0] if not self.prev else [max(0,round(8e-6*(b-a)/max(.01,now-self.prev[0]),2)) for a,b in zip(self.prev[1],counters)]
+        self.prev=now,counters
+        self.state.update(mode='active',traffic=loads,rates=self.effective)
+        rev=self.rev
+        if now>=self.call_at:
+            observed,self.remote=await asyncio.gather(asyncio.to_thread(call_busy),asyncio.to_thread(interactive))
+            if observed is not None:
+                self.call=observed
+            self.call_at=now+4
+            if rev!=self.rev:return
+            self.state['call']=self.call
+            self.state['verified_call']=observed
+            if self.profile in ('full','responsive') and bool(self.call)!=(self.effective[0] is not None):
+                self.probe_at=0
+        if now<self.probe_at and max(loads)<2:return
+        rev=self.rev
+        pings=await asyncio.gather(*(asyncio.to_thread(probe,self.dev,h) for h in self.hosts))
+        if rev!=self.rev:return
+        self.probe_at=now+(self.period if max(loads)>=2 else self.idle)
+        before=self.effective
+        self.policy.update(loads,pings)
+        rates=[max(b[0],round(v*(1-self.margin/100))) if self.call else v
+               for b,v in zip(self.policy.bounds,self.policy.rates)]
+        # In modalità libera si evita il passaggio su IFB. Il limite torna solo durante le chiamate.
+        if self.profile=='full' and not self.call:
+            rates[0]=None
+            self.policy.rates[0]=self.policy.bounds[0][1]
+            self.policy.count[0]=0
+            self.policy.history[0].clear()
+        # Il controllo dell'upload resta indipendente da chiamate, ritardi e ripristini.
+        if self.up=='full':rates[1]=None
+        direction=self.quality.observe(int(time.time()),now,loads,pings,self.policy.excess,self.policy,
+                                       self.state.get('verified_call'),self.remote,self.degrade)
+        if self.profile=='responsive':
+            rates[0]=self.quality.limit
+            if self.call:
+                rates[0]=min(rates[0] or self.policy.bounds[0][2],max(self.policy.bounds[0][0],
+                            round(self.policy.bounds[0][1]*(1-self.margin/100))))
+        for i,rate in enumerate(rates):
+            if rate==before[i]:
+                continue
+            if i==1:
+                cake(self.dev,'51',rate,False,True)
+            elif rate is None:
+                remove_ingress(self.dev)
+            elif before[i] is None:
+                add_ingress(self.dev,rate)
+            else:
+                cake(ifb if not i else self.dev,'52' if not i else '51',rate,i==0,True)
+            self.check_at=0
+        if before!=rates:
+            self.state['queues']=stats(self.dev,rates[0] is not None)
+        self.effective=rates
+        self.trace.append([int(time.time()),*loads,*rates,self.policy.excess,direction,min(pings) if all(pings) else None])
+        self.state.update(direction=direction,remote=self.remote,ping=pings,base=self.policy.baseline,delay=self.policy.excess,
+                          rates=list(rates),missing=self.policy.misses)
+
+    async def run(self):
+        cleanup(self.dev)
+        ipc.unlink(missing_ok=True)
+        srv=await asyncio.start_unix_server(self.client,path=str(ipc),limit=128)
+        os.chmod(ipc,0o600)
+        loop=asyncio.get_running_loop()
+        task=asyncio.current_task()
+        for sig in (signal.SIGTERM,signal.SIGINT):loop.add_signal_handler(sig,task.cancel)
+        try:
+            async with srv:
+                while True:
+                    begin=clock()
+                    self.wake.clear()
+                    try:
+                        await self.tick()
+                    except Exception as e:
+                        self.stop('error')
+                        self.state['error']=str(e)[:130]
+                        log('Ripristino code standard: '+str(e)[:130])
+                        self.retry=clock()+20
+                        self.wake.clear()
+                    beat.touch()
+                    with contextlib.suppress(asyncio.TimeoutError):
+                        await asyncio.wait_for(self.wake.wait(),max(.15,self.period-clock()+begin))
+        finally:
+            cleanup(self.dev)
+            ipc.unlink(missing_ok=True)
+
+if __name__=='__main__':
+    lock=open('/var/lib/self-healing/sqm.lock','a')
+    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    if '--cleanup' in sys.argv:cleanup(iface())
+    else:
+        with contextlib.suppress(asyncio.CancelledError):asyncio.run(Manager().run())

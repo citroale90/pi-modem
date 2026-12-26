@@ -1,0 +1,36 @@
+# Opt in explicitly. Only the recovery service gets host traffic-control capabilities.
+services:
+  self-healing:
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      SQM_IFACE: "${PDM_WWAN:-wwan0}"
+      SQM_ENABLED: "${SQM_ENABLED:-1}"
+      SQM_DOWN_MODE: "${SQM_DOWN_MODE:-responsive}"
+      SQM_UP_MODE: "${SQM_UP_MODE:-full}"
+      SQM_DEGRADE: "${SQM_DEGRADE:-0}"
+      SQM_DOWN_MIN: "${SQM_DOWN_MIN:-20}"
+      SQM_DOWN_BASE: "${SQM_DOWN_BASE:-68}"
+      SQM_DOWN_MAX: "${SQM_DOWN_MAX:-155}"
+      SQM_UP_MIN: "${SQM_UP_MIN:-8}"
+      SQM_UP_BASE: "${SQM_UP_BASE:-46}"
+      SQM_UP_MAX: "${SQM_UP_MAX:-85}"
+      SQM_DELAY_MS: "${SQM_DELAY_MS:-30}"
+      SQM_INTERVAL: "${SQM_INTERVAL:-1}"
+      SQM_IDLE_INTERVAL: "${SQM_IDLE_INTERVAL:-5}"
+      SQM_PROBE_1: "${SQM_PROBE_1:-1.1.1.1}"
+      SQM_PROBE_2: "${SQM_PROBE_2:-8.8.8.8}"
+      SQM_CALL_MARGIN: "${SQM_CALL_MARGIN:-15}"
+      SQM_CUT_PCT: "${SQM_CUT_PCT:-10}"
+      SQM_HOLD_SECONDS: "${SQM_HOLD_SECONDS:-5}"
+      SQM_RETAIN_PCT: "${SQM_RETAIN_PCT:-85}"
+      SQM_PEAK_SECONDS: "${SQM_PEAK_SECONDS:-90}"
+    volumes:
+      - sqm_control:/run/pi-sqm
+  modem-ui:
+    environment:
+      PDM_SQM: "${SQM_ENABLED:-1}"
+    volumes:
+      - sqm_control:/run/pi-sqm:ro
+volumes:
+  sqm_control: {}

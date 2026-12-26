@@ -496,3 +496,70 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)}
 #keyboard header{flex-wrap:wrap}
 #shell nav.split button{flex-basis:45%}
 #shell nav.split{row-gap:11px}
+
+/* 1.7 · superfici, comandi tattili e stati di chiamata */
+:root{--bg:#0b1528;--panel:#192a43;--sheet:#142339;--line:#ffffff13;--muted:#b7c8e3;--accent:#93caff;--shadow:0 6px 16px #020d233b,0 1px 3px #01061342;--rim:#ffffff12;--tint:#3358874d;--key:#243e61}
+:root.light{--bg:#edf3fb;--fg:#102849;--muted:#4b617e;--accent:#1554bd;--line:#dce7f3;--shadow:0 5px 13px #122e6210,0 1px 3px #153d7812;--rim:#ffffffed;--tint:#dae8ffad;--key:#edf4ff}
+body{background:radial-gradient(ellipse at 100% 0,var(--tint),transparent 53%),var(--bg)}
+#shell{--hero:radial-gradient(ellipse at 93% -60%,#359ef0,transparent 65%),linear-gradient(112deg,#0d2450,#154ebb)}
+#lists header,#thread header,#keyboard header{position:relative;isolation:isolate;border-radius:20px;box-shadow:inset 0 1px #ffffff38,0 5px 14px #0e34842b}
+#lists header:before,#thread header:before,#keyboard header:before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:-1;background:repeating-radial-gradient(circle at 75% -105%,transparent 0 11px,#a0dcff22 12px,transparent 13px 15px);mask-image:linear-gradient(105deg,transparent 24%,black 73%);-webkit-mask-image:linear-gradient(105deg,transparent 24%,black 73%)}
+#shell #create,#keyboard #myNumber,#lists #options,#thread header button{box-shadow:0 3px 6px #041e4c29,inset 0 1px #ffffff40}
+#shell .search,#compose #draft{box-shadow:inset 0 1px 2px #1234640f,0 1px 2px #16365a0e}
+#shell .search:focus-within,#compose #draft:focus{box-shadow:0 0 0 3px var(--tint)}
+#lists #filters [aria-pressed=true],#shell nav button[aria-current]{background:linear-gradient(140deg,#2375e7,#174bc0);color:#fff;box-shadow:0 3px 8px #1257c339,inset 0 1px #ffffff47}
+#shell nav button[aria-current] svg{color:#fff}
+#filters button,#shell nav button{position:relative;isolation:isolate}
+#shell nav{box-shadow:0 -4px 20px #06183d12;border-radius:22px 22px 0 0;border-top:1px solid var(--rim);padding-bottom:max(8px,env(safe-area-inset-bottom))}
+#shell nav button{border-radius:14px}
+#shell nav button b{background:#c1234b;z-index:2}
+#rows h3{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--muted)}
+#rows h3:after{content:"";flex:1;background:var(--line);height:1px}
+#rows .row,#rows .favorites,#rows .audioReport{border-bottom:0;box-shadow:var(--shadow),inset 0 1px var(--rim);border-radius:18px;margin:0 0 8px}
+#rows .row:has(+.audioReport){margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+#rows .audioReport{border-radius:0 0 18px 18px;padding-bottom:8px}
+#rows .row.missed{background:linear-gradient(90deg,#ff4b740f,transparent 76%),var(--panel)}
+#rows .row.unread{background:linear-gradient(90deg,#4b95fa17,transparent 90%),var(--panel)}
+#rows .row.unread .text strong{font-weight:750}
+#rows .avatar,#callFace{color:#fff;background:linear-gradient(140deg,#0caa9c 5%,#006660);box-shadow:inset 0 1px 1px #ffffff5e,0 3px 6px #09275626;letter-spacing:-.03em}
+#rows .avatar.c1{background:linear-gradient(140deg,#438dff,#2347be)}
+#rows .avatar.c2{background:linear-gradient(140deg,#a16aef,#5734ae)}
+#rows .avatar.c3{background:linear-gradient(140deg,#ee8530,#b44222)}
+#rows .person+button svg,#rows .row button:last-child:not(.person) svg{box-shadow:inset 0 0 0 1px var(--line),0 2px 3px #081e4709}
+#keysWrap #digits button{border:0;border-radius:19px;background:linear-gradient(162deg,var(--panel),var(--key));box-shadow:inset 0 1px var(--rim),0 2px 0 var(--line),0 4px 9px #0f2f6314}
+#keysWrap #dial,#live #answer{background:linear-gradient(120deg,#00876e,#00675d);box-shadow:0 5px 15px #00846e3b,inset 0 1px #ffffff45}
+#live #end{background:linear-gradient(120deg,#dc3857,#b41943);color:#fff;box-shadow:0 5px 15px #a0163533}
+#live #callFace{background:linear-gradient(140deg,#428fff,#2946c5);box-shadow:0 0 0 7px var(--wash),0 10px 24px #09296340}
+#live #phase{font-variant-numeric:tabular-nums}
+#compose #sendBtn,.bubble.out,.light .bubble.out{background:linear-gradient(137deg,#2066d6,#1549ae);box-shadow:0 4px 9px #102e651e}
+.bubble.in,dialog{box-shadow:var(--shadow)}
+button:active:not(:disabled){filter:brightness(.93);transform:scale(.955)}
+@media(max-height:550px){#rows .row{margin-bottom:4px}#shell nav{padding-bottom:3px}}
+@media(prefers-reduced-motion:no-preference){
+ button{transition:transform 150ms cubic-bezier(.15,.7,.25,1.35),filter 140ms,box-shadow 180ms}
+ button:active:not(:disabled){transition-duration:45ms}
+ .search,#compose #draft{transition:box-shadow 180ms,border-color 180ms}
+ dialog[open]{animation:sheetEnter 230ms cubic-bezier(.16,.85,.27,1)}
+ dialog[open]::backdrop{animation:dimIn 180ms ease-out}
+ #live:not([hidden]),#thread:not([hidden]),#resume:not([hidden]){animation:riseIn 240ms cubic-bezier(.15,.8,.2,1)}
+ #live[data-phase=ringing] #callFace,#live[data-phase=dialing] #callFace{animation:ringGlow 1.65s ease-out infinite}
+ #live[data-phase=ringing] #answer{animation:breathe 1.65s ease-in-out infinite}
+ #options.connected:after{animation:online 750ms ease-out}
+ #toast:not([hidden]){animation:toastIn 220ms ease-out}
+}
+@keyframes riseIn{from{opacity:.42;transform:translateY(12px)}}
+@keyframes sheetEnter{from{opacity:.2;transform:translateY(22px) scale(.97)}}
+@keyframes toastIn{from{opacity:.15;transform:translate(-50%,9px)}}
+@keyframes dimIn{from{opacity:0}}
+@keyframes online{from{box-shadow:0 0 0 8px #73ffdc99}}
+@keyframes ringGlow{0%{box-shadow:0 0 0 6px var(--wash),0 0 0 7px #418bfeb0}100%{box-shadow:0 0 0 6px var(--wash),0 0 0 32px #418bfe00}}
+@keyframes breathe{50%{transform:scale(1.035)}}
+#shell nav .slideTab{position:absolute;inset:0;border-radius:inherit;background:linear-gradient(140deg,#2375e7,#174bc0);pointer-events:none;z-index:-1;transform-origin:left center}
+#shell nav button.sliding[aria-current]{background:var(--wash);color:var(--accent)}
+#shell nav button.sliding[aria-current] svg{color:inherit}
+#shell nav button.sliding[aria-current] .slideTab{opacity:.19}
+#shell nav button:not([aria-current]) .slideTab{display:none}
+#shell nav button[aria-current] svg{background:transparent}
+#lists #filters button[aria-pressed=true]{color:#fff;background:linear-gradient(140deg,#2375e7,#174bc0)}
+#rows .row,.favorites{isolation:isolate}
+@media(prefers-reduced-motion:reduce){button:active:not(:disabled){transform:none}}

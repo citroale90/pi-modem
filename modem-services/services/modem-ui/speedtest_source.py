@@ -4,8 +4,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import shutil
+import sqm_client
 import time
 from pathlib import Path
 
@@ -59,6 +61,22 @@ def _save_history() -> None:
         log.warning("Impossibile salvare storico speedtest: %s", exc)
 
 
+def _number(value):
+    if isinstance(value, (float, int)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0:
+        return float(value)
+    return None
+
+
+def _mbps(section):
+    bw = _number(section.get("bandwidth"))
+    return round(bw * 8 / 1_000_000, 2) if bw is not None else None
+
+
+def _latency(section):
+    latency = section.get("latency")
+    return _number(latency.get("iqm") if isinstance(latency, dict) else latency)
+
+
 def _normalise(raw: dict) -> dict:
     ping = raw.get("ping") or {}
     download = raw.get("download") or {}
@@ -67,21 +85,14 @@ def _normalise(raw: dict) -> dict:
     server = raw.get("server") or {}
     result = raw.get("result") or {}
 
-    def mbps(section: dict) -> float | None:
-        bw = section.get("bandwidth")
-        if bw is None:
-            return None
-        try:
-            return round(float(bw) * 8.0 / 1_000_000.0, 2)
-        except (TypeError, ValueError):
-            return None
-
     return {
         "timestamp": raw.get("timestamp"),
         "ping_ms": round(float(ping.get("latency")), 2) if ping.get("latency") is not None else None,
         "jitter_ms": round(float(ping.get("jitter")), 2) if ping.get("jitter") is not None else None,
-        "download_mbps": mbps(download),
-        "upload_mbps": mbps(upload),
+        "download_mbps": _mbps(download),
+        "upload_mbps": _mbps(upload),
+        "download_latency_ms": _latency(download),
+        "upload_latency_ms": _latency(upload),
         "packet_loss": raw.get("packetLoss"),
         "isp": raw.get("isp"),
         "external_ip": interface.get("externalIp"),
@@ -97,45 +108,110 @@ def _normalise(raw: dict) -> dict:
     }
 
 
-async def _run_speedtest() -> None:
+def _event(data, live):
+    """I campioni intermedi restano in memoria solo durante la singola prova."""
+    kind = data.get("type")
+    if kind in (None, "result") and all(isinstance(data.get(k), dict) for k in ("download", "upload")):
+        if all(_mbps(data[k]) is not None for k in ("download", "upload")):
+            return data
+        return None
+    if kind in ("testStart", "ping", "download", "upload"):
+        server = data.get("server") or {}
+        if isinstance(server, dict) and server.get("name"):
+            live["server"] = {k: server.get(k) for k in ("name", "location")}
+        if kind == "testStart":
+            return None
+        section = data.get(kind)
+        if not isinstance(section, dict):
+            return None
+        live["phase"] = kind
+        progress = _number(section.get("progress"))
+        live["progress"] = progress if progress is not None and progress <= 1 else None
+        if kind == "ping":
+            live["ping_ms"] = _latency(section)
+            live["jitter_ms"] = _number(section.get("jitter"))
+        else:
+            rate = _mbps(section)
+            if rate is not None:
+                live[kind + "_mbps"] = rate
+                live[kind + "_latency_ms"] = _latency(section)
+                samples = live.setdefault(kind + "_samples", [])
+                samples.append(rate)
+                del samples[:-180]
+    return None
+
+
+async def _receive(stream, live):
+    final = None
+    async for line in stream:
+        try:
+            event = json.loads(line)
+        except (ValueError, UnicodeError):
+            continue
+        if isinstance(event, dict):
+            final = _event(event, live) or final
+    return final
+
+
+async def _collect(proc, live):
+    output = asyncio.create_task(_receive(proc.stdout, live))
+    errors = asyncio.create_task(proc.stderr.read())
+    waiter = asyncio.create_task(proc.wait())
+    try:
+        # Anche alla scadenza, leggere le pipe fino alla chiusura del processo.
+        done, pending = await asyncio.wait(
+            (output, errors, waiter), timeout=SPEEDTEST_TIMEOUT,
+            return_when=asyncio.FIRST_EXCEPTION)
+        for task in done:
+            task.result()
+        if pending:
+            raise RuntimeError(f"speedtest scaduto dopo {SPEEDTEST_TIMEOUT}s")
+    finally:
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+        await asyncio.gather(output, errors, waiter, return_exceptions=True)
+    if proc.returncode:
+        reason = errors.result().decode("utf-8", errors="replace").strip()
+        raise RuntimeError(reason[-320:] or f"speedtest terminato con codice {proc.returncode}")
+    if not output.result():
+        raise RuntimeError("Risultato finale di Ookla mancante o incompleto")
+    return _normalise(output.result())
+
+
+async def _run_speedtest(raw=False) -> None:
     global _state
     started_monotonic = time.monotonic()
+    token = None
     try:
+        if raw and SPEEDTEST_TIMEOUT > 170:
+            raise RuntimeError("Durata configurata incompatibile con la pausa SQM")
+        info=await sqm_client.request('pause' if raw else 'status')
+        if raw:
+            token=info.get('token')
+            if not token:
+                raise RuntimeError(info.get('error') or 'Pausa SQM non confermata')
+        mode='bypass' if token else info.get('mode','unavailable')
+        _state['sqm']=mode
+        down_mode='full' if mode=='active' and info.get('down_mode')=='full' and not info.get('call') else mode
+        _state['sqm_down']=down_mode
         proc = await asyncio.create_subprocess_exec(
             SPEEDTEST_BIN,
             "--accept-license",
             "--accept-gdpr",
             "--format=json",
+            "--progress=yes",
+            "--progress-update-interval=300",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        try:
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=SPEEDTEST_TIMEOUT)
-        except asyncio.TimeoutError:
-            proc.kill()
-            await proc.communicate()
-            raise RuntimeError(f"speedtest scaduto dopo {SPEEDTEST_TIMEOUT}s")
-        if proc.returncode != 0:
-            err = stderr.decode("utf-8", errors="replace").strip()
-            out = stdout.decode("utf-8", errors="replace").strip()
-            raise RuntimeError(err or out or f"speedtest terminato con codice {proc.returncode}")
-        text = stdout.decode("utf-8", errors="replace").strip()
-        # Alcune versioni possono anteporre messaggi; prendiamo l'ultima riga JSON valida.
-        raw = None
-        for candidate in reversed([x.strip() for x in text.splitlines() if x.strip()]):
-            try:
-                parsed = json.loads(candidate)
-                if isinstance(parsed, dict):
-                    raw = parsed
-                    break
-            except json.JSONDecodeError:
-                continue
-        if raw is None:
-            try:
-                raw = json.loads(text)
-            except json.JSONDecodeError as exc:
-                raise RuntimeError("output JSON di speedtest non riconosciuto") from exc
-        result = _normalise(raw)
+        result = await _collect(proc, _state["live"])
+        result['sqm']=mode
+        result['sqm_down']=down_mode
+        if mode=='active':
+            result['sqm_start_mbps']=info.get('rates')
         _history.append(result)
         del _history[:-MAX_HISTORY]
         await asyncio.to_thread(_save_history)
@@ -165,16 +241,24 @@ async def _run_speedtest() -> None:
         }
 
 
-async def start() -> dict:
+    finally:
+        if token:
+            restored=await sqm_client.request('resume '+token)
+            if not restored.get('ok'):
+                log.warning('Ripresa SQM non confermata, attesa scadenza automatica')
+
+
+async def start(raw=False) -> dict:
     global _task, _state
     async with _lock:
         if _task and not _task.done():
-            return {"ok": False, "error": "speedtest già in corso", **_state}
+            return {**_state, "ok": False, "error": "speedtest già in corso"}
         if not shutil.which(SPEEDTEST_BIN):
             _state.update({"available": False, "status": "error", "error": f"comando '{SPEEDTEST_BIN}' non installato"})
             return {"ok": False, **_state}
         _state = {
             "status": "running",
+            "live": {"phase": "connecting"},
             "running": True,
             "available": True,
             "started_at": time.time(),
@@ -183,7 +267,7 @@ async def start() -> dict:
             "result": None,
             "error": None,
         }
-        _task = asyncio.create_task(_run_speedtest(), name="speedtest")
+        _task = asyncio.create_task(_run_speedtest(raw), name="speedtest")
         return {"ok": True, **_state}
 
 

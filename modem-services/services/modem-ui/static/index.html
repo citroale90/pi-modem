@@ -1,4 +1,4 @@
-<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Pi Modem</title><link rel="stylesheet" href="/styles.css?v=3.18.0"><link rel="stylesheet" href="/console.css?v=3.18.0"><script src="/theme.js?v=3.18.0"></script></head><body>
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Pi Modem</title><link rel="stylesheet" href="/styles.css?v=3.19.0"><link rel="stylesheet" href="/radio.css?v=3.19.0"><link rel="stylesheet" href="/console.css?v=3.19.0"><script src="/theme.js?v=3.19.0"></script></head><body>
 <div class="shell">
 <header><div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="18" height="8" rx="2"/><path d="M7 12V8m10 4V8M9 16h.01M13 16h.01M5 5a10 10 0 0 1 14 0m-11 3a6 6 0 0 1 8 0"/></svg></div><div><h1>Pi Modem</h1><p>Pannello</p></div></div><div class="header-title"><h2>Panoramica</h2></div><div class="live"><span id="liveDot" class="dot"></span><span id="liveText">connessione…</span></div><button type="button" class="icon-btn" id="themeSwitch" aria-label="Tema scuro" aria-pressed="false" title="Cambia tema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></g></svg></button></header>
 <nav id="nav" aria-label="Sezioni del modem">
@@ -83,7 +83,33 @@
 <button data-jump=".nr-history">Bande</button><button data-jump=".day-chart">Storico</button><button data-jump=".speed-panel">Speedtest</button><button data-jump=".connection-main">Rete</button>
 </div>
 <article class="card nr-history" aria-labelledby="nrTitle"><div class="title"><div><h2 id="nrTitle"><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5a10 10 0 0 0 0 14M18 5a10 10 0 0 1 0 14M9 8a5 5 0 0 0 0 8M15 8a5 5 0 0 1 0 8M12 11v2"/></svg>Bande e misure 5G</h2><span class="hint" id="nrStatus">In attesa della prima lettura</span></div></div>
-<div class="ca-bands" id="caBands"></div>
+<div id="radioLive">
+ <div class="rl-grid q-profile">
+  <section class="rl-box"><h3>Profilo preferenziale</h3><strong id="qpPreferred">—</strong><span class="hint" id="qpStatus">In attesa di self-healing</span></section>
+  <section class="rl-box"><h3>Bande consentite</h3><strong id="qpBands">—</strong><span class="hint" id="qpChange">Ultimo cambio in attesa</span></section>
+ </div>
+ <div class="rl-line"><h3>Portanti LTE rilevate</h3><span class="hint" id="caAge">In attesa</span></div>
+ <div class="ca-bands" id="caBands"></div>
+ <div class="rl-grid">
+  <section class="rl-box">
+   <div class="rl-line"><h3>Ricezione 5G</h3><span id="rlNr"></span></div>
+   <div class="rl-line rl-metric"><strong id="rlSnr">—</strong><span>Rapporto segnale/rumore</span></div>
+   <div id="rlRx" class="rl-list"></div>
+   <div class="hint" id="rlSpread"></div>
+  </section>
+  <section class="rl-box">
+   <div class="rl-line"><h3>Layer MIMO · 5G</h3><button class="btn" type="button" id="rlStart" disabled>Pausa MIMO</button></div>
+   <div class="rl-line rl-metric"><strong id="rlPeak">—</strong><span id="rlWhen">In attesa</span></div>
+   <div id="rlLayers" class="rl-list"></div>
+   <div class="hint" id="rlTotals"></div>
+  </section>
+ </div>
+ <details class="q-details"><summary>Confronto orientamento antenne</summary>
+ <p class="hint">Ruota la mensola, attendi che il segnale si stabilizzi e scegli l’angolo. Per 30 secondi verranno registrate le misure già disponibili. Usa un carico simile per ogni posizione. I dati rimangono in questo browser.</p>
+ <div id="qaButtons" class="rl-line"><button class="btn" type="button" data-angle="0">0°</button><button class="btn" type="button" data-angle="15">15°</button><button class="btn" type="button" data-angle="30">30°</button><button class="btn" type="button" data-angle="45">45°</button><button type="button" class="btn" id="qaClear">Azzera</button></div>
+ <div class="hint" id="qaNote" role="status"></div><div class="rl-grid" id="qaRows"></div></details>
+ <div class="hint rl-help" id="rlHelp">La misura usa il traffico in corso. Non avvia uno speedtest.</div>
+</div>
 <div class="nr-split"><div><h3>Dopo le chiamate</h3><div id="nrCalls"></div></div>
 <div><h3>Intervalli senza misure 5G</h3><div id="nrMissing"></div></div></div>
 <p class="hint nr-caption">Per le chiamate, il picco indica il traffico mobile complessivo nei primi due minuti dopo la fine. Sono escluse le chiamate precedenti alla prima misura. Le stime includono dati al minuto o pause nel monitoraggio. Le misure assenti non indicano da sole una disconnessione.</p></article>
@@ -112,7 +138,25 @@
 <div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Andamento del segnale</h2><div class="rat-key"><span>LTE</span><span>5G</span></div></div>
 <div class="radio-charts"><div class="chart-block"><div class="chart-subtitle"><b>Potenza segnale (RSRP)</b><span>LTE / 5G NR · -125…-65 dBm</span></div><canvas id="modemRsrpChart" class="chart medium"></canvas></div>
 <div class="chart-block"><div class="chart-subtitle"><b>Qualità radio (SINR)</b><span>LTE / 5G NR · -10…30 dB</span></div><canvas id="modemSnrChart" class="chart medium"></canvas></div></div></article>
-<article class="card speed-panel"><div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.3 17.5A10 10 0 1 1 20.7 17.5H3.3ZM12 14l4-6M6 12h1m1-5 1 1m3-3v1m6 6h-1"/></svg>Speedtest</h2><button id="speedBtn" class="btn good">Avvia speedtest</button></div>
+<article class="card sqm-panel" id="sqm">
+ <div class="title"><div><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h8m4 0h6M3 17h3m4 0h11M11 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Gestione della banda</h2><span id="sqmLabel" class="hint" role="status">CAKE · verifica in corso</span></div>
+ <button type="button" class="btn" id="sqmSwitch" role="switch" aria-checked="false" disabled>Attendi</button></div>
+ <div class="sqm-body">
+  <div class="sqm-grid">
+   <div><small>↓ Download</small><b id="sqmDown">—</b><span id="sqmDownNote"></span></div>
+   <div><small>↑ Upload</small><b id="sqmUp">—</b><span id="sqmUpNote"></span></div>
+   <div><small>Ritardo aggiunto</small><b id="sqmDelay">—</b><span id="sqmGoal"></span></div>
+   <div><small>Ping delle sonde</small><b id="sqmPings">—</b><span id="sqmBase"></span></div>
+  </div>
+  <div class="sqm-track" hidden><div class="speed-chart-head"><b id="sqmChartLabel">Limiti adattivi · Mbps</b><div class="speed-legend"><span class="download">Download</span><span class="upload">Upload</span></div></div>
+   <canvas id="sqmChart" class="chart"></canvas></div>
+  <div class="sqm-track" id="qDelayBox" hidden><div class="speed-chart-head"><b>Latenza sotto carico · ms</b><div class="speed-legend"><span class="download">Download</span><span class="upload">Upload</span></div></div>
+   <canvas id="qDelay" class="chart"></canvas><div class="sub" id="qSummary"></div></div>
+  <details class="q-details"><summary>Ultime 24 ore per profilo</summary><p class="sub">Picchi di traffico osservati in Mbps e latenza P95 in ms per direzione. Ogni ora usa fino a 120 letture recenti per categoria. I trattini indicano dati mancanti.</p><div id="qHours"></div></details>
+  <div id="sqmNote" class="sub"></div>
+ </div>
+</article>
+<article class="card speed-panel"><div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.3 17.5A10 10 0 1 1 20.7 17.5H3.3ZM12 14l4-6M6 12h1m1-5 1 1m3-3v1m6 6h-1"/></svg>Speedtest</h2><div class="speed-actions"><label id="rawLabel"><input id="rawSpeed" type="checkbox" disabled> Prova senza CAKE</label><button id="speedBtn" class="btn good">Avvia speedtest</button></div></div>
 <div class="speed">
 <div><b id="speedPing">—</b><small>Ping ms</small></div>
 <div><b id="speedDown">—</b><small>Download Mbps</small></div>
@@ -230,10 +274,20 @@
 <section id="sms" class="view"><div class="grid2 sms-grid"><article class="card inbox"><div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H9l-5 4zM8 9h8m-8 4h5"/></svg>Conversazioni SMS</h2><span id="smsState" class="badge">—</span></div><p id="smsLoadState" class="sms-load-state" role="status" aria-live="polite"></p><div class="toolbar sms-toolbar"><input id="smsSearch" aria-label="Cerca SMS" placeholder="Cerca contatto o testo"><button id="smsNewBtn" class="btn good">Nuovo SMS</button><button id="smsRefreshBtn" class="btn">Aggiorna</button><button id="smsLogBtn" class="btn">Registro</button></div><form id="smsRecipientForm" class="sms-recipient-form" hidden><label for="smsRecipient">Numero o contatto</label><div><input id="smsRecipient" type="tel" list="smsContacts" maxlength="40" placeholder="+prefisso o numero italiano" required><datalist id="smsContacts"></datalist><button class="btn good" type="submit">Apri</button><button id="smsRecipientCancel" class="btn" type="button">Annulla</button></div><p class="sub">Rubrica condivisa con il telefono. L’invio avviene dal pulsante Invia.</p></form><div id="smsThreads" class="sms-threads"></div></article><article class="card sms-conversation"><div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H9l-5 4zM8 9h8m-8 4h5"/></svg><span id="smsThreadTitle">Seleziona una conversazione</span></h2><button id="smsCallBtn" class="btn" disabled>Chiama</button><button id="smsDeleteBtn" class="btn danger" disabled>Elimina</button></div><div id="smsMessages" class="sms-messages"><div class="sub">Nessuna conversazione selezionata.</div></div><form id="smsReplyForm" class="sms-compose"><textarea id="smsReplyText" maxlength="1600" placeholder="Scrivi un messaggio…" disabled></textarea><button id="smsReplyBtn" class="btn good" disabled>Invia</button></form></article></div></section>
 
 <section id="diagnostics" class="view">
+<article id="rxPanel" class="card lead-card">
+<div class="title"><div><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v18l-4-4m4 4 4-4M17 21V3l-4 4m4-4 4 4"/></svg>Ricezione del modem</h2><span class="hint" id="rxWindow">In attesa di due letture</span></div><span class="badge" id="rxPolicy">RPS · in attesa</span></div>
+<div class="rx-grid">
+<div><small>Traffico in ingresso</small><strong id="rxRate">—</strong></div>
+<div><small>Pacchetti scartati</small><strong id="rxDrops">—</strong></div>
+<div><small>Errori di ricezione</small><strong id="rxErrors">—</strong></div>
+</div>
+<div id="rxCores"></div>
+<p class="hint">Il carico include tutti i processi del Raspberry. RPS distribuisce i flussi di rete sui core indicati. L’interrupt USB può restare su un solo core.</p>
+</article>
 <article class="card"><div class="title"><div><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5ZM8.5 11.5l2.5 2.5 4.5-5"/></svg>Supervisione dei servizi</h2><span class="hint">Riavvio automatico in caso di arresto</span></div></div><div id="unitCheck" class="radio-metric-grid"></div></article>
 <article class="card"><div class="title"><div><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.4 3H4a1 1 0 0 0-1 1c.3 8 9 17 17 17a1 1 0 0 0 1-1v-3.4l-5-2-2 2-6.6-6.6 2-2Z"/></svg>Rete e telefonia</h2><span id="imsAge" class="hint">Controllo in corso</span></div><button class="btn" id="imsRefresh">Aggiorna</button></div>
 <div id="imsGrid" class="radio-metric-grid"></div>
-<div class="android-row"><div><strong>Pi Modem · Chiamate e SMS</strong><small>Android 12 o successivi · versione 1.6.0</small></div><a class="btn" href="/download/pi-modem.apk" download="Pi-Modem-1.6.0.apk">Scarica APK</a></div></article><div class="grid2"><article class="card"><div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Salute generale</h2></div><div id="healthChecks" class="details health-grid"></div></article><article class="card"><div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"/></svg>Eventi e problemi</h2></div><div id="diagEvents" class="timeline"></div></article></div>
+<div class="android-row"><div><strong>Pi Modem · Chiamate e SMS</strong><small>Android 12 o successivi · versione 1.7.0</small></div><a class="btn" href="/download/pi-modem.apk" download="Pi-Modem-1.7.0.apk">Scarica APK</a></div></article><div class="grid2"><article class="card"><div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Salute generale</h2></div><div id="healthChecks" class="details health-grid"></div></article><article class="card"><div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"/></svg>Eventi e problemi</h2></div><div id="diagEvents" class="timeline"></div></article></div>
 <article class="card selfheal-diagnostics"><div class="title"><div><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h8m4 0h6M3 17h3m4 0h11M11 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Self-healing</h2><span class="hint">Stato, errori e ultimi interventi</span></div><button id="selfHealRefresh" class="btn">Aggiorna</button></div><div id="selfHealDiagnostics" class="selfheal-diag-grid"></div><div class="probe-errors-heading"><h3>Ultimi errori delle sonde</h3><p class="hint">Un ultimo errore per sonda, conservato anche dopo il recupero. Apri il dettaglio per leggere l’uscita della sonda.</p></div><div id="selfHealProbeErrors" aria-live="polite"><p class="sub">Dati in raccolta…</p></div><pre id="selfHealFullLog" class="healing-log">Dati in raccolta…</pre></article></section>
 </main><div id="toast" class="toast"></div></div>
 <dialog id="sourceProfileDialog" aria-labelledby="sourceProfileTitle">
@@ -244,4 +298,4 @@
   <div id="sourceProfileBody" class="source-profile-body"></div>
 </dialog>
 <div id="modal" class="modalback"><div class="modal"><div class="modalhead"><b id="modalTitle">Dettagli</b><button id="modalClose" aria-label="Chiudi">×</button></div><div id="modalBody"></div></div></div>
-<script src="/features.js" defer></script><script src="/modules.js" defer></script><script src="/app.js?v=3.18.0" defer></script><script src="/insights.js?v=3.11.0" defer></script><script src="/telephone.js?v=3.18.0" defer></script><script src="/console.js?v=3.18.0" defer></script></body></html>
+<script src="/features.js" defer></script><script src="/modules.js" defer></script><script src="/app.js?v=3.19.0" defer></script><script src="/radio.js?v=3.19.0" defer></script><script src="/sqm.js?v=3.19.0" defer></script><script src="/insights.js?v=3.19.0" defer></script><script src="/telephone.js?v=3.19.0" defer></script><script src="/console.js?v=3.19.0" defer></script></body></html>

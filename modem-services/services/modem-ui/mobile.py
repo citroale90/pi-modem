@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import stat
 import time
 import threading
 import urllib.request
@@ -266,3 +267,28 @@ async def diagnostics():
             except (OSError,ValueError,asyncio.TimeoutError):
                 last_ims=ims_readings('','')
         return last_ims
+
+
+def valid_qmi(port,root='/'):
+    if not isinstance(port,str) or not re.fullmatch(r'cdc-wdm(?:[0-9]|1[0-5])',port):return False
+    try:
+        # Match the actual character device with the active QMI/WWAN pair.
+        dev=Path(root,'dev',port).lstat()
+        bus=Path(root,'sys/class/usbmisc',port)
+        if not stat.S_ISCHR(dev.st_mode):return False
+        return (bus.joinpath('dev').read_text().strip()==f'{os.major(dev.st_rdev)}:{os.minor(dev.st_rdev)}'
+                and bus.joinpath('device').samefile(Path(root,'sys/class/net',os.getenv('WWAN_INTERFACE','wwan0'),'device'))
+                and 'DRIVER=qmi_wwan' in (bus/'device/uevent').read_text().splitlines())
+    except OSError:return False
+
+
+def radio_target(snap):
+    st=snap.get('status') or {}
+    port=st.get('primary_port')
+    if not isinstance(port,str) or not re.fullmatch(r'cdc-wdm[0-9]{1,4}',port):return None
+    if st.get('state') not in ('connected','registered','enabled'):return None
+    return (st.get('modem_path'),port)
+
+def port_available(target,root='/'):
+    return bool(target and os.getenv('SMS_QMI_DEVICE','/dev/cdc-wdm0')=='/dev/'+target[1]
+                and valid_qmi(target[1],root))

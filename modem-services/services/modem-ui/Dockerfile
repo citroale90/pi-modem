@@ -21,6 +21,7 @@ COPY services/modem-ui/requirements.txt .
 RUN pip install --no-cache-dir --timeout 120 --retries 10 -r requirements.txt
 
 COPY services/modem-ui/*.py ./
+COPY services/modem-ui/layers-arm ./layers-arm
 COPY services/sms-service/scripts/sms_ims.py ./sms_ims.py
 COPY services/modem-ui/static/ ./static/
 RUN mkdir -p /app/data && chmod a+r /app/*.py && chmod -R a+rX /app/static

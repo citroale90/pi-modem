@@ -93,6 +93,7 @@ services:
       TZ: ${TZ:-Etc/UTC}
       PDM_LAN: ${PDM_LAN:-eth0}
       PDM_HOST: ${PDM_HOST:-localhost}
+      PDM_MIMO: "${PDM_MIMO:-0}"
       PDM_ACTIONS: ${PDM_ACTIONS:-false}
       PDM_PREFIX: "${PDM_PREFIX:-+39}"
       WWAN_INTERFACE: ${PDM_WWAN:-wwan0}

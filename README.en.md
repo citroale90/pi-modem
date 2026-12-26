@@ -13,6 +13,10 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 [Installation guide](docs/en/GUIDE.md) · [Screenshots](docs/en/GUIDE.md#screenshots) · [Web phone](docs/assets/telephone.png) · [Mobile](docs/assets/mobile.png) · [Android](docs/assets/android.png)
 
+**Android 1.7.0** · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
+
+**Dashboard 3.19.0** · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
+
 ## Try it
 
 Use Linux, Git and Docker with a recent Compose plugin. The [default demo](docs/assets/demo.png) builds inside a container and needs internet access on first use. Tested with Compose 5.8.1 on ARM64 using Podman’s compatible API.

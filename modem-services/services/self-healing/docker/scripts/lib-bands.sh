@@ -22,7 +22,7 @@ band_qualified() {
 }
 band_qmi() {
     # Use the same QMI proxy and ABI as modem-ui. Both ends have timeouts.
-    timeout -k 2 42 docker exec -i modem-ui /usr/bin/timeout -k 1 36 \
+    timeout -k 2 42 docker exec -i "${PDM_NAME_MODEM_UI:-pdm-modem-ui}" /usr/bin/timeout -k 1 36 \
         /usr/local/bin/python3 -I -S - "$1" "$WWAN_CONTROL_PORT" \
         < "$SCRIPT_DIR/band-qmi.py" 2>/dev/null
 }
@@ -65,7 +65,7 @@ band_safe_restore() {
 # Risposta fresca del modem, mai dalla cache. Una misura mancante, fuori
 # scala o debole rinvia la preferenza. Non autorizza azioni di recupero.
 band_lte_data() {
-    timeout -k 2 10 docker exec modem-ui /usr/bin/timeout -k 1 7 /usr/bin/qmicli \
+    timeout -k 2 10 docker exec "${PDM_NAME_MODEM_UI:-pdm-modem-ui}" /usr/bin/timeout -k 1 7 /usr/bin/qmicli \
         -p -d "/dev/$WWAN_CONTROL_PORT" --nas-get-signal-info 2>/dev/null
 }
 band_live_lte() {
@@ -101,6 +101,16 @@ band_cycle() {
     [[ "$now" =~ ^[1-9][0-9]{9}$ && "$boot" =~ ^[a-f0-9-]{36}$ ]] || return 1
     band_qualified || return 0
     wwan_links_ok || return 0
+    source "$SCRIPT_DIR/lib-quality.sh" || :
+    # La qualifica B7 viene pubblicata solo dopo il passaggio dal supervisore
+    # di prova. Fino a quel momento il ramo storico rimane invariato.
+    if [[ -f "$STATE_DIR/bands-b7.qualified" && ! -L "$STATE_DIR/bands-b7.qualified" ]] &&
+       [[ "$(<"$STATE_DIR/bands-b7.qualified")" == approved ]]; then
+        source "$SCRIPT_DIR/lib-hierarchy.sh" || return 1
+        hierarchy_cycle
+        return $?
+    fi
+    if [[ "$WWAN_BAND_POLICY" == prefer_b7_n78 ]]; then return 0; fi
     if [[ -e "$file" ]]; then
         read -r version savedboot status since last applied previous restored attempt retry extra < "$file" || return 1
         [[ "$version" == v1 && "$savedboot" =~ ^[a-f0-9-]{36}$ && -z "$extra" &&
@@ -112,7 +122,13 @@ band_cycle() {
         if [[ "$savedboot" != "$boot" ]]; then status=init; since=0; last=0; fi
     fi
     # Read-back failure never means AUTO. Leave legacy recovery available.
-    observed="$(band_qmi read)" || return 1
+    observed="$(band_qmi read-hierarchy)" || return 1
+    if declare -F radio_report >/dev/null;then
+        local pref="$WWAN_BAND_POLICY"
+        if [[ "$observed" == multi && "${CA_PREFERRED_ENABLED:-false}" == true ]];then pref=multi;fi
+        radio_report "$observed" "$pref" || :
+    fi
+    if [[ "$observed" == b7 || "$observed" == multi ]];then observed=other;fi
     case "$observed" in auto|other|b3) ;; *) return 1 ;; esac
     old=$status
     if [[ "$status" != "$observed" ]]; then

@@ -15,6 +15,10 @@ Console per Raspberry Pi e **SIMCom SIM8200 M44A**. Riunisce stato LTE/5G, stori
 
 La schermata mostra moduli facoltativi con dati di esempio. [Al primo avvio](docs/assets/demo.png) la demo mostra solo Panoramica, Connessione e Diagnostica.
 
+**Android 1.7.0** · [Video delle animazioni](docs/assets/android-motion.mp4) · [Tema scuro](docs/assets/android-dark.png) · [Conversazioni](docs/assets/android-thread.png)
+
+**Pannello 3.19.0** · [Bande e MIMO](docs/assets/connection.png) · [CAKE e latenza](docs/assets/quality.png) · [Carico dei core](docs/assets/rx.png). I controlli avanzati richiedono l’attivazione esplicita descritta nella [guida](docs/it/GUIDA.md#radio-e-banda).
+
 ## Prova il pannello
 
 Servono Linux, Git e Docker con il plugin Compose recente. Il primo avvio scarica le dipendenze e compila il pannello nel container. Puoi provare la demo senza SIM. La configurazione è stata verificata con Docker Compose 5.8.1 su ARM64 tramite il socket compatibile di Podman.

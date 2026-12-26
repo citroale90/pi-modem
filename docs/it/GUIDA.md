@@ -93,9 +93,9 @@ Le immagini usano dati di esempio. Al primo avvio la demo mostra tre sezioni. Le
 
 [Panoramica chiara](../assets/dashboard.png) · [Panoramica scura](../assets/dashboard-dark.png)
 
-| [Panoramica completa](../assets/overview.png) | [Connessione e storico radio](../assets/connection.png) |
+| [Panoramica completa](../assets/overview.png) | [Bande e MIMO](../assets/connection.png) |
 | :---: | :---: |
-| [![Panoramica completa](../assets/overview.png)](../assets/overview.png) | [![Connessione e storico radio](../assets/connection.png)](../assets/connection.png) |
+| [![Panoramica completa](../assets/overview.png)](../assets/overview.png) | [![Bande e MIMO](../assets/connection.png)](../assets/connection.png) |
 | [Containers](../assets/docker.png) | [Sicurezza](../assets/security.png) |
 | [![Containers](../assets/docker.png)](../assets/docker.png) | [![Sicurezza](../assets/security.png)](../assets/security.png) |
 | [SMS](../assets/sms.png) | [Telefono web](../assets/telephone.png) |
@@ -111,12 +111,30 @@ Il pannello web è aperto a 390 px in tema scuro. La finestra del dominio provie
 | :---: | :---: |
 | <a href="../assets/mobile.png"><img src="../assets/mobile.png" width="300" alt="Panoramica su mobile"></a> | <a href="../assets/setup.png"><img src="../assets/setup.png" width="300" alt="Primo avvio"></a> |
 
-### App Android 1.6.0
+### Radio e banda
 
-Anteprime della WebView in Chrome con contatti e messaggi di esempio.
+[Connessione su mobile](../assets/connection-mobile.png) · [CAKE su mobile](../assets/quality-mobile.png) · [Carico per core](../assets/rx.png)
+
+[![Gestione della banda e ritardo durante i trasferimenti](../assets/quality.png)](../assets/quality.png)
+
+Le schermate usano dati simulati. La demo lascia spenti i comandi e non legge la rete dell’host.
+
+- **Connessione** distingue le bande consentite dalle portanti attive. I quattro valori RX misurano la ricezione. Il numero di layer deriva dai blocchi 5G validi. Il confronto fra angoli si salva nel browser e non genera traffico di prova.
+- **Diagnostica MIMO** richiede un modulo ARMv7 SDXPRAIRIE compatibile, il servizio voce con il suo bridge USB già operativo, la porta QMI associata all’interfaccia attiva e il modem reale. Abilita `PDM_MIMO=1` solo se hai già autorizzato `PDM_ACTIONS=true`. La misura usa un lettore temporaneo verificato tramite SHA-256. Si ferma quando la scheda non è più visibile e rispetta le chiamate e le finestre riservate. Se cambia la porta mappata, verifica `PDM_QMI` prima di ricreare il servizio.
+- **Ricezione** mostra il carico dell’intero sistema. La maschera RPS indica i core selezionati per elaborare i flussi. La politica automatica delle bande rimane spenta finché mancano la qualifica locale e i prerequisiti di recupero dell’host. Il repository non distribuisce approvazioni del collaudo.
+- **CAKE** è facoltativo. Con modem reale, gestione abilitata e `SELF_HEALING=1`, imposta `COMPOSE_FILE=docker-compose.yml:compose.sqm.yml` in `.env` solo su un host dedicato con CAKE, IFB, mirred e senza altri gestori della coda sulla porta WWAN. L’estensione assegna a self-healing la rete host e i permessi NET_ADMIN e NET_RAW. Il pannello usa un socket privato. Verifica prima con `docker compose config -q` e mantieni lo stesso file .env agli aggiornamenti.
+- **Upload** libero con `SQM_UP_MODE=full` anche durante le telefonate. `SQM_DOWN_MODE=responsive` regola il download quando aumenta il ritardo. L’avvio dello speedtest senza CAKE sospende temporaneamente la gestione. Il traffico della SIM rimane a consumo. Disattiva CAKE dal pannello prima di rimuovere l’estensione. Le statistiche risiedono sul volume `healing_state`.
+
+### App Android 1.7.0
+
+[Video delle transizioni](../assets/android-motion.mp4) · Anteprime della WebView in Chrome con contatti e messaggi di esempio.
 
 | [Chiamate](../assets/android.png) | [Rubrica](../assets/android-book.png) |
 | :---: | :---: |
 | <a href="../assets/android.png"><img src="../assets/android.png" width="300" alt="Chiamate"></a> | <a href="../assets/android-book.png"><img src="../assets/android-book.png" width="300" alt="Rubrica"></a> |
 | [SMS su Android](../assets/android-sms.png) | [Tastierino](../assets/android-keys.png) |
 | <a href="../assets/android-sms.png"><img src="../assets/android-sms.png" width="300" alt="SMS su Android"></a> | <a href="../assets/android-keys.png"><img src="../assets/android-keys.png" width="300" alt="Tastierino"></a> |
+
+| Conversazione SMS | Tema scuro |
+| :---: | :---: |
+| <a href="../assets/android-thread.png"><img src="../assets/android-thread.png" width="300" alt="Conversazione SMS"></a> | <a href="../assets/android-dark.png"><img src="../assets/android-dark.png" width="300" alt="Tema scuro"></a> |

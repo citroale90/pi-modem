@@ -15,7 +15,7 @@
  };
  let series, sampled=0, loadingDay=false, ims=null, checkTime=0;
  function plot(){
-  if(!series||activeView!=='connection')return;
+  if(!Array.isArray(series?.points)||activeView!=='connection')return;
   const metric=$('#dayMetric').value, snr=metric==='snr', power=metric==='rsrp', unit=power?'dBm':'dB';
   const lines=['lte','nr'].map(k=>({values:series.points.map(p=>p[k+'_'+metric])}));
   $('#dayLegend').replaceChildren(...lines.map((l,i)=>{
@@ -35,7 +35,7 @@
   plot();
   if(loadingDay||Date.now()-sampled<45000)return;
   loadingDay=true;
-  try{series=await get('/api/radio/day');sampled=Date.now();plot()}
+  try{series=await get('/api/radio/day');if(!Array.isArray(series?.points))throw Error();sampled=Date.now();plot()}
   catch{text('dayNote','Aggiornamento non disponibile')}finally{loadingDay=false}
  }
  $('#dayMetric').onchange=plot;

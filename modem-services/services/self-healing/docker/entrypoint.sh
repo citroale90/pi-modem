@@ -16,6 +16,17 @@ log() {
 
 PID_DIR="/tmp/self-healing"
 mkdir -p "${PID_DIR}"
+workers=()
+if [[ "${SQM_ENABLED:-0}" == 1 ]]; then
+    bash /opt/sqm-guard.sh &
+    workers+=("$!")
+    cleanup_sqm() {
+        kill -TERM "${workers[0]}" 2>/dev/null || :
+        wait "${workers[0]}" 2>/dev/null || :
+    }
+    trap cleanup_sqm EXIT
+    trap 'exit 0' TERM INT
+fi
 rm -f "${PID_DIR}/last-cycle"   # creato solo dal primo ciclo riuscito
 
 # Stagger: watchdog parte subito, orchestrator dopo 30s per evitare race
@@ -75,7 +86,7 @@ log "entrambi i processi avviati (watchdog=${WATCHDOG_PID}, orchestrator=${ORCH_
 # riga di log che spiega perché il container si è fermato — fondamentale
 # per il debug quando si guarda `docker logs` dopo un riavvio imprevisto.
 set +e
-wait -n "${WATCHDOG_PID}" "${ORCH_PID}"
+wait -n "${WATCHDOG_PID}" "${ORCH_PID}" "${workers[@]}"
 EXIT_CODE=$?
 
 log "un sotto-processo è terminato (exit=${EXIT_CODE}), arresto il container per permettere un riavvio pulito"

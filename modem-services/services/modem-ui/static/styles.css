@@ -742,3 +742,22 @@ nav{grid-template-columns:repeat(7,minmax(0,1fr))}nav .telephone-link{display:fl
 [data-inactive]{display:none!important}
 .grid2:has(> [data-inactive]) > :not([data-inactive]){grid-column:1/-1}
 .kpis6:has([data-inactive]){grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+
+/* Controllo di coda, distinto dai risultati misurati da Ookla. */
+.sqm-panel .title,.speed-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.speed-actions label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.speed-actions input{width:17px;height:17px;accent-color:var(--green)}
+.sqm-body{padding:0 var(--inset) var(--inset)}
+.sqm-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--tile-gap)}
+.sqm-grid>div,.sqm-track{background:var(--card2);border:1px solid var(--line2);border-radius:14px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.sqm-grid small,.sqm-grid span{display:block;color:var(--muted);font-size:13px}
+.sqm-grid b{display:block;margin:4px 0;font-size:clamp(16px,1.8vw,23px);font-variant-numeric:tabular-nums}
+.sqm-grid>div:first-child small{color:var(--blue)}
+.sqm-grid>div:nth-child(2) small{color:var(--green)}
+#sqmDelay.high{color:var(--amber)}
+.sqm-track,#sqmNote{margin-top:12px}
+#sqmChart{height:130px;padding:0}
+#sqmSwitch[aria-checked=true]{color:var(--green);border-color:var(--green)}
+#sqmSwitch:before{content:'';display:inline-block;background:currentColor;border-radius:50%;width:7px;height:7px;margin-right:7px}
+@media(max-width:950px){.sqm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.sqm-grid>div,.sqm-track{padding:10px}.sqm-grid span,.sqm-grid small{font-size:12px}.speed-actions{justify-content:space-between;width:100%}}

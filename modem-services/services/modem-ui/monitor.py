@@ -76,6 +76,7 @@ class Monitor:
         self.units={}
         self.candidate=None
         self.known=False
+        self.target=None
         self.checked=0
         self.last_saved=0
 
@@ -162,6 +163,11 @@ class Monitor:
 
     async def tick(self,snap):
         if not self.initialized:await asyncio.to_thread(self.load)
+        target=mobile.radio_target(snap)
+        if not mobile.port_available(target):target=None
+        if self.target!=target:
+            self.target=target
+            self.ca=[];self.checked=0;self.nsa=None
         t=int(snap['ts'])
         try:busy,calls=await asyncio.to_thread(recent_calls)
         except (OSError,ValueError,KeyError,TypeError):busy,calls=None,[]
@@ -177,19 +183,31 @@ class Monitor:
                     bands=self.ca if t-self.checked<=45 else [],nsa=self.nsa if t-self.checked<=45 else None,
                     units=self.units,checked=self.checked)
 
-    async def background(self):
+    async def refresh_radio(self,get_snapshot):
+        target=self.target
+        def allowed():
+            snap=get_snapshot() or {}
+            return (target is not None and target==self.target==mobile.radio_target(snap)
+                    and (snap.get('monitor') or {}).get('call_busy') is False
+                    and not snap.get('action') and abs(time.time()-(snap.get('ts') or 0))<15)
+        if not allowed() or not mobile.port_available(target):return
+        busy,_=await asyncio.to_thread(recent_calls)
+        if busy or not allowed():return
+        path='/dev/'+target[1]
+        ca=await read('qmicli','-p','-d',path,'--nas-get-lte-cphy-ca-info')
+        if not allowed():return
+        self.ca=bands(ca)
+        self.checked=int(time.time())
+        self.nsa=None
+        info=await read('qmicli','-p','-d',path,'--nas-get-system-info')
+        if not allowed():return
+        m=re.search(r"5G NSA Available:\s*'(yes|no)'",info)
+        self.nsa=m[1]=='yes' if m else None
+
+    async def background(self,get_snapshot):
         while True:
             try:self.units=await supervision()
             except Exception:self.units={}
-            try:
-                busy,_=await asyncio.to_thread(recent_calls)
-                if not busy:
-                    ca=await read('qmicli','-p','-d',os.getenv('SMS_QMI_DEVICE','/dev/cdc-wdm0'),'--nas-get-lte-cphy-ca-info')
-                    self.ca=bands(ca)
-                    self.checked=int(time.time())
-                    self.nsa=None
-                    info=await read('qmicli','-p','-d',os.getenv('SMS_QMI_DEVICE','/dev/cdc-wdm0'),'--nas-get-system-info')
-                    m=re.search(r"5G NSA Available:\s*'(yes|no)'",info)
-                    self.nsa=m[1]=='yes' if m else None
+            try:await self.refresh_radio(get_snapshot)
             except (OSError,ValueError,KeyError,TypeError,asyncio.TimeoutError):pass
             await asyncio.sleep(20)

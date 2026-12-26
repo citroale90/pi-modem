@@ -8,3 +8,7 @@
 !config/settings.conf
 !config/safety.conf
 !config/checks.conf
+
+!sqm.py
+!sqm-guard.sh
+!line_quality.py

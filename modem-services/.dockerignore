@@ -12,3 +12,4 @@
 **/.env*
 **/*.log
 **/*.db*
+!services/modem-ui/layers-arm

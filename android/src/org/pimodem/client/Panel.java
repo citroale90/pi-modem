@@ -207,7 +207,7 @@ public final class Panel extends Activity {
                 runOnUiThread(()->{
                     if(isDestroyed())return;
                     if(!server.active())return;
-                    if(ver.optInt("code")<=160){notice("Pi Modem 1.6.0 è aggiornato");return;}
+                    if(ver.optInt("code")<=170){notice("Pi Modem 1.7.0 è aggiornato");return;}
                     new AlertDialog.Builder(this).setTitle("Disponibile Pi Modem "+ver.optString("version"))
                        .setMessage("Apri il download privato del Pi e conferma l’aggiornamento in Android.")
                        .setPositiveButton("Scarica",(d,i)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(server.base+"/download/pi-modem.apk"))))
@@ -276,7 +276,7 @@ public final class Panel extends Activity {
         w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);
         w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         w.setMediaPlaybackRequiresUserGesture(false);
-        w.setUserAgentString(w.getUserAgentString()+" PiModemAndroid/1.6.0");
+        w.setUserAgentString(w.getUserAgentString()+" PiModemAndroid/1.7.0");
         // Settings for the packaged app only. No contact or secret access.
         web.addJavascriptInterface(new Object(){
             @JavascriptInterface public long syncTime(){return Listener.prefs(Panel.this).getLong("lastSync",0);}

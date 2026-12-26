@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 import docker_source
 import speedtest_source
+import rx_source, sqm_client, mimo_live
 import system_source
 import security_source
 from alert_insights import normalize_ip
@@ -29,6 +30,7 @@ import sms_source
 import mobile
 import monitor
 radio_monitor = monitor.Monitor()
+live_radio = mimo_live.Live()
 monitor_task = None
 from contextlib import closing
 import sqlite3
@@ -50,7 +52,7 @@ class SmsSendRequest(BaseModel):
     number: str = Field(min_length=1, max_length=80)
     text: str = Field(min_length=1, max_length=1600)
 
-app = FastAPI(title="pi-modem admin", version="3.11.0", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="pi-modem admin", version="3.19.0", docs_url=None, redoc_url=None, openapi_url=None)
 service = ModemService(at_port=AT_PORT)
 ws_clients: set[WebSocket] = set()
 poll_task: asyncio.Task | None = None
@@ -68,6 +70,8 @@ import re
 profiles = dashboard_features(os.environ)
 live = "modem" in profiles
 actions = os.getenv("PDM_ACTIONS")=="true" and (live or "management" in profiles)
+enable_mimo = (live and actions and {"voice","qmi"} <= profiles and os.getenv("PDM_MIMO")=="1")
+enable_sqm = live and "recovery" in profiles and os.getenv("PDM_SQM")=="1"
 prefix = os.getenv("PDM_PREFIX","+39")
 if not re.fullmatch(r"\+[1-9][0-9]{0,2}",prefix):
     raise ValueError("PDM_PREFIX non valido")
@@ -82,7 +86,7 @@ routes = {"sms":"sms", "line":"voice", "security":"security", "services":"manage
 
 @app.get("/features.js")
 def features():
-    public = dict(profiles=sorted(profiles), live=live, actions=actions,
+    public = dict(profiles=sorted(profiles), mimo=enable_mimo, sqm=enable_sqm, live=live, actions=actions,
                   apk=os.path.isfile(apk), prefix=prefix, wan=os.getenv("WWAN_INTERFACE","wwan0"),
                   lan=os.getenv("PDM_LAN","eth0"))
     return Response("window.PDM="+json.dumps(public)+";", media_type="application/javascript")
@@ -101,6 +105,10 @@ def demo():
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     path = request.url.path
+    if ((path.startswith("/api/radio/live") and not enable_mimo)
+            or (path.startswith("/api/sqm") and not enable_sqm)
+            or (path=="/api/diagnostics/rx" and not live)):
+        return JSONResponse({"error":"Profilo disattivato"},status_code=404)
     module = routes.get(path.split("/")[2]) if path.startswith("/api/") else None
     if module and module not in profiles:
         return JSONResponse({"error":"Profilo disattivato"},status_code=404)
@@ -133,7 +141,7 @@ async def startup():
         except (sqlite3.Error,OSError):
             log.warning("Contatore SMS temporaneamente non disponibile")
     if live:
-        monitor_task = asyncio.create_task(radio_monitor.background(),name="radio-health")
+        monitor_task = asyncio.create_task(radio_monitor.background(lambda: service.last_snapshot),name="radio-health")
         link_tasks[:] = [asyncio.create_task(link_events.listen(), name="wwan-address")]
         if "recovery" in profiles:
             link_tasks.append(asyncio.create_task(link_events.watchdog(), name="public-ip-events"))
@@ -146,6 +154,9 @@ async def startup():
 
 @app.on_event("shutdown")
 async def shutdown():
+    if live_radio.active():
+        live_radio.control('stop')
+        await asyncio.wait({live_radio.task},timeout=4)
     for task in (poll_task, security_task, monitor_task, *link_tasks):
         if task:
             task.cancel()
@@ -224,7 +235,7 @@ def android_app():
         raise HTTPException(404, "APK non installato")
     return FileResponse(apk,
                         media_type="application/vnd.android.package-archive",
-                        filename="Pi-Modem-1.6.0.apk")
+                        filename="Pi-Modem-1.7.0.apk")
 
 
 @app.get("/api/radio/day")
@@ -333,7 +344,7 @@ def sms_alerts(request: Request):
 
 @app.get("/api/android/version")
 def android_version():
-    return {"version":"1.6.0","code":160}
+    return {"version":"1.7.0","code":170}
 
 @app.get("/api/sms/unread")
 def unread_total():
@@ -448,6 +459,13 @@ def phone_busy():
     return False if v["call"] is None and v.get("ready") is True else None
 
 
+def phone_busy_safe():
+    try:
+        return phone_busy() is True
+    except (OSError,ValueError,TimeoutError,EOFError,HTTPClientError):
+        return False
+
+
 async def check_manual(confirmed):
     if speedtest_source.status().get("running"):
         raise BlockedAction("Speedtest in corso. Attendi la fine della prova.")
@@ -466,6 +484,9 @@ def conflict():
 
 
 async def manual_action(operation, options):
+    if live_radio.active():
+        live_radio.control('stop')
+        return JSONResponse({'error':'Diagnostica in chiusura. Riprova tra pochi secondi.'}, status_code=409)
     # Reject overlapping actions, never queue a delayed disconnect.
     if manual_lock.locked() or service.action_in_progress:
         return conflict()
@@ -530,6 +551,55 @@ async def api_restart_service(name: str, background_tasks: BackgroundTasks):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/api/diagnostics/rx")
+def rx_stats():
+    return rx_source.sample()
+
+
+@app.get("/api/radio/live")
+async def radio_live():
+    return await live_radio.current(service.last_snapshot or {}, radio_monitor)
+
+
+@app.post("/api/radio/live/{op}")
+async def radio_action(op:str,request:Request):
+    if op in ('watch','leave'):
+        viewer=request.headers.get('x-radio-viewer','')
+        if len(viewer)!=32 or any(ch not in '0123456789abcdef' for ch in viewer):
+            raise HTTPException(status_code=400)
+        if op=='leave':return live_radio.control('leave',viewer)
+        return await live_radio.current(service.last_snapshot or {},radio_monitor,viewer,
+                                        manual_lock.locked() or service.action_in_progress)
+    if op not in ('start','stop'):
+        raise HTTPException(status_code=404)
+    if op=='start' and (manual_lock.locked() or service.action_in_progress):
+        return conflict()
+    return live_radio.control(op)
+
+
+@app.get("/api/sqm/quality")
+async def sqm_quality():
+    return await sqm_client.request('quality')
+
+
+@app.get("/api/sqm")
+async def sqm_status():
+    return await sqm_client.request()
+
+
+@app.post("/api/sqm/{mode}")
+async def sqm_toggle(mode: str):
+    if mode not in ('on','off'):
+        raise HTTPException(400,'Modalità non valida')
+    if manual_lock.locked() or service.action_in_progress or speedtest_source.status()['running']:
+        return conflict()
+    async with manual_lock:
+        data=await sqm_client.request(mode)
+        if not data.get('ok'):
+            return JSONResponse(data, status_code=409)
+        return data
+
+
 @app.get("/api/speedtest")
 async def api_speedtest_status():
     return speedtest_source.status()
@@ -541,11 +611,15 @@ async def api_speedtest_history():
 
 
 @app.post("/api/speedtest/start")
-async def api_speedtest_start():
+async def api_speedtest_start(raw: bool = False):
     if manual_lock.locked() or service.action_in_progress:
         return conflict()
     async with manual_lock:
-        result = await speedtest_source.start()
+        if "voice" in profiles and await asyncio.to_thread(phone_busy_safe):
+            return JSONResponse({"error":"Chiamata in corso."},status_code=409)
+        if raw and not enable_sqm:
+            raise HTTPException(400,"Controllo SQM non attivo")
+        result = await speedtest_source.start(raw=True) if raw else await speedtest_source.start()
     if not result.get("ok"):
         return JSONResponse(result, status_code=409 if result.get("running") else 503)
     return JSONResponse(result, status_code=202)

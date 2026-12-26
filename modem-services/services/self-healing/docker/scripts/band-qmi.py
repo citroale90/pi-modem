@@ -67,14 +67,32 @@ def api(endpoint):
 
 
 def available():
-    phone = api('5000/api/status')
+    phone = api('5000/api/status?book=omit')
     return ('call' in phone and not phone['call'] and phone.get('ready') is True and
             (phone.get('ring_test') or {}).get('state') != 'playing' and
             api('8900/api/speedtest').get('running') is False)
 
 
+# Maschera LTE 64 = B7. 69 = B1, B3 e B7 abilitate. Il modem e la
+# rete negoziano le portanti effettive. In entrambi i casi resta n78 NSA.
+B7 = dict(B3, lte_band_preference=[64], extended_lte_band_preference=[64,0,0,0])
+MULTI = dict(B3, lte_band_preference=[69], extended_lte_band_preference=[69,0,0,0])
+PROFILES = {'auto': AUTO, 'b3': B3, 'multi': MULTI, 'b7': B7}
+TRANSITIONS = {'auto': ('b3','b7'), 'b7': ('multi','b3','auto'),
+               'multi': ('b7','b3','auto'), 'b3': ('auto','b7')}
+
+
 def manage(op):
     cur = query()
+    if op == 'read-hierarchy':
+        return next((k for k,v in PROFILES.items() if cur == v), 'other')
+    if op.startswith('move-'):
+        _,src,dst=op.split('-')
+        if dst not in TRANSITIONS.get(src,()): return 'deferred'
+        expected,want=PROFILES[src],PROFILES[dst]
+        if cur!=expected or not available() or query()!=expected: return 'deferred'
+        change(want,cur)
+        return 'verified' if query()==want else 'unconfirmed'
     if op == 'read':
         return 'auto' if cur == AUTO else 'b3' if cur == B3 else 'other'
     if op == 'probe':

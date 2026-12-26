@@ -2,7 +2,13 @@
 
 Il client include la schermata mobile, audio WebRTC, comandi chiamata, rubrica, avvisi in primo piano e SMS. Il servizio di ascolto e la WebView usano l’unico host HTTPS configurato. La WebView limita le richieste ai percorsi previsti su quell’origine.
 
-## Interfaccia 1.6.0
+## Interfaccia 1.7.0
+
+[Guarda le animazioni con dati dimostrativi](../docs/assets/android-motion.mp4)
+
+La selezione scorre fra le schede. Le righe entrano in sequenza, i tasti reagiscono al tocco e la chiamata in arrivo ha un indicatore animato. Con movimento ridotto le transizioni vengono disattivate. Il tema segue il dispositivo.
+
+Per controllare animazioni, cambi rapidi di scheda e movimento ridotto, esegui `node android/tests/motion.cjs`. Con `GALLERY=1` il test rigenera le sei immagini della WebView in Chrome.
 
 Chiamate, SMS, Rubrica e Tastierino condividono il tema del pannello. Con testo ingrandito il comando in alto può ridursi alla sola icona, conservando il nome accessibile. Quando lo spazio non basta, la barra inferiore si dispone su due righe.
 
@@ -25,6 +31,11 @@ Anteprime della WebView in Chrome con contatti e messaggi di esempio.
 | <a href="../docs/assets/android.png"><img src="../docs/assets/android.png" width="300" alt="Chiamate"></a> | <a href="../docs/assets/android-book.png"><img src="../docs/assets/android-book.png" width="300" alt="Rubrica"></a> |
 | [SMS su Android](../docs/assets/android-sms.png) | [Tastierino](../docs/assets/android-keys.png) |
 | <a href="../docs/assets/android-sms.png"><img src="../docs/assets/android-sms.png" width="300" alt="SMS su Android"></a> | <a href="../docs/assets/android-keys.png"><img src="../docs/assets/android-keys.png" width="300" alt="Tastierino"></a> |
+
+| Conversazione SMS | Tema scuro |
+| :---: | :---: |
+| <a href="../docs/assets/android-thread.png"><img src="../docs/assets/android-thread.png" width="300" alt="Conversazione SMS"></a> | <a href="../docs/assets/android-dark.png"><img src="../docs/assets/android-dark.png" width="300" alt="Tema scuro"></a> |
+
 
 ## Server
 
