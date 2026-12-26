@@ -22,6 +22,119 @@ function draw(canvas,series,opts={}){
  const dpr=devicePixelRatio||1,w=r.width,h=r.height;
  canvas.width=w*dpr;canvas.height=h*dpr;const c=canvas.getContext('2d');c.scale(dpr,dpr);c.clearRect(0,0,w,h);const scalePad=opts.showScale?42:0,pad=opts.pad??18,left=pad+scalePad,right=pad;const all=series.flatMap(s=>s.values.filter(v=>Number.isFinite(v)));if(!all.length){c.fillStyle='#8f9cae';c.font='12px sans-serif';c.fillText('Dati in raccolta…',left,h/2);return}let min=opts.min??Math.min(...all),max=opts.max??Math.max(...all);if(min===max){min-=1;max+=1}c.strokeStyle='#425064';c.lineWidth=1;c.font='10px sans-serif';c.fillStyle='#a8b3c2';for(let i=0;i<5;i++){let y=pad+(h-2*pad)*i/4;c.beginPath();c.moveTo(left,y);c.lineTo(w-right,y);c.stroke();if(opts.showScale){const v=max-(max-min)*i/4;c.fillText(`${Math.round(v)}${opts.unit?' '+opts.unit:''}`,4,y+3)}}const colors=['#69aaff','#5bdbad','#f1ba64','#ab8cff','#ff707b'];series.forEach((s,si)=>{const vals=s.values;c.beginPath();c.strokeStyle=s.color||colors[si%colors.length];c.lineWidth=opts.spark?1.7:2.3;let started=false;vals.forEach((v,i)=>{if(!Number.isFinite(v)){started=false;return}const x=left+(w-left-right)*(vals.length===1?.5:i/(vals.length-1));const y=h-pad-(v-min)/(max-min)*(h-2*pad);if(started)c.lineTo(x,y);else{c.moveTo(x,y);c.lineTo(x+.5,y);started=true}});c.stroke()})}
 
+function metricText(el,value,unit,precision=0){
+ el.textContent=Number.isFinite(value)?fmt(value,precision):'—';
+ if(Number.isFinite(value)){
+  const small=document.createElement('small');small.textContent=unit;el.append(' ',small);
+ }
+}
+function canvasFrame(canvas){
+ const {width:w,height:h}=canvas.getBoundingClientRect();
+ if(!w||!h||document.hidden)return null;
+ const ratio=Math.min(3,window.devicePixelRatio||1);
+ if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
+  canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+ }
+ const c=canvas.getContext('2d');c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,w,h);
+ const style=getComputedStyle(canvas),color=name=>style.getPropertyValue('--'+name).trim();
+ return {w,h,c,color};
+}
+function flowPlot(canvas,values,ink){
+ const f=canvasFrame(canvas);if(!f)return;
+ const {w,h,c,color}=f;
+ if(values.length<2)return;
+ const low=Math.min(...values),high=Math.max(...values);
+ const pts=values.map((v,i)=>[4+i*(w-8)/(values.length-1),high===low?h*.5:h-6-(v-low)/(high-low)*(h-12)]);
+ const stroke=color(ink),fill=c.createLinearGradient(0,0,0,h);
+ fill.addColorStop(0,stroke+'40');fill.addColorStop(1,stroke+'02');
+ const path=new Path2D();pts.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));
+ c.lineJoin='round';c.lineCap='round';c.lineWidth=2;c.strokeStyle=stroke;c.stroke(path);
+ const last=pts.at(-1);path.lineTo(last[0],h);path.lineTo(4,h);path.closePath();c.fillStyle=fill;c.fill(path);
+ c.beginPath();c.arc(...last,3,0,2*Math.PI);c.fillStyle=stroke;c.fill();
+}
+const trendPlot=(()=>{
+ let metric='rsrp',cursor=null,rows=[],scale;
+ const canvas=$('#signalChart'),tip=$('#tipAt'),range=$('#trendRange'),slider=$('#pointAt');
+ const names=['LTE','5G'];
+ const hour=t=>new Date(t*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+ function paint(){
+  const f=canvasFrame(canvas);if(!f)return;
+  const {w,h,c,color}=f,now=state.history.at(-1)?.ts||Date.now()/1000;
+  rows=state.history.filter(r=>r.ts>=now-Number(range.value));
+  slider.max=String(Math.max(0,rows.length-1));slider.disabled=rows.length<2;
+  const unit=metric==='rsrp'?'dBm':'dB',fields=['lte_'+metric,'nr_'+metric];
+  const values=rows.flatMap(r=>fields.map(k=>r[k])).filter(Number.isFinite);
+  const from=rows[0]?.ts||now,left=42,right=w-15,top=12,bottom=h-27;
+  const x=t=>now===from?(left+right)/2:left+(t-from)/(now-from)*(right-left);
+  const step=Math.max(2,Math.ceil((Math.max(...values)-Math.min(...values)+2)/4));
+  const lo=values.length?Math.floor((Math.min(...values)+Math.max(...values))*.5-2*step):0;
+  const y=v=>bottom-(v-lo)/(step*4)*(bottom-top);
+  c.textAlign='left';c.lineWidth=1;c.font='12px system-ui, sans-serif';c.textBaseline='middle';c.fillStyle=color('muted');
+  if(!values.length){
+   c.fillText('In attesa di misure radio',4,h/2);tip.hidden=true;slider.disabled=true;return;
+  }
+  for(let i=0;i<5;i++){
+   const tick=lo+i*step;
+   c.fillText(String(tick),1,y(tick));c.strokeStyle=color('line2');
+   c.beginPath();c.moveTo(left,y(tick));c.lineTo(right,y(tick));c.stroke();
+  }
+  const short=now-from<180,n=short?1:w<410?3:5;
+  for(let i=0;i<n;i++){
+   const t=n===1?now:from+(now-from)*i/(n-1);
+   c.textAlign=n===1?'right':i===0?'left':i===n-1?'right':'center';
+   c.fillText(hour(t),n===1?right:x(t),h-9);
+  }
+  const colors=[color('blue'),color('green')];
+  for(const [i,k] of fields.entries()){
+   c.lineWidth=2.2;c.strokeStyle=colors[i];c.lineJoin='round';c.lineCap='round';
+   let previous;
+   c.beginPath();
+   for(const p of rows){
+    if(!Number.isFinite(p[k])){previous=null;continue}
+    const px=x(p.ts),py=y(p[k]);
+    if(previous&&p.ts-previous.ts<15)c.lineTo(px,py);
+    else{c.moveTo(px,py);c.lineTo(px+.2,py)}
+    previous=p;
+   }
+   c.stroke();
+   if(previous){c.beginPath();c.fillStyle=colors[i];c.arc(x(previous.ts),y(previous[k]),3.4,0,2*Math.PI);c.fill()}
+  }
+  scale={left,right,from,now};
+  const idx=cursor==null?rows.length-1:rows.findIndex(r=>r.ts>=cursor);
+  const p=rows[idx]||rows.at(-1);
+  slider.value=String(idx<0?rows.length-1:idx);
+  const desc=new Date(p.ts*1000).toLocaleTimeString('it-IT')+' · '+fields.map((k,i)=>names[i]+' '+measure(p[k],unit)).join(' · ');
+  slider.setAttribute('aria-valuetext',desc);
+  canvas.setAttribute('aria-label',(metric==='rsrp'?'RSRP':'SINR')+' in '+unit+' · '+hour(from)+' – '+hour(now));
+  tip.hidden=cursor==null;
+  if(cursor!=null){
+   c.beginPath();c.moveTo(x(p.ts),top);c.lineTo(x(p.ts),bottom);c.strokeStyle=color('muted');c.lineWidth=1;c.stroke();
+   tip.textContent=desc;tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,x(p.ts)-tip.offsetWidth/2))+'px';
+  }
+ }
+ function hit(e){
+  if(slider.disabled||!scale||!rows.length)return;
+  const {left,right,from,now}=scale;
+  const t=from+Math.min(1,Math.max(0,(e.clientX-canvas.getBoundingClientRect().left-left)/(right-left)))*(now-from);
+  cursor=rows.reduce((a,b)=>Math.abs(a.ts-t)<Math.abs(b.ts-t)?a:b).ts;paint();
+ }
+ function release(){cursor=null;paint()}
+ slider.addEventListener('pointermove',hit);
+ slider.addEventListener('pointerdown',hit);
+ slider.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')release()});
+ slider.addEventListener('input',()=>{cursor=rows[Number(slider.value)]?.ts??null;paint()});
+ slider.addEventListener('keydown',e=>{if(e.key==='Escape')release()});
+ slider.addEventListener('blur',release);
+ range.addEventListener('change',release);
+ for(const btn of $$('[data-metric]'))btn.onclick=()=>{
+  metric=btn.dataset.metric;
+  for(const b of $$('[data-metric]'))b.setAttribute('aria-pressed',String(b===btn));
+  release();
+ };
+ for(const btn of $$('[data-go]'))btn.onclick=()=>$('#nav [data-view="'+btn.dataset.go+'"]').click();
+ return paint;
+})();
+
 function barRows(el, rows, metric = 'count', sourceGroup = '') {
   const max = Math.max(1, ...rows.map(row => Number(row[metric] || 0)));
   el.innerHTML = rows.map(row => {
@@ -40,6 +153,18 @@ function localDate(v){if(!v)return '—';const d=new Date(v);return Number.isNaN
 function countryLabel(cc){cc=String(cc||'').trim().toUpperCase();if(!/^[A-Z]{2}$/.test(cc))return'N/D';try{const dn=new Intl.DisplayNames(['it'],{type:'region'});return`${dn.of(cc)} (${cc})`}catch{return cc}}
 function renderMiniActivity(el,rows){if(!el)return;rows=Array.isArray(rows)?rows:[];const max=Math.max(1,...rows.map(x=>Number(x.count||0)));el.innerHTML=rows.map((x,i)=>{const n=Number(x.count||0),h=n?Math.max(8,n/max*100):3;return`<span class="mini-activity-col" style="height:${h}%" title="${esc(x.label)} · ${n} alert"></span>`}).join('')||'<span class="sub">Nessun alert</span>'}
 function renderActivity(rows){const el=$('#securityActivity');if(!el)return;rows=Array.isArray(rows)?rows:[];const max=Math.max(1,...rows.map(x=>Number(x.count||0))),total=rows.reduce((a,x)=>a+Number(x.count||0),0),peak=Math.max(0,...rows.map(x=>Number(x.count||0)));$('#activitySummary').textContent=`${total} alert · picco ${peak}/h`;el.innerHTML=rows.map((x,i)=>{const n=Number(x.count||0),h=n?Math.max(3,n/max*100):1,label=(i%4===0||i===rows.length-1)?String(x.label||'').replace(':00',''):'';return `<div class="activity-col" title="${esc(x.label)} · ${n} alert"><div class="activity-bar-wrap"><span class="activity-count">${n}</span><span class="activity-bar" style="height:${h}%"></span></div><span class="activity-hour">${esc(label)}</span></div>`}).join('')||'<div class="sub">Nessun evento nelle ultime 24 ore</div>'}
+function showBars(r){
+ const readings=[['lte','LTE',r.lte.rsrp],['nr5g','5G',r.nrSig.rsrp]];
+ const markup=readings.map(([key,name,value])=>{
+  const valid=Number.isFinite(value)&&value>=-156&&value<=-31;
+  const n=valid?1+[-115,-105,-95,-85].filter(limit=>value>=limit).length:0;
+  const label=name+' · '+(n?n+' su 5 · '+rsrpLabel(value)+' · '+measure(value,'dBm'):'RSRP non disponibile');
+  const bars=[1,2,3,4,5].map(i=>'<i class="'+(i<=n?'lit':'')+'"></i>').join('');
+  return '<span data-rat="'+key+'" role="img" aria-label="'+label+'" title="'+label+'">'+name+bars+'</span>';
+ }).join('');
+ for(const line of $$('.view.active .rat-bars'))if(line.innerHTML!==markup)line.innerHTML=markup;
+}
+
 function currentRadio(){
  const m=state.modem||{}, a=m.active_radio||{}, sig=m.signal||{}, cell=m.radio?.stale?{}:(m.cell||{});
  const lte=sig.lte||{}, nrSig=sig.nr5g||{};
@@ -120,14 +245,29 @@ function renderModem(){
  const m=state.modem||{},st=m.status||{},sig=m.signal||{},r=currentRadio(),connected=st.state==='connected';
  const hist=state.history||[],lte=r.lte,nr=r.nrSig,cell=r.cell,lc=cell.lte||{},nc=cell.nr5g||{};
  const tech=Array.isArray(st.access_tech)?st.access_tech.join(', '):(st.access_tech||'—');
- if($('#ovModem'))$('#ovModem').textContent=connected?r.tech:(st.state||'—').toUpperCase();
- if($('#ovModemSub'))$('#ovModemSub').textContent=`${st.operator||'—'} · qualità ${st.signal_quality!=null?fmt(st.signal_quality,0)+'%':'—'}`;
- showRadios(r);renderOutages(m);renderLinkEvents(m);renderManual(m);renderMonitor(m);
- $('#ovSignalLabel').textContent='Segnale '+r.label;
- if($('#ovSignal'))$('#ovSignal').textContent=r.rsrp==null?'—':`${fmt(r.rsrp)} dBm`;
- if($('#ovSignalSub'))$('#ovSignalSub').textContent=`${rsrpLabel(r.rsrp)} · SINR ${r.sinr==null?'—':fmt(r.sinr)+' dB'}`;
- if($('#ovSignalGauge'))$('#ovSignalGauge').style.width=qualityRSRP(r.rsrp)+'%';
- if($('#sparkSignal'))draw($('#sparkSignal'),[{values:hist.map(x=>x.lte_rsrp)},{values:hist.map(x=>x.nr_rsrp)}],{spark:true,pad:4});
+ $('#ovModem').textContent=connected?r.tech:'Rete mobile';
+ $('#netState').textContent=connected?'Online':({registered:'Registrato',connecting:'Connessione',searching:'Ricerca',disconnected:'Offline',disabled:'Disattivato',failed:'Errore'})[st.state]||'In attesa';
+ $('#netState').classList.toggle('on',connected);
+ $('#ovModemSub').textContent=st.operator||'—';
+ showBars(r);renderMonitor(m);
+ showRadios(r);renderOutages(m);renderLinkEvents(m);renderManual(m);
+ for(const [key,signal] of [['LTE',r.lte],['5G',r.nrSig]]){
+  const meter=$('#meter'+key),arc=meter.querySelector('.arc');
+  const v=signal.rsrp,valid=Number.isFinite(v)&&v>=-156&&v<=-31;
+  // Stessa scala RSRP per entrambi gli indicatori e per la scheda Segnale radio.
+  const amount=valid?qualityRSRP(v):0;
+  arc.setAttribute('stroke-dasharray',amount+' 110');
+  arc.setAttribute('visibility',valid?'visible':'hidden');
+  meter.classList.toggle('emptySignal',!valid);
+  const value=valid?fmt(v,1):'—';
+  meter.querySelector('b').textContent=value;
+  meter.querySelector('small').textContent=valid?'dBm':'N/D';
+  meter.querySelector('.sinr').textContent='SINR '+measure(signal.snr,'dB');
+  meter.title=key+' · RSRP '+(valid?measure(v,'dBm')+' · '+rsrpLabel(v):'non disponibile');
+ }
+ $('.meters').classList.toggle('longValue',$$('.meters .reading b').some(e=>e.textContent.length>5));
+ $('#ovSignalSub').textContent=connected&&Number.isFinite(st.signal_quality)?'Qualità modem '+fmt(st.signal_quality,0)+'%':'';
+ trendPlot();
  if($('#modemState')){$('#modemState').textContent=connected?'ONLINE':(st.state||'sconosciuto');badge($('#modemState'),connected?'good':'warn')}
  if($('#radioBadge')){$('#radioBadge').textContent=r.tech;badge($('#radioBadge'),connected?'good':'warn')}
  if($('#connRadioBadge')){$('#connRadioBadge').textContent=r.tech;badge($('#connRadioBadge'),connected?'good':'warn')}
@@ -135,7 +275,6 @@ function renderModem(){
  if($('#connOperator'))$('#connOperator').textContent=`${st.operator||'—'} · ${st.registration||'—'} · APN ${st.apn||'—'}`;
  if($('#connQuality'))$('#connQuality').textContent=st.signal_quality!=null?`${fmt(st.signal_quality,0)}%`:'—';
  if($('#connRadioSummary'))$('#connRadioSummary').textContent=`LTE ${measure(lte.rsrp,'dBm')} · 5G ${measure(nr.rsrp,'dBm')}`;
- if($('#signalChart'))draw($('#signalChart'),[{values:hist.map(x=>x.lte_rsrp)},{values:hist.map(x=>x.nr_rsrp)}],{min:-125,max:-65});
  if($('#radioMetrics'))$('#radioMetrics').innerHTML=[
   ['LTE RSRP',lte.rsrp,'dBm',rsrpLabel(lte.rsrp),qualityRSRP(lte.rsrp)],['LTE RSRQ',lte.rsrq,'dB','qualità',null],['LTE SINR',lte.snr,'dB',sinrLabel(lte.snr),qualitySINR(lte.snr)],
   ['5G RSRP',nr.rsrp,'dBm',rsrpLabel(nr.rsrp),qualityRSRP(nr.rsrp)],['5G RSRQ',nr.rsrq,'dB','qualità',null],['5G SINR',nr.snr,'dB',sinrLabel(nr.snr),qualitySINR(nr.snr)]
@@ -697,15 +836,16 @@ function renderSpeed(){
    $('#speedBtn').textContent=s.running?'Speedtest in corso…':'Avvia speedtest';
  }
 
- if($('#ovSpeed'))
-   $('#ovSpeed').textContent=r.download_mbps!=null?
-     `${fmt(r.download_mbps,0)} Mbps`:'—';
-
- if($('#ovSpeedSub'))
-   $('#ovSpeedSub').textContent=r.upload_mbps!=null?
-     `↑ ${fmt(r.upload_mbps,0)} Mbps · ping ${fmt(r.ping_ms)} ms`:
-     'nessun test completato';
-
+ if(activeView==='overview'){
+  const series=history.filter(x=>Number.isFinite(Date.parse(x.timestamp)))
+    .sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).slice(-20);
+  for(const [id,key,ink] of [['speedMini','download_mbps','blue'],['upMini','upload_mbps','green']]){
+   const rates=series.map(x=>x[key]).filter(Number.isFinite);
+   flowPlot($('#'+id),rates,ink);
+  }
+ }
+ metricText($('#ovSpeed'),r.download_mbps,'Mbps');
+ metricText($('#ovSpeedSub'),r.upload_mbps,'Mbps');
  if($('#connSpeed'))
    $('#connSpeed').textContent=r.download_mbps!=null?
      `${fmt(r.download_mbps,0)} Mbps`:'—';
@@ -812,7 +952,7 @@ function selectSmsThread(id,thread=null){
 function renderSMS(){
  const st=state.smsStatus,selected=state.smsSelected;
  window.checkVisibleSms?.();
- $('#smsState').textContent=st?(st.collector_healthy?'COLLECTOR OK':st.log_present?'COLLECTOR IN RITARDO':'DA CONTROLLARE'):'IN ATTESA';
+ $('#smsState').textContent=st?(st.collector_healthy?'Ricezione attiva':st.log_present?'Ricezione in ritardo':'Da verificare'):'IN ATTESA';
  badge($('#smsState'),st?(st.collector_healthy?'good':'warn'):'');
  $('#smsRefreshBtn').disabled=state.smsLoading;
  $('#smsLoadState').textContent=state.smsError?`${state.smsError} Riprovo automaticamente.`:state.smsLoading?'Caricamento conversazioni…':state.smsLoadedAt?`Aggiornato alle ${new Date(state.smsLoadedAt).toLocaleTimeString('it-IT')}`:'Apri SMS per caricare le conversazioni.';
@@ -1147,7 +1287,7 @@ function initDockerSortHeaders(){
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.view){
  if(!enabled(moduleFor[b.dataset.view]))return;
  const changed=activeView!==b.dataset.view;
- activeView=b.dataset.view;$$('#nav button').forEach(x=>{x.classList.toggle('active',x===b);if(x===b)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});$$('.view').forEach(x=>x.classList.toggle('active',x.id===b.dataset.view));const names={overview:'Dashboard',connection:'Connessione',docker:'Containers',security:'Sicurezza',sms:'SMS',telephone:'Telefono',diagnostics:'Diagnostica'};const ht=document.querySelector('.header-title h2');if(ht)ht.textContent=names[activeView]||'Dashboard';window.telephoneViewChanged?.(activeView);
+ activeView=b.dataset.view;$$('#nav button').forEach(x=>{x.classList.toggle('active',x===b);if(x===b)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});$$('.view').forEach(x=>x.classList.toggle('active',x.id===b.dataset.view));const names={overview:'Panoramica',connection:'Connessione',docker:'Containers',security:'Sicurezza',sms:'SMS',telephone:'Telefono',diagnostics:'Diagnostica'};const ht=document.querySelector('.header-title h2');if(ht)ht.textContent=names[activeView]||'Dashboard';window.telephoneViewChanged?.(activeView);
  if(changed&&window.scrollY>0)window.scrollTo({top:0,behavior:'instant'});
  // Disegna subito alla dimensione attuale, anche se il recupero dei dati è ancora in corso.
  if(changed&&(activeView==='overview'||activeView==='connection'))renderModem();

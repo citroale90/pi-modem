@@ -1,0 +1,57 @@
+:root[data-theme=light]{
+ color-scheme:light;--bg:#f3f6fa;--surface:#fff;--surface-deep:#f6f9fc;--line:#e2e9f1;--line-strong:#d6e0eb;
+ --text:#142941;--muted:#4e6279;--faint:#526984;--green:#007663;--red:#b22342;--blue:#195bc9;--warn:#914d03;--hover:#edf3fa
+}
+:root[data-theme=dark]{--bg:#0e1929;--surface:#192a40;--surface-deep:#122236;--line:#2e435a;--line-strong:#32465e;--text:#f0f5ff;--muted:#b7c9dd;--faint:#a5bad1;--green:#63dbba;--red:#ff9daf;--blue:#93c4ff;--warn:#f8cc85;--hover:#223957}
+body.embedded{background:var(--bg);color:var(--text)}
+.embedded .card{background:var(--surface)}
+.embedded .page-heading{
+ --green:#80f0d0;--blue:#a7d6ff;--red:#ffacbd;--muted:#cee3ff;--text:#fff;--line-strong:#ffffff3d;
+ background:radial-gradient(ellipse at 92% -45%,#2061b6,transparent 71%),linear-gradient(112deg,#0d2348,#133974);
+ padding:18px var(--inset);color:white;border-radius:16px;gap:12px;flex-wrap:wrap
+}
+.embedded .page-heading :is(.eyebrow,.subtitle){display:none}
+.embedded .page-heading h1{font-size:21px}
+.embedded .health{color:var(--muted);gap:8px 18px;font-size:13px;flex-wrap:wrap}
+.embedded .line-overview>div{background:var(--surface)}
+.embedded .card-heading h2{font-size:17px}
+.embedded :is(.danger,.notice,.row-avatar.missed){color:var(--red)}
+.embedded :is(.notice.success,.good){color:var(--green)}
+.embedded .good{background:#007663;border-color:#007663;color:white}
+.embedded .good:hover{background:#006452}
+.embedded :is(.favorite,.audio-quality[data-state=warn] strong){color:var(--warn)}
+.embedded :is(.number-help b,.keypad button){color:var(--text)}
+.embedded .keypad button,.embedded .activity-footnote,.embedded .contact-form{background:var(--surface-deep)}
+.embedded input::placeholder{color:var(--muted)}
+.embedded .history-filters button[aria-pressed=true],.embedded button:not(.good,.danger):hover{color:var(--blue);background:var(--hover);border-color:var(--line-strong)}
+@media(max-width:760px){
+ .embedded .page-heading{align-items:flex-start}
+ .embedded .health{justify-content:flex-start;font-size:12px}
+ .embedded .card-heading h2{font-size:16px}
+}
+.embedded .page-heading{margin-bottom:var(--gap)}
+.embedded .health{margin-top:0}
+.embedded .line-overview>div{border:1px solid var(--line);border-radius:var(--radius)}
+.embedded .line-overview>div>span{font-size:12px;letter-spacing:.02em;text-transform:none;font-weight:650}
+.embedded .line-overview small,.embedded .health span,.embedded .version-tag,.embedded .badge,
+.embedded :is(.number-help,.dial-note,.hint,.row p,.activity-footnote,.mic-level,.volume label,output,.privacy-note,.device-picker label,.device-picker .hint,.local-ring-note,.audio-quality p,.audio-actions button,.history-day,.history-filters button,.row-actions button,.history-actions button,.device-picker summary,.latency-details summary,.latency-details p,.missed-toolbar button,.contact-tools button){font-size:12px}
+.embedded .line-overview small{line-height:1.45}
+.embedded .badge{color:var(--green);background:var(--surface-deep);border-color:var(--line)}
+.embedded input:not([type=range]):not([type=checkbox]){background:var(--surface-deep)}
+.embedded .history-filters{display:flex;flex-wrap:wrap;gap:6px}
+.embedded .history-filters button{min-height:36px;padding:5px 9px}
+.embedded .activity-heading .eyebrow{display:none}
+.embedded .card-heading{gap:10px;flex-wrap:wrap}
+.embedded .card-heading h2,.embedded .heading-title h1{display:flex;align-items:center;gap:8px;line-height:1.35}
+.embedded .heading-title h1 .icon,.embedded .card-heading h2 .icon{color:var(--blue)}
+.embedded .row-actions button{min-width:36px;min-height:36px}
+.embedded meter::-webkit-meter-bar{background:var(--line-strong)}
+@media(max-width:480px){
+ .embedded .history-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .embedded .card-heading{gap:6px}
+ .embedded .health{gap:7px 12px}
+ .embedded .history-filters button{min-height:40px}
+ .embedded #historySearch{font-size:16px}
+}
+.embedded #settingsForm>label,.embedded #settingsForm>button,.embedded .count,.embedded .volume label span,.embedded .keypad small{font-size:12px}
+@media(max-width:730px){.embedded .health{margin-top:8px}}

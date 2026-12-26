@@ -26,14 +26,14 @@
 <p id="selfIncoming" role="status" hidden>Stai chiamando il Pi · Squillo disattivato solo qui</p>
 <p id="offline" role="status" hidden></p>
 <section id="lists">
-<header><h1 id="title">Chiamate</h1><button id="options" aria-label="Impostazioni" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 18h10m4 0h4M3 12h1m4 0h13"/><circle cx="11" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg></button><button class="primary" id="create"></button></header>
+<header><h1><svg aria-hidden="true"><use id="sectionIcon" href="#phone"/></svg><span id="title">Chiamate</span></h1><button id="options" aria-label="Impostazioni" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 18h10m4 0h4M3 12h1m4 0h13"/><circle cx="11" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg></button><button class="primary" id="create"></button></header>
 <label class="search"><svg><use href="#search"/></svg><input id="query" type="search" placeholder="Cerca nome o numero" aria-label="Cerca"></label>
 <div id="importBar" hidden><a href="android-sync">Sincronizza da Android</a><a href="android-update">Aggiornamenti</a></div>
 <small id="synced" hidden></small><div id="filters"><button id="all" aria-pressed="true">Tutte</button><button id="miss" aria-pressed="false">Perse</button><button id="seen" hidden>Segna come viste</button></div>
 <div class="scroll" id="rows"></div>
 </section>
 <section id="keyboard" hidden>
-<header><h1>Tastierino</h1><button id="myNumber" aria-haspopup="dialog">Il mio numero</button></header>
+<header><h1><svg aria-hidden="true"><use href="#pad"/></svg>Tastierino</h1><button id="myNumber" aria-haspopup="dialog">Il mio numero</button></header>
 <div id="keysWrap" class="scroll"><div class="num"><input id="number" maxlength="32" inputmode="none" type="tel" placeholder="Numero" aria-label="Numero da chiamare"><button id="eraseBtn" aria-label="Cancella cifra"><svg><use href="#erase"/></svg></button></div>
 <p id="selfWarning" role="status" hidden>È il tuo numero. Chiamata bloccata.</p>
 <div id="matches" hidden></div><div class="keys" id="digits"></div>

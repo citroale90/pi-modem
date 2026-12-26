@@ -7,6 +7,33 @@
     return;
   }
   const frame=document.getElementById('telephoneFrame'),bar=document.getElementById('telephoneBar');
+  // La pagina autonoma del telefono mantiene il proprio tema.
+  function syncSkin(){
+    const doc=frame.contentDocument;
+    if(!doc?.head || !doc.body?.classList.contains('embedded'))return;
+    doc.documentElement.dataset.theme=document.documentElement.dataset.theme||'light';
+    if(doc.getElementById('pi-panel-skin'))return;
+    const link=doc.createElement('link');
+    link.id='pi-panel-skin';
+    link.rel='stylesheet';
+    link.href='/panel-phone.css?v=3.18.0';
+    doc.head.append(link);
+    for(const [selector,symbol] of [['.heading-title h1','i-phone'],['.activity-heading h2','i-book']]){
+      const title=doc.querySelector(selector);
+      if(!title||title.querySelector('svg')||!doc.getElementById(symbol))continue;
+      const icon=doc.createElementNS('http://www.w3.org/2000/svg','svg');
+      const use=doc.createElementNS(icon.namespaceURI,'use');
+      icon.setAttribute('class','icon');
+      icon.setAttribute('aria-hidden','true');
+      use.setAttribute('href','#'+symbol);
+      icon.append(use);
+      title.prepend(icon);
+    }
+  }
+  frame.addEventListener('load',syncSkin);
+  new MutationObserver(syncSkin).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  syncSkin();
+
   let current=null,contacts=[],phoneReady=false,pendingNumber=null;
   const baseTitle=document.title;
   const cleanNumber=value=>String(value||'').replace(/[\s().-]/g,'').replace(/^00/,'+');

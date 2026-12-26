@@ -64,21 +64,21 @@ public final class Incoming extends Activity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         setShowWhenLocked(true);setTurnScreenOn(true);
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER);
-        l.setBackgroundColor(Color.rgb(11,23,39));
-        TextView t=new TextView(this);t.setText("Pi Modem");t.setGravity(Gravity.CENTER);t.setTextSize(18);t.setTextColor(0xff77e1bf);l.addView(t);
+        l.setBackgroundColor(Color.rgb(14,25,41));
+        TextView t=new TextView(this);t.setText("Pi Modem");t.setGravity(Gravity.CENTER);t.setTextSize(18);t.setTextColor(0xff80ebd2);l.addView(t);
         boolean compact=getResources().getConfiguration().screenHeightDp<540;
         l.setPadding(dp(24),dp(20),dp(24),dp(20));
         photo=new ImageView(this);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        GradientDrawable mask=new GradientDrawable();mask.setShape(GradientDrawable.OVAL);mask.setColor(0xff183c45);
+        GradientDrawable mask=new GradientDrawable();mask.setShape(GradientDrawable.OVAL);mask.setColor(0xff1c3e68);
         photo.setBackground(mask);photo.setClipToOutline(true);photo.setVisibility(android.view.View.GONE);
         int size=dp(compact?52:108);l.addView(photo,size,size);
         title=new TextView(this);title.setTextColor(Color.WHITE);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setGravity(Gravity.CENTER);title.setTextSize(compact?22:28);title.setPadding(0,dp(8),0,dp(4));title.setText("Chiamata in arrivo");l.addView(title,-1,-2);
         number=new TextView(this);number.setGravity(Gravity.CENTER_HORIZONTAL);number.setTextSize(17);number.setTextColor(0xffc7dae8);
         number.setPadding(0,0,0,dp(compact?8:20));l.addView(number,-1,-2);
-        l.addView(choice("Rispondi",0xff77e1bf,"answer"),-1,-2);l.addView(new Space(this),-1,dp(compact?10:20));
-        l.addView(choice("Rifiuta",0xffff9296,"hangup"),-1,-2);
+        l.addView(choice("Rispondi",0xff80ebd2,"answer"),-1,-2);l.addView(new Space(this),-1,dp(compact?10:20));
+        l.addView(choice("Rifiuta",0xffff9daf,"hangup"),-1,-2);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(l);
-        scroll.setBackgroundColor(0xff0b1727);
+        scroll.setBackgroundColor(0xff0e1929);
         scroll.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets a=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
             v.setPadding(a.left,a.top,a.right,a.bottom);

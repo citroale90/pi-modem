@@ -101,10 +101,10 @@ public final class Panel extends Activity {
     }
     private void applyTheme(boolean light){
         if(isDestroyed())return;
-        int bg=light?0xfff7fafc:0xff0b1727,fg=light?0xff056653:0xff82dfbf;
+        int bg=light?0xfff3f6fa:0xff0e1929,fg=light?0xff195bc9:0xff93c4ff;
         web.setBackgroundColor(bg);root.setBackgroundColor(bg);
-        info.setTextColor(light?0xff294356:0xffc8daef);
-        alerts.setTextColor(fg);route.setTextColor(fg);retry.setTextColor(fg);
+        info.setTextColor(light?0xff4e6279:0xffb7c9dd);
+        alerts.setTextColor(fg);route.setTextColor(fg);retry.setTextColor(light?0xff195bc9:0xff93c4ff);
         WindowInsetsController controller=getWindow().getInsetsController();
         int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         if(controller!=null)controller.setSystemBarsAppearance(light?flags:0,flags);
@@ -207,7 +207,7 @@ public final class Panel extends Activity {
                 runOnUiThread(()->{
                     if(isDestroyed())return;
                     if(!server.active())return;
-                    if(ver.optInt("code")<=140){notice("Pi Modem 1.4.0 è aggiornato");return;}
+                    if(ver.optInt("code")<=160){notice("Pi Modem 1.6.0 è aggiornato");return;}
                     new AlertDialog.Builder(this).setTitle("Disponibile Pi Modem "+ver.optString("version"))
                        .setMessage("Apri il download privato del Pi e conferma l’aggiornamento in Android.")
                        .setPositiveButton("Scarica",(d,i)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(server.base+"/download/pi-modem.apk"))))
@@ -257,13 +257,13 @@ public final class Panel extends Activity {
         }
         Listener.channels(this);
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(11,23,39));
+        root.setBackgroundColor(Color.rgb(14,25,41));
         root.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             v.setPadding(a.left,a.top,a.right,a.bottom);return WindowInsets.CONSUMED;
         });
-        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(12),0,dp(6),0);
-        info=new TextView(this);info.setTextColor(Color.rgb(200,218,239));info.setTextSize(12);info.setMaxLines(2);info.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(17),0,dp(8),0);
+        info=new TextView(this);info.setTextColor(Color.rgb(200,218,239));info.setTextSize(13);info.setGravity(Gravity.CENTER_VERTICAL);info.setMinimumHeight(dp(46));info.setMaxLines(2);info.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.setOnClickListener(v->serverDialog());info.setContentDescription("Dominio del server");
         bar.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         route=control("Audio",v->devices());route.setVisibility(View.GONE);
@@ -271,12 +271,12 @@ public final class Panel extends Activity {
         bar.setMinimumHeight(dp(48));root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
         retry=control("Configura dominio del server",v->serverDialog());retry.setVisibility(View.GONE);
         root.addView(retry,new LinearLayout.LayoutParams(-1,dp(64)));
-        web=new WebView(this);web.setBackgroundColor(Color.rgb(11,23,39));
+        web=new WebView(this);web.setBackgroundColor(Color.rgb(14,25,41));
         WebSettings w=web.getSettings();
         w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);
         w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         w.setMediaPlaybackRequiresUserGesture(false);
-        w.setUserAgentString(w.getUserAgentString()+" PiModemAndroid/1.4.0");
+        w.setUserAgentString(w.getUserAgentString()+" PiModemAndroid/1.6.0");
         // Settings for the packaged app only. No contact or secret access.
         web.addJavascriptInterface(new Object(){
             @JavascriptInterface public long syncTime(){return Listener.prefs(Panel.this).getLong("lastSync",0);}

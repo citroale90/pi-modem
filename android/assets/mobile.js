@@ -217,6 +217,35 @@ function renderList(){
  }
  $('rows').replaceChildren(items);
 }
+// Misura le etichette con la scala del testo scelta su Android.
+function fitControls(){
+ const head=$('lists').querySelector('header'),create=$('create');
+ const space=node=>{
+  const css=getComputedStyle(node);
+  return node.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+ };
+ if(head.offsetWidth&&create.querySelector('span')){
+  const need=head.querySelector('h1').offsetWidth+$('options').offsetWidth+2*parseFloat(getComputedStyle(head).columnGap);
+  const label=create.querySelector('span').offsetWidth;
+  create.classList.toggle('compact',need+label+(innerWidth<=375?38:48)>space(head));
+ }
+ const nav=document.querySelector('#shell nav');
+ if(nav.clientWidth){
+  const buttons=[...nav.querySelectorAll('button')];
+  const need=buttons.reduce((sum,node)=>{
+   const text=[...node.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.data.trim());
+   if(!text)return sum;
+   const range=document.createRange();range.selectNodeContents(text);
+   return sum+range.getBoundingClientRect().width+node.querySelector('svg').getBoundingClientRect().width+parseFloat(getComputedStyle(node).columnGap);
+  },(buttons.length-1)*parseFloat(getComputedStyle(nav).columnGap));
+  nav.classList.toggle('split',need>space(nav));
+ }
+}
+if('ResizeObserver' in window){
+ const sizes=new ResizeObserver(fitControls);
+ for(const el of [$('shell'),$('title'),$('lists').querySelector('header'),document.querySelector('#shell nav')])sizes.observe(el);
+}
+window.addEventListener('resize',fitControls);
 function navigate(next){
  document.activeElement?.blur();thread='';loadId++;tab=next;listKey='';
  document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
@@ -224,9 +253,13 @@ function navigate(next){
  show('lists',tab!=='keys');show('keyboard',tab==='keys');show('thread',false);
  limit=80;searchVersion++;results.clear();clearTimeout(searchTimer);
  show('importBar',tab==='book');show('synced',tab==='book');syncStatus();
- $('query').setAttribute('aria-label',tab==='sms'?'Cerca nome, numero o testo negli SMS':'Cerca nome o numero');$('query').placeholder=tab==='sms'?'Cerca negli SMS':'Cerca nome o numero';
+ $('query').setAttribute('aria-label',tab==='sms'?'Cerca nome, numero o testo negli SMS':'Cerca nome o numero');$('query').placeholder=tab==='sms'?'Cerca negli SMS':'Nome o numero';
+ $('sectionIcon').setAttribute('href',({calls:'#phone',sms:'#chat',book:'#book'})[tab]||'#pad');
  show('filters',tab==='calls');set('title',({calls:'Chiamate',book:'Rubrica',sms:'SMS'})[tab]||'');
- $('create').replaceChildren(icon(tab==='calls'?'pad':'plus'),tab==='calls'?'Tastierino':tab==='sms'?'Scrivi':'Aggiungi');
+ const actionLabel=tab==='calls'?'Tastierino':tab==='sms'?'Scrivi':'Aggiungi';
+ $('create').setAttribute('aria-label',actionLabel);
+ $('create').replaceChildren(icon(tab==='calls'?'pad':'plus'),el('span','',actionLabel));
+ fitControls();
  $('query').value='';$('rows').scrollTop=0;renderList();
  if(next==='sms')loadSms();
 }

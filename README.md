@@ -98,3 +98,5 @@ Per modifiche a porte, immagini o volumi puoi usare un override Compose locale. 
 Per i soli test di sviluppo servono Python 3 e awk. Da `modem-services` esegui `python3 -B -m unittest discover -s tests`. I test di rendering usano il client Compose, quando disponibile. Mantieni privati `.env`, `local/`, chiavi Android e backup dei volumi. [Guida e migrazione](docs/it/GUIDA.md).
 
 Codice distribuito con [GNU GPL v3](LICENSE).
+
+Per verificare le interfacce con dati simulati, installa Playwright e Chrome ed esegui con Node.js `node android/tests/matrix.cjs` e `node modem-services/tests/dashboard.cjs`. Il secondo comando verifica i profili demo, completo e parziale del pannello.

@@ -2,6 +2,12 @@
 
 Il client include la schermata mobile, audio WebRTC, comandi chiamata, rubrica, avvisi in primo piano e SMS. Il servizio di ascolto e la WebView usano l’unico host HTTPS configurato. La WebView limita le richieste ai percorsi previsti su quell’origine.
 
+## Interfaccia 1.6.0
+
+Chiamate, SMS, Rubrica e Tastierino condividono il tema del pannello. Con testo ingrandito il comando in alto può ridursi alla sola icona, conservando il nome accessibile. Quando lo spazio non basta, la barra inferiore si dispone su due righe.
+
+Per aggiornare un’installazione di `org.pimodem.client` conserva la chiave di firma originale. Un identificativo diverso crea una seconda app. I test grafici richiedono Node.js, Playwright e Chrome. Esegui `node android/tests/matrix.cjs` per simulare le schermate con dati di esempio senza collegarti al modem.
+
 ## Dominio sul telefono
 
 Dalla versione 1.4.0 apri **Impostazioni → Dominio del server**. Inserisci il nome DNS, ad esempio `modem.example.org`, e tocca **Salva**. Usa solo il nome del server che amministri. L’app usa HTTPS sulla porta 443 e richiede un certificato attendibile. Puoi riaprire la finestra toccando lo stato in alto a sinistra anche se il server precedente è irraggiungibile.

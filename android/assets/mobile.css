@@ -341,3 +341,158 @@ dialog h2,dialog p,#toast{overflow-wrap:anywhere}
  #keysWrap .num input{font-size:21px}
  #matches{width:100%}
 }
+
+/* Pi Modem 1.5 — colori condivisi con la console */
+:root{--bg:#0e1929;--fg:#f0f5ff;--muted:#b7c9dd;--panel:#192a40;--accent:#93c4ff;--line:#2e435a;--red:#ff9daf;--green:#63dbba;--mint:#103f3a;--wash:#1c3e68;--sheet:#142338;--action:#195bc9;--deep:#102959}
+:root.light{--bg:#f3f6fa;--fg:#142941;--muted:#4e6279;--panel:#fff;--accent:#195bc9;--line:#dce5f0;--red:#b22342;--green:#007663;--mint:#e1f6ef;--wash:#e8f1ff;--sheet:#fff;--action:#195bc9}
+#lists header,#keyboard header{padding-block:7px 13px}
+#title,#keyboard h1{letter-spacing:-.04em;font-size:clamp(24px,7vw,32px);line-height:1.14}
+#options,#keyboard #myNumber{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:16px}
+#options:after{background:var(--red);box-shadow:0 0 0 2px var(--bg)}
+#options.connected:after{background:var(--green)}
+#lists #create{background:#195bc9;color:white;border-radius:16px;box-shadow:0 2px 6px #091a4615}
+#lists .search{background:var(--panel);border:1px solid var(--line);border-radius:15px;min-height:44px;margin-bottom:8px}
+.search:focus-within{border-color:var(--accent)!important}
+.search input:focus{outline:none}
+#lists .search svg{width:20px;height:20px}
+#filters{margin-bottom:4px}
+#filters button{font-weight:650;border-radius:13px;font-size:14px}
+#lists #filters [aria-pressed=true]{color:var(--accent);background:var(--wash);box-shadow:inset 0 0 0 1px var(--line)}
+#filters #seen{font-size:13px}
+#rows{padding-inline:14px}
+#rows h3{font-size:12px;letter-spacing:1px;margin:15px 4px 7px;font-weight:700}
+#rows h3:first-child{margin-top:8px}
+.row,.audioReport,.favorites{background:var(--panel)}
+.row{padding:10px 7px 10px 12px;gap:0}
+.row:first-child,h3 + .row{border-radius:17px 17px 0 0}
+.row:last-child,.audioReport:last-child,.row:has(+h3),.audioReport:has(+h3){border-radius:0 0 17px 17px;border-bottom:0}
+.row:only-child,h3+.row:last-child,h3+.row:has(+h3),.favorites{border-radius:17px}
+.row .text strong{letter-spacing:-.018em;font-size:16px;font-weight:650}
+.row .person{gap:10px}
+.row .person .avatar{width:41px;height:41px;font-size:14px}
+.light .avatar{color:#007361;background:#d9f4ed}
+.light .avatar.c1{color:#184ea8;background:#dbeaff}
+.light .avatar.c2{color:#6746a8;background:#ece4fc}
+.light .avatar.c3{color:#984805;background:#ffecd5}
+.row button:not(.person):not(.pin){color:var(--accent)}
+.row button:not(.person):not(.pin):last-child{color:var(--green)}
+.row button:not(.person):not(.pin) svg{width:36px;height:36px;background:var(--wash);padding:8px;border-radius:50%}
+.row button:not(.person):not(.pin):last-child svg{background:var(--mint)}
+.row.sms{padding-block:14px}
+.row.sms.unread time,.row.sms.unread .text strong{color:var(--accent)}
+.row.sms .other b{background:var(--action);color:white}
+.audioReport{padding-left:63px;font-size:13px}
+#shell nav{background:var(--sheet);border-color:var(--line);box-shadow:0 -4px 12px #0e192907}
+#shell nav [aria-current] svg{background:var(--wash);color:var(--accent)}
+#shell nav [aria-current]{color:var(--accent);font-weight:700}
+nav b{background:#b22342;color:white;box-shadow:0 0 0 2px var(--sheet)}
+#thread header,#compose{background:var(--sheet)}
+#thread header{border-bottom:1px solid var(--line)}
+#compose #draft,dialog input,dialog select{background:var(--bg);border:1px solid var(--line)}
+#compose #sendBtn,.bubble.out,.light .bubble.out{color:white;background:#195bc9}
+.bubble.in{background:var(--panel);box-shadow:0 1px 3px #081e470d}
+.bubble.out time{color:#e2eeff}
+#keysWrap #digits button{border:1px solid var(--line);background:var(--panel);border-radius:20px;box-shadow:0 2px 2px #081e4709}
+#keysWrap .num input{letter-spacing:.015em}
+#keysWrap #dial,#live #answer{background:#007663;color:white}
+#keysWrap .actions button:not(#dial){background:var(--wash);color:var(--accent)}
+#live{background:radial-gradient(ellipse at 50% 12%,#1c3e68,transparent 58%)}
+.light #live{background:radial-gradient(ellipse at 50% 12%,#d1e6ff,transparent 60%)}
+#phase{color:var(--green)}
+#callFace{box-shadow:0 0 0 7px var(--wash)}
+dialog{background:var(--sheet);color:var(--fg)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent)}
+@media(max-width:365px){
+ #rows{padding-inline:8px}
+ .row{padding-inline:7px 4px}
+ .row .person{gap:6px}
+ .row .person .avatar{width:35px;height:35px;font-size:13px}
+ .row .text strong{font-size:15px}
+ .audioReport{padding-left:48px}
+ #filters button{font-size:13px;padding-inline:7px}
+}
+@media(max-height:550px){
+ #lists header,#keyboard header{margin-bottom:6px;padding-block:4px}
+
+ #lists .search{margin-bottom:2px}
+ #rows h3{margin-top:6px}
+}
+@media(max-height:315px){
+ #lists header,#keyboard header{padding-block:0;margin-bottom:3px}
+ #lists .search{min-height:38px}
+ #lists .search input{padding-block:6px}
+}
+.light #shell nav [aria-current] svg{background:var(--wash);color:var(--accent)}
+.light #lists #filters [aria-pressed=true]{background:var(--wash);color:var(--accent)}
+#keyboard #myNumber.saved{color:var(--green);background:var(--mint);border-color:transparent}
+#lists #create:focus-visible,#options:focus-visible,#keyboard header button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Riepiloghi e navigazione coordinati con il pannello web. */
+#shell{--edge:clamp(10px,3.8vw,18px);--hero:radial-gradient(ellipse at 92% -45%,#2061b6,transparent 71%),linear-gradient(112deg,#0d2348,#133974)}
+#lists header,#keyboard header,#thread header{
+ flex:none;margin:6px var(--edge) 12px;padding:12px;gap:8px;
+ border:0;border-radius:17px;background:var(--hero);color:white
+}
+#lists h1,#keyboard h1{
+ display:flex;gap:8px;align-items:center;margin-right:auto;min-width:0;
+ font-size:clamp(19px,5.6vw,25px);letter-spacing:-.03em;line-height:1.24;font-weight:700
+}
+#lists #title{font:inherit;letter-spacing:inherit;overflow-wrap:normal}
+#lists h1 svg,#keyboard h1 svg{color:#aed9ff;width:1em;height:1em}
+#lists #options,#keyboard #myNumber,#thread header button{
+ background:#ffffff12;border:1px solid #ffffff36;color:white;border-radius:13px;
+ min-width:44px;min-height:44px;flex:none
+}
+#thread header #leave,#thread header #remove{background:#ffffff10;color:white}
+#thread header #address{color:#cde4ff}
+#lists #options:after{box-shadow:0 0 0 2px #184280;background:#ff9daf}
+#lists #options.connected:after{background:#80f0d0}
+#keyboard #myNumber.saved{color:#80f0d0}
+#lists #create{background:#f4f9ff;color:#154eaa;font-size:14px;gap:6px;padding:0 11px;border-radius:13px;white-space:nowrap;flex:none}
+#lists #create svg{width:18px;height:18px}
+#lists header button:focus-visible,#keyboard header button:focus-visible,#thread header button:focus-visible{outline:2px solid white;outline-offset:2px}
+#lists .search,#lists #filters,#lists #importBar{margin-inline:var(--edge)}
+#lists #rows,#lists #synced,#keysWrap,#compose,#smsInfo,#bubbles{padding-inline:var(--edge)}
+#lists #rows h3{margin-inline:2px}
+#lists #filters #seen{padding-right:1px}
+#lists .row .person{align-items:center}
+#lists .search,#compose #draft{border-radius:13px}
+#keysWrap #digits button{border-radius:15px}
+#shell nav{
+ display:flex;flex-wrap:wrap;gap:3px;padding:12px 6px 7px;align-items:stretch;
+ justify-content:space-between;background:var(--sheet)
+}
+#shell nav button{
+ flex:1 0 auto;min-width:max-content;white-space:nowrap;flex-direction:row;
+ min-height:46px;gap:5px;border-radius:11px;font-size:clamp(12px,3.35vw,15px);
+ font-weight:650;letter-spacing:-.015em
+}
+#shell nav button[aria-current]{background:var(--wash);color:var(--accent)}
+#shell nav button svg{width:18px;height:18px;background:transparent;padding:0}
+#shell nav button b{top:-9px;right:1px;left:auto;min-width:18px;line-height:16px;box-shadow:0 0 0 2px var(--sheet)}
+@media(max-width:375px){
+ #lists header,#keyboard header,#thread header{padding:9px;gap:5px;border-radius:15px}
+ #lists h1,#keyboard h1{gap:6px;font-size:19px}
+ #lists #create{font-size:13px;padding:0 8px;gap:4px}
+ #lists #create svg{width:16px;height:16px}
+ #shell nav{padding-inline:4px;gap:2px}
+ #shell nav button{gap:3px;font-size:12px}
+ #shell nav button svg{width:16px;height:16px}
+}
+@media(max-height:550px){
+ #lists header,#keyboard header,#thread header{padding-block:5px;margin-block:3px 6px}
+ #shell nav{padding-block:9px 3px}
+}
+@media(max-height:310px){
+ #lists header,#keyboard header,#thread header{margin-block:0 3px;padding-block:2px}
+ #lists #filters{margin-bottom:0}
+}
+/* Con il testo ingrandito si riduce prima il comando, senza troncare il titolo. */
+#lists header{position:relative;flex-wrap:wrap}
+#lists header h1,#keyboard h1{flex:none}
+#lists #create.compact{width:44px;padding:0;gap:0}
+#lists #create.compact svg{width:21px;height:21px}
+#lists #create.compact span{position:absolute;opacity:0;pointer-events:none;white-space:nowrap;inset:auto auto 0 0}
+#keyboard header{flex-wrap:wrap}
+#shell nav.split button{flex-basis:45%}
+#shell nav.split{row-gap:11px}
