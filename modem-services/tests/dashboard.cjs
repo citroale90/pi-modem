@@ -18,7 +18,13 @@ try {
   if(p==='/api/speedtest/history'&&live)return r.fulfill({json:{results:[{timestamp:new Date().toISOString(),download_mbps:370,upload_mbps:52,ping_ms:20}]}});
   if(['/api/network','/api/system','/api/radio/day'].includes(p)||live&&p.startsWith('/api/'))return r.fulfill({json:{points:[],interfaces:[],services:[],threads:[],available:false}});
   if(p==='/telefono/api/contacts'&&profiles.includes('voice'))return r.fulfill({json:{contacts:[]}});
-  if(p==='/telefono/'&&live)return r.fulfill({body:'<body class="embedded">Telefono</body>',contentType:'text/html'});
+  // Exercise the real phone markup and cascade without starting the phone client.
+  if(p==='/telefono/'&&profiles.includes('voice')){
+    const html=fs.readFileSync(path+'/../../telephone-service/web/index.html','utf8');
+    return r.fulfill({body:html.replace(/<script[^>]*><\/script>/g,''),contentType:'text/html; charset=utf-8'});
+  }
+  if(p==='/telefono/style.css'&&profiles.includes('voice'))
+    return r.fulfill({path:path+'/../../telephone-service/web/style.css'});
   if(p==='/'||/^\/[a-z.-]+\.(js|css|json)$/.test(p))return r.fulfill({path:path+(p==='/'?'/index.html':p)});
   bad.push(p);return r.fulfill({status:404});
  });
@@ -36,6 +42,24 @@ try {
      await page.waitForTimeout(170);
      const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
      if(overflow>1)errors.push(name+'/'+width+':'+overflow);
+     if(name==='telephone'){
+       const phone=page.frameLocator('#telephoneFrame');
+       const dial=phone.locator('#dial');
+       await dial.waitFor({state:'visible',timeout:3000});
+       const theme=await page.locator('html').getAttribute('data-theme');
+       assert.equal(await phone.locator('html').getAttribute('data-theme'),theme);
+       const colors=await dial.evaluate(button=>{
+         const read=()=>{const css=getComputedStyle(button);return [css.color,css.backgroundColor,css.opacity]};
+         const disabled=read();
+         button.disabled=false;
+         const enabled=read();
+         button.disabled=true;
+         return {disabled,enabled};
+       });
+       assert.deepEqual(colors.enabled,['rgb(255, 255, 255)','rgb(0, 118, 99)','1']);
+       assert.notEqual(colors.disabled[0],colors.disabled[1]);
+       assert.notEqual(colors.enabled[1],colors.disabled[1]);
+     }
      if(name==='overview'){
        await page.locator('[data-metric="snr"]').click({timeout:1500});
        if(!(await page.locator('#signalChart').getAttribute('aria-label')).includes('SINR'))errors.push('trend');

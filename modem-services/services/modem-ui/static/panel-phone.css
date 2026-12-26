@@ -16,9 +16,12 @@ body.embedded{background:var(--bg);color:var(--text)}
 .embedded .line-overview>div{background:var(--surface)}
 .embedded .card-heading h2{font-size:17px}
 .embedded :is(.danger,.notice,.row-avatar.missed){color:var(--red)}
-.embedded :is(.notice.success,.good){color:var(--green)}
-.embedded .good{background:#007663;border-color:#007663;color:white}
-.embedded .good:hover{background:#006452}
+.embedded .notice.success{color:var(--green)}
+.embedded button.good{background:#007663;border-color:#007663;color:#fff}
+.embedded button.good:enabled:hover{background:#006452}
+.embedded button.good:disabled{
+ background:var(--surface-deep);border-color:var(--line-strong);color:var(--muted);opacity:1;box-shadow:none
+}
 .embedded :is(.favorite,.audio-quality[data-state=warn] strong){color:var(--warn)}
 .embedded :is(.number-help b,.keypad button){color:var(--text)}
 .embedded .keypad button,.embedded .activity-footnote,.embedded .contact-form{background:var(--surface-deep)}
