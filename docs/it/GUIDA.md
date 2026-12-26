@@ -85,16 +85,38 @@ Mantieni il nome progetto e le destinazioni dei volumi. Ricompila le immagini lo
 
 ## Schermate
 
-Le immagini mostrano l’interfaccia reale con dati sintetici. Le viste estese usano risposte simulate dei moduli facoltativi. L’anteprima delle chiamate Android mostra la WebView in Chrome. La finestra del dominio viene dall’emulatore Android 16.
+Le immagini usano dati di esempio. Al primo avvio la demo mostra tre sezioni. Le altre schermate mostrano i moduli facoltativi con risposte simulate. Seleziona un’immagine per aprirla a piena risoluzione.
 
 [![Demo al primo avvio](../assets/demo.png)](../assets/demo.png)
 
-| [Radio e storico](../assets/connection.png) | [Servizi e self-healing](../assets/overview.png) |
-| --- | --- |
-| ![Andamento di LTE e 5G](../assets/connection.png) | ![Controlli del supervisore](../assets/overview.png) |
-| [Telefono web](../assets/telephone.png) | [Container](../assets/docker.png) |
-| ![Tastierino, cronologia e audio](../assets/telephone.png) | ![Stato dei container](../assets/docker.png) |
+### Pannello web
 
-| Chiamate su Android | Primo avvio su Android |
-| --- | --- |
-| <img src="../assets/android.png" width="300" alt="Chiamate della WebView"> | <img src="../assets/setup.png" width="300" alt="Dominio del server"> |
+[Panoramica chiara](../assets/dashboard.png) · [Panoramica scura](../assets/dashboard-dark.png)
+
+| [Panoramica completa](../assets/overview.png) | [Connessione e storico radio](../assets/connection.png) |
+| :---: | :---: |
+| [![Panoramica completa](../assets/overview.png)](../assets/overview.png) | [![Connessione e storico radio](../assets/connection.png)](../assets/connection.png) |
+| [Containers](../assets/docker.png) | [Sicurezza](../assets/security.png) |
+| [![Containers](../assets/docker.png)](../assets/docker.png) | [![Sicurezza](../assets/security.png)](../assets/security.png) |
+| [SMS](../assets/sms.png) | [Telefono web](../assets/telephone.png) |
+| [![SMS](../assets/sms.png)](../assets/sms.png) | [![Telefono web](../assets/telephone.png)](../assets/telephone.png) |
+
+[![Diagnostica della rete e della telefonia](../assets/diagnostics.png)](../assets/diagnostics.png)
+
+### Pannello mobile e primo avvio
+
+Il pannello web è aperto a 390 px in tema scuro. La finestra del dominio proviene dall’emulatore Android 16.
+
+| [Panoramica su mobile](../assets/mobile.png) | [Primo avvio](../assets/setup.png) |
+| :---: | :---: |
+| <a href="../assets/mobile.png"><img src="../assets/mobile.png" width="300" alt="Panoramica su mobile"></a> | <a href="../assets/setup.png"><img src="../assets/setup.png" width="300" alt="Primo avvio"></a> |
+
+### App Android 1.6.0
+
+Anteprime della WebView in Chrome con contatti e messaggi di esempio.
+
+| [Chiamate](../assets/android.png) | [Rubrica](../assets/android-book.png) |
+| :---: | :---: |
+| <a href="../assets/android.png"><img src="../assets/android.png" width="300" alt="Chiamate"></a> | <a href="../assets/android-book.png"><img src="../assets/android-book.png" width="300" alt="Rubrica"></a> |
+| [SMS su Android](../assets/android-sms.png) | [Tastierino](../assets/android-keys.png) |
+| <a href="../assets/android-sms.png"><img src="../assets/android-sms.png" width="300" alt="SMS su Android"></a> | <a href="../assets/android-keys.png"><img src="../assets/android-keys.png" width="300" alt="Tastierino"></a> |

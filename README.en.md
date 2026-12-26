@@ -4,9 +4,14 @@
 
 A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It combines LTE/5G measurements, radio history, SMS, WebRTC calls, optional service monitoring and an Android client. Voice relies on the modem’s USB layout, firmware, QMI, ADB and audio interfaces. Changing the APN or device path does not add support for another voice modem.
 
-[![Pi Modem dashboard with optional modules and sample data](docs/assets/dashboard.png)](docs/assets/overview.png)
+<a href="docs/assets/overview.png">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
+    <img src="docs/assets/dashboard.png" alt="Pi Modem with LTE and 5G signal, speed and security">
+  </picture>
+</a>
 
-[Installation guide](docs/en/GUIDE.md) · [Screenshots](docs/en/GUIDE.md#screenshots) · [Web phone](docs/assets/telephone.png) · [Android](docs/assets/android.png)
+[Installation guide](docs/en/GUIDE.md) · [Screenshots](docs/en/GUIDE.md#screenshots) · [Web phone](docs/assets/telephone.png) · [Mobile](docs/assets/mobile.png) · [Android](docs/assets/android.png)
 
 ## Try it
 

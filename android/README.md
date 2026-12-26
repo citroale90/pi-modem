@@ -14,7 +14,17 @@ Dalla versione 1.4.0 apri **Impostazioni → Dominio del server**. Inserisci il 
 
 Il dominio salvato sul dispositivo prevale sul valore iniziale dell’APK. Il cambio viene bloccato durante una chiamata o un invio SMS in primo piano. Riattiva gli avvisi e seleziona di nuovo i contatti sul nuovo server. I dati già salvati sul vecchio Pi rimangono lì. Cambiare dominio sul telefono non configura DNS, certificati o proxy sul server.
 
-[Schermata del primo avvio](../docs/assets/setup.png) · [Anteprima delle chiamate](../docs/assets/android.png)
+[Primo avvio su Android 16](../docs/assets/setup.png)
+
+### Schermate
+
+Anteprime della WebView in Chrome con contatti e messaggi di esempio.
+
+| [Chiamate](../docs/assets/android.png) | [Rubrica](../docs/assets/android-book.png) |
+| :---: | :---: |
+| <a href="../docs/assets/android.png"><img src="../docs/assets/android.png" width="300" alt="Chiamate"></a> | <a href="../docs/assets/android-book.png"><img src="../docs/assets/android-book.png" width="300" alt="Rubrica"></a> |
+| [SMS su Android](../docs/assets/android-sms.png) | [Tastierino](../docs/assets/android-keys.png) |
+| <a href="../docs/assets/android-sms.png"><img src="../docs/assets/android-sms.png" width="300" alt="SMS su Android"></a> | <a href="../docs/assets/android-keys.png"><img src="../docs/assets/android-keys.png" width="300" alt="Tastierino"></a> |
 
 ## Server
 

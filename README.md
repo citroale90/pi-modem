@@ -4,9 +4,14 @@
 
 Console per Raspberry Pi e **SIMCom SIM8200 M44A**. Riunisce stato LTE/5G, storico radio, SMS, telefonia WebRTC e supervisione dei container. Ogni installazione può scegliere i servizi da avviare e da visualizzare. Il client Android usa lo stesso server HTTPS del pannello.
 
-[![Pannello pi-modem con radio LTE e 5G e protezione della rete](docs/assets/dashboard.png)](docs/assets/overview.png)
+<a href="docs/assets/overview.png">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
+    <img src="docs/assets/dashboard.png" alt="Pi Modem con segnale LTE e 5G, velocità e sicurezza">
+  </picture>
+</a>
 
-[Installazione passo per passo](docs/it/GUIDA.md) · [Schermate](docs/it/GUIDA.md#schermate) · [Telefono](docs/assets/telephone.png) · [App Android](docs/assets/android.png)
+[Installazione passo per passo](docs/it/GUIDA.md) · [Schermate](docs/it/GUIDA.md#schermate) · [Telefono](docs/assets/telephone.png) · [Mobile](docs/assets/mobile.png) · [App Android](docs/assets/android.png)
 
 La schermata mostra moduli facoltativi con dati di esempio. [Al primo avvio](docs/assets/demo.png) la demo mostra solo Panoramica, Connessione e Diagnostica.
 

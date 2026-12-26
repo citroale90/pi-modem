@@ -80,16 +80,38 @@ Keep the existing project and volume names. Review the dry run and rebuild local
 
 ## Screenshots
 
-All data is synthetic. Extended views use simulated API responses for optional modules. The Android calls preview is the WebView rendered in Chrome. The first-launch dialog was captured in the Android 16 emulator.
+All data is synthetic. The default demo shows three sections. The other views show optional modules with simulated responses. Select an image to open it at full resolution.
 
-[![Demo](../assets/demo.png)](../assets/demo.png)
+[![First launch in demo mode](../assets/demo.png)](../assets/demo.png)
 
-| [Radio history](../assets/connection.png) | [Dashboard and recovery](../assets/overview.png) |
-| --- | --- |
-| ![LTE and 5G](../assets/connection.png) | ![Monitoring overview](../assets/overview.png) |
-| [Web phone](../assets/telephone.png) | [Containers](../assets/docker.png) |
-| ![Web phone](../assets/telephone.png) | ![Containers](../assets/docker.png) |
+### Web dashboard
 
-| Android calls | First launch |
-| --- | --- |
-| <img src="../assets/android.png" width="300" alt="WebView call list"> | <img src="../assets/setup.png" width="300" alt="Server domain"> |
+[Light mode](../assets/dashboard.png) · [Dark mode](../assets/dashboard-dark.png)
+
+| [Full dashboard](../assets/overview.png) | [Connection and radio history](../assets/connection.png) |
+| :---: | :---: |
+| [![Full dashboard](../assets/overview.png)](../assets/overview.png) | [![Connection and radio history](../assets/connection.png)](../assets/connection.png) |
+| [Containers](../assets/docker.png) | [Security](../assets/security.png) |
+| [![Containers](../assets/docker.png)](../assets/docker.png) | [![Security](../assets/security.png)](../assets/security.png) |
+| [SMS](../assets/sms.png) | [Web phone](../assets/telephone.png) |
+| [![SMS](../assets/sms.png)](../assets/sms.png) | [![Web phone](../assets/telephone.png)](../assets/telephone.png) |
+
+[![Network and voice diagnostics](../assets/diagnostics.png)](../assets/diagnostics.png)
+
+### Mobile dashboard and first launch
+
+The web dashboard is shown at 390 px in dark mode. The server dialog was captured in the Android 16 emulator.
+
+| [Mobile dashboard](../assets/mobile.png) | [First launch](../assets/setup.png) |
+| :---: | :---: |
+| <a href="../assets/mobile.png"><img src="../assets/mobile.png" width="300" alt="Mobile dashboard"></a> | <a href="../assets/setup.png"><img src="../assets/setup.png" width="300" alt="First launch"></a> |
+
+### Android app 1.6.0
+
+WebView previews rendered in Chrome with sample contacts and messages.
+
+| [Calls](../assets/android.png) | [Contacts](../assets/android-book.png) |
+| :---: | :---: |
+| <a href="../assets/android.png"><img src="../assets/android.png" width="300" alt="Calls"></a> | <a href="../assets/android-book.png"><img src="../assets/android-book.png" width="300" alt="Contacts"></a> |
+| [Android SMS](../assets/android-sms.png) | [Dial pad](../assets/android-keys.png) |
+| <a href="../assets/android-sms.png"><img src="../assets/android-sms.png" width="300" alt="Android SMS"></a> | <a href="../assets/android-keys.png"><img src="../assets/android-keys.png" width="300" alt="Dial pad"></a> |
