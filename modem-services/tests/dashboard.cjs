@@ -14,6 +14,10 @@ try {
   const k=p,now=Date.now()/1000;
   if(u.host==='dashboard.example.org'&&mode==='full'){
  const trace=Array.from({length:60},(_,i)=>[now-60+i,i<5?2:i<30?100+Math.sin(i)*15+i:2,i<30||i>50?.5:32+Math.cos(i)*3,null,null,11,i<30?'dl':'ul',28+Math.sin(i)*3]);
+  if(k==='/api/network')return r.fulfill({json:{default_route:{dev:'wwan0'},interfaces:[
+   {name:'wwan0',present:true,state:'UNKNOWN',wan_status:'active',mtu:1500,addresses:[{address:'192.0.2.7',prefixlen:30}]},
+   {name:'eth1',present:true,state:'UP',mtu:1500},{name:'br0',present:true,state:'UP',mtu:1500}
+  ]}});
   if(k==='/api/diagnostics/rx'){
    const t=Math.floor(now*100);
    const cpu=Object.fromEntries([.38,.29,.26,.33].map((x,i)=>[i,[t,Math.floor(t*x),t]]));
@@ -87,6 +91,11 @@ try {
        if(process.env.GALLERY==='1')await page.locator('#rxPanel').screenshot({style:'#nav{position:static!important}',path:require('path').join(__dirname,'../../docs/assets/rx.png')});
      }
      if(name==='connection'&&mode==='full'){
+       const card=page.locator('#interfaces .iface').first();
+       await card.waitFor({state:'visible',timeout:3000});
+       assert.match(await card.innerText(),/Attiva/);
+       assert.equal(await card.locator('.led.good').count(),1);
+       assert.doesNotMatch(await card.innerText(),/UNKNOWN/);
        await page.waitForFunction(()=>document.querySelector('#sqmUp').textContent==='Senza limite'&&document.querySelector('#rlNr').textContent.includes('n78'),null,{timeout:4200});
        if(process.env.GALLERY==='1'&&[1280,390].includes(width)){
          const file=key=>require('path').join(__dirname,'../../docs/assets/',key+(width===390?'-mobile':'')+'.png');

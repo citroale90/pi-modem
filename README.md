@@ -19,6 +19,8 @@ La schermata mostra moduli facoltativi con dati di esempio. [Al primo avvio](doc
 
 **Pannello 3.19.0** · [Bande e MIMO](docs/assets/connection.png) · [CAKE e latenza](docs/assets/quality.png) · [Carico dei core](docs/assets/rx.png). I controlli avanzati richiedono l’attivazione esplicita descritta nella [guida](docs/it/GUIDA.md#radio-e-banda).
 
+[Stato WAN e gestione della banda](docs/it/GUIDA.md#stato-wan-e-gestione-della-banda) · Il nuovo esempio lascia libero il download e regola l’upload solo quando aumenta la latenza sotto carico.
+
 ## Prova il pannello
 
 Servono Linux, Git e Docker con il plugin Compose recente. Il primo avvio scarica le dipendenze e compila il pannello nel container. Puoi provare la demo senza SIM. La configurazione è stata verificata con Docker Compose 5.8.1 su ARM64 tramite il socket compatibile di Podman.

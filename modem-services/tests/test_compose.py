@@ -65,10 +65,10 @@ class Catalog(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("docker"), "Compose CLI unavailable")
 class Compose(unittest.TestCase):
-    def render(self, **env):
+    def render(self, sqm=False, **env):
         # Use a clean environment and the tracked example, never the operator's .env.
         args = ["docker", "compose", "--env-file", ".env.example", "-f", "docker-compose.yml",
-                "config", "--format", "json"]
+                *(["-f", "compose.sqm.yml"] if sqm else []), "config", "--format", "json"]
         safe = {k: os.environ[k] for k in ("PATH", "HOME") if k in os.environ}
         return json.loads(sp.check_output(args, cwd=ROOT, env={**safe, **env}))["services"]
 
@@ -80,6 +80,23 @@ class Compose(unittest.TestCase):
         self.assertTrue(all(v["source"].startswith(str(CAT) + "/")
                             for v in ui["volumes"] if v["type"] == "bind"))
         self.assertEqual(ui["devices"][0]["source"], "/dev/null")
+
+    def test_optional_sqm(self):
+        base = self.render(SELF_HEALING="1")["self-healing"]
+        self.assertNotIn("SQM_ENABLED", base["environment"])
+        self.assertNotIn("NET_ADMIN", base.get("cap_add", []))
+        self.assertEqual(base["environment"]["WWAN_USB_IRQ_CPU"], "unmanaged")
+        services = self.render(sqm=True, SELF_HEALING="1")
+        env = services["self-healing"]["environment"]
+        self.assertEqual((env["SQM_DOWN_MODE"], env["SQM_UP_MODE"]), ("full", "autorate"))
+        self.assertEqual(services["modem-ui"]["environment"]["PDM_SQM"], "1")
+        self.assertEqual((env["SQM_DELAY_MS"], env["SQM_HOLD_SECONDS"], env["SQM_RETAIN_PCT"]),
+                         ("25", "2", "94"))
+        old = self.render(sqm=True, SELF_HEALING="1", SQM_UP_MODE="full",
+                          SQM_DOWN_MODE="responsive", SQM_PRIORITY="0", SQM_SSH_PORT="2222")
+        env = old["self-healing"]["environment"]
+        self.assertEqual((env["SQM_UP_MODE"], env["SQM_DOWN_MODE"]), ("full", "responsive"))
+        self.assertEqual((env["SQM_PRIORITY"], env["SQM_SSH_PORT"]), ("0", "2222"))
 
     def test_termix(self):
         for state in ("1", "0"):

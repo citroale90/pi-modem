@@ -12,14 +12,23 @@ def write(path,value):
     tmp.write_text(json.dumps(value,separators=(',',':'),allow_nan=False))
     tmp.replace(path)
 
+def session_filter():
+    ports={22,5900,8443}
+    for key,default in [('SQM_SSH_PORT',22),('SQM_RELAY_PORT',18084)]:
+        port=int(os.getenv(key,default))
+        if not 1<=port<=65535:raise ValueError(key)
+        ports.add(port)
+    return '( '+' or '.join(f'{side} = :{port}' for port in sorted(ports)
+                             for side in ('sport','dport'))+' )'
+
 def interactive():
-    # Solo presenza, mai indirizzi. Il relay locale termina su 8443.
+    # Caddy parla col relay su loopback. Non trattare ogni HTTPS come NetBird.
+    # Per il cambio radio proteggere anche una sessione aperta ma inattiva.
     try:
-        p=subprocess.run(['ss','-Htn','state','established',
-            '( sport = :22 or dport = :22 or sport = :5900 or dport = :5900 or sport = :8443 or dport = :8443 )'],
+        p=subprocess.run(['ss','-Htn','state','established',session_filter()],
             capture_output=True,timeout=.7)
         if p.returncode==0:return bool(p.stdout.strip())
-    except (OSError,subprocess.TimeoutExpired):pass
+    except (OSError,ValueError,subprocess.TimeoutExpired):pass
     return None
 
 def p95(values):
@@ -82,7 +91,7 @@ class Quality:
               and 3600<=now-x['t']<=7*86400 and time.localtime(x['t']).tm_hour==hour and len(x['down'])>=6]
         return round(statistics.median(vals)) if vals else None
 
-    def observe(self,now,mono,loads,pings,excess,policy,call,remote,enabled):
+    def observe(self,now,mono,loads,pings,excess,policy,call,remote,enabled,regulate=True):
         self.context(now)
         if self.last_seen is not None and (mono-self.last_seen>12 or mono<self.last_seen):
             self.session()
@@ -122,6 +131,11 @@ class Quality:
         if max(loads)<2 and remote is False and call is False and valid:
             self.free_since=self.free_since or mono
         else:self.free_since=0
+        # La modalità libera conserva storico, DDNS e protezioni radio.
+        if not regulate:
+            self.limit=None
+            self.bad=self.good=0
+            return direction
         self.bad=self.bad+1 if busy else 0
         self.good=self.good+1 if valid and (excess<target*.6 or max(loads)<2) else 0
         lo,base,hi=policy.bounds[0]
@@ -132,7 +146,13 @@ class Quality:
             ref=self.baseline(now) or recent
             first=min(recent*1.05,max(recent*.95,.8*recent+.2*ref))
             proposed=round((self.limit or first)*(1-policy.step))
-            if self.limit is not None:proposed=max(proposed,round(max(v for _,v in self.buf)*policy.retain))
+            if self.limit is not None:
+                # Proteggere la capacità sostenuta. Un picco isolato non deve
+                # bloccare i tagli successivi per tutta la finestra di misura.
+                values=[v for _,v in self.buf]
+                sustained=max((statistics.median(values[i:i+5])
+                               for i in range(len(values)-4)),default=recent)
+                proposed=max(proposed,round(sustained*policy.retain))
             self.limit=max(lo,min(hi,proposed,self.limit or hi)) if recent>lo else self.limit
             self.last=mono
             self.bad=0

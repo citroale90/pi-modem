@@ -63,6 +63,7 @@ HEARTBEAT_HOUR 8 0 23
 SUMMARY_DEBOUNCE_SECONDS 300 0 86400
 WWAN_BAND_POLICY off band_policy
 WWAN_RPS_MODE unmanaged rps_mode
+WWAN_USB_IRQ_CPU unmanaged irq_cpu
 CA_PREFERRED_ENABLED false bool
 WWAN_BAND_STABLE_SECONDS 240 120 3600
 WWAN_BAND_RETRY_SECONDS 3600 1800 86400
@@ -192,6 +193,7 @@ sh_valid_urls() {
 sh_valid_value() {
     local k=$1 val=$2 lo=${SH_LOW[$1]} hi=${SH_HIGH[$1]}
     case "$lo" in
+      irq_cpu) [[ "$val" == unmanaged || "$val" == default || "$val" =~ ^[0-3]$ ]];;
       rps_mode) [[ "$val" == all || "$val" == off || "$val" == unmanaged ]];;
       band_policy) [[ "$val" == off || "$val" == auto || "$val" == prefer_b3_n78 || "$val" == prefer_b7_n78 ]];;
       usb) [[ "$val" =~ ^[[:xdigit:]]{4}$ ]];;

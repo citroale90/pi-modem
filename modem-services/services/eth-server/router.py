@@ -62,6 +62,12 @@ def main():
             if sp.run(["iptables","-w","5",*check],stderr=sp.DEVNULL).returncode:
                 sp.run(["iptables","-w","5",*rule],check=True)
             added.append(rule)
+        if os.getenv("PDM_LAN_RTL8156") == "1":
+            import rtl8156
+            try:
+                rtl8156.enable(lan, wan)
+            except Exception as exc:
+                print("Optional RTL8156 tuning skipped:", type(exc).__name__, file=sys.stderr)
         child = sp.Popen(cmd)
         return child.wait()
     finally:

@@ -17,6 +17,8 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 **Dashboard 3.19.0** · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
 
+[WAN status and traffic control](docs/en/GUIDE.md#wan-status-and-traffic-control) · The new example keeps download uncapped and adjusts upload only when latency rises under load.
+
 ## Try it
 
 Use Linux, Git and Docker with a recent Compose plugin. The [default demo](docs/assets/demo.png) builds inside a container and needs internet access on first use. Tested with Compose 5.8.1 on ARM64 using Podman’s compatible API.

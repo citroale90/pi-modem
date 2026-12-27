@@ -15,8 +15,9 @@ class TestQuality(unittest.TestCase):
     self.path=Path(self.tmp.name)
     self.policy=sqm.Adaptive()
     self.obj=q.Quality(self.path)
-    self.t=int(time.time())
-    self.start=time.monotonic()
+    # Keep the simulated session away from an hourly rollover.
+    self.t=int(time.time())//3600*3600+60
+    self.start=time.monotonic()+self.policy.hold
     self.sec=0
 
  def feed(self,n,down=110,up=1,delay=100,call=False,remote=False,profile='b7',sync='sync'):

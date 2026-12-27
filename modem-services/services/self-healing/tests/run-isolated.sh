@@ -17,25 +17,27 @@ scratch="$(mktemp -d /tmp/pi-modem-tests.XXXXXXXX)"
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$root"
 mkdir -p "$scratch"/docker/{config,scripts/tests-wwan} "$scratch/tests"
-cp docker/scripts/{lib-common,lib-policy,lib-checks,lib-incidents,lib-remediation,lib-continuity,lib-wwan,lib-wwan-host,lib-bands,healing-orchestrator,healthcheck,check-wan-policy}.sh "$scratch/docker/scripts/"
-cp docker/scripts/tests-wwan/{test-wwan,test-wwan-host,test-bands}.sh "$scratch/docker/scripts/tests-wwan/"
+cp docker/scripts/{lib-common,lib-policy,lib-checks,lib-incidents,lib-remediation,lib-continuity,lib-wwan,lib-wwan-host,lib-rps,lib-quality,lib-hierarchy,lib-bands,healing-orchestrator,healthcheck,check-wan-policy}.sh "$scratch/docker/scripts/"
+cp docker/scripts/tests-wwan/{test-wwan,test-wwan-host,test-bands,test-hierarchy}.sh "$scratch/docker/scripts/tests-wwan/"
 cp docker/scripts/band-{qualified,qmi}.py "$scratch/docker/scripts/"
 cp docker/scripts/tests-wwan/test-band-data.py "$scratch/docker/scripts/tests-wwan/"
 cp docker/config/{checks,safety}.conf "$scratch/docker/config/"
 grep -E '^(STATE_DIR|LOG_DIR|LOG_FILE|LEVEL[123]_|SUMMARY_DEBOUNCE|RECOVERY_DEBOUNCE|RESTART_COOLDOWN|HEARTBEAT_HOUR|CHECK_TIMEOUT)' docker/config/settings.conf >"$scratch/docker/config/settings.conf"
-cp tests/{automatic-recovery,continuity,policy-test,identity-test}.sh "$scratch/tests/"
+cp tests/{automatic-recovery,continuity,policy-test,rps-irq-test,identity-test}.sh "$scratch/tests/"
 podman --remote run --rm --pull=never --network=none --read-only --cap-drop=ALL \
     --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,noexec,size=16m \
     -v "$scratch:/review:ro" --entrypoint /bin/bash "$image" -euo pipefail -c '
     cd /review
     for script in docker/scripts/*.sh tests/*.sh; do bash -n "$script";done
     bash tests/policy-test.sh /review/docker
+    bash tests/rps-irq-test.sh /review/docker
     bash tests/identity-test.sh /review/docker
     bash tests/automatic-recovery.sh /review/docker
     bash tests/continuity.sh /review/docker
     bash docker/scripts/tests-wwan/test-wwan.sh /review/docker
     bash docker/scripts/tests-wwan/test-wwan-host.sh /review/docker
     bash docker/scripts/tests-wwan/test-bands.sh /review/docker
+    bash docker/scripts/tests-wwan/test-hierarchy.sh /review/docker
 '
 podman --remote run --rm --pull=never --network=none --read-only --cap-drop=ALL \
     --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,noexec,size=16m \

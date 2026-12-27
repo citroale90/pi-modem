@@ -115,12 +115,60 @@ def add_ingress(dev,rate):
         remove_ingress(dev)
         raise
 
+def priority_rules():
+    # Solo pacchetti senza DSCP: conserva le classi già scelte dalle applicazioni.
+    # L'ECN resta indipendente. Non modificare i bit sul filo né i mark di routing.
+    ssh=option('SSH_PORT',22,1,65535)
+    groups=[
+        ('udp', (53,123,5060), 4,512),
+        ('tcp', (53,22,ssh,5900), 4,512),
+        ('udp', (443,51820,3478), 3,512),
+        ('tcp', (443,8443,21116,21117), 3,384),
+    ]
+    seen=set()
+    for family in ('ip','ipv6'):
+        for proto,ports,tin,size in groups:
+            for port in dict.fromkeys(ports):
+                if (family,proto,port) in seen:continue
+                seen.add((family,proto,port))
+                for side in ('dst_port','src_port'):
+                    yield family,proto,side,port,tin,size
+
+def prioritize(dev):
+    # Le azioni esistono solo finché esiste la radice CAKE 51: di SQM.
+    # pass/pipe: chi supera dimensione o budget PROSEGUE nella classe
+    # standard, senza attesa né scarto. Solo gli altri passano a skbedit.
+    try:
+        if not option('PRIORITY',1,0,1):return
+        if not re.fullmatch(r'wwan[0-9]{1,3}',dev):return
+        if cmd('tc','filter','show','dev',dev,'parent','51:').strip():
+            log('Filtri CAKE preesistenti, priorità lasciate invariate')
+            return
+        batch=[]
+        for family,proto,side,port,tin,size in priority_rules():
+            # Raggruppa le regole con la stessa maschera nella stessa tabella.
+            i=23100+4*(family=='ipv6')+2*(proto=='udp')+(side=='src_port')
+            batch.append(f'filter add dev {dev} parent 51: protocol {family} pref {i} '
+                         f'flower skip_hw ip_tos 0x00/0xfc ip_proto {proto} {side} {port} '
+                         f'action police rate 1500kbit burst 32k mtu {size} conform-exceed pass/pipe '
+                         f'action skbedit priority 51:{tin} pass')
+        result=subprocess.run(['tc','-batch','-'],input='\n'.join(batch)+'\n',
+            text=True,capture_output=True,timeout=4)
+        if result.returncode:
+            log('Priorità CAKE incomplete, servizio di base attivo: '+result.stderr.strip()[:140])
+        else:
+            log(f'Priorità interattive installate: {len(batch)} filtri su {dev}')
+    except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired) as e:
+        log('Priorità opzionali non disponibili: '+str(e)[:120])
+
+
 def attach(dev,rates):
     q=qdiscs(dev)
     if root(q).get('kind') not in ('fq_codel','noqueue') or root(q).get('handle')!='0:' or len(q)!=1 or link(ifb).exists():
         raise RuntimeError('Code esistenti non gestite da SQM')
     try:
         cake(dev,'51',rates[1],False)
+        prioritize(dev)
         if rates[0] is not None:
             add_ingress(dev,rates[0])
     except Exception:
@@ -172,7 +220,7 @@ class Adaptive:
         self.count=[0,0]
         self.history=[collections.deque(),collections.deque()]
         self.changed=[0,0]
-        self.hold=option('HOLD_SECONDS',5,3,30)
+        self.hold=option('HOLD_SECONDS',5,2,30)
         self.retain=option('RETAIN_PCT',85,60,95)/100
         self.step=option('CUT_PCT',10,5,20)/100
         self.peak_window=option('PEAK_SECONDS',90,20,300)
@@ -226,6 +274,95 @@ class Adaptive:
                     self.rates[i]=rate+max(-6,min(6,base-rate))
         return self.rates
 
+class AutoRate:
+    """Limite transitorio per una direzione. Nessuna dipendenza dal rate dell'altra."""
+    def __init__(self,index,policy):
+        self.i=index
+        self.minimum=policy.bounds[index][0]
+        self.hold=policy.hold
+        self.retain=policy.retain
+        self.step=policy.step
+        self.target=policy.target
+        self.reset()
+
+    def reset(self):
+        self.rate=None
+        self.samples=collections.deque(maxlen=32)
+        self.bad=self.good=self.absent=self.idle=0
+        self.changed=self.tick_at=None
+
+    def learned(self,quality,epoch):
+        if not quality or quality.profile not in ('b3','multi','b7','auto'):return 0
+        key=('down','up')[self.i]
+        # I dati sono aggregati per ora. Ignora profili diversi e finestre
+        # povere di campioni. Un picco isolato non deve diventare la capacità.
+        refs=[]
+        for (start,profile),row in tuple(quality.rows.items()):
+            v=row[key]
+            if profile==quality.profile and 0<=epoch-start<7200 and len(v)>=12:
+                refs.append(sorted(v)[min(len(v)-2,int(.95*len(v)))])
+        return max(refs,default=0)
+
+    def update(self,now,loads,delay,interactive=False,quality=None):
+        if self.tick_at is not None and not 0<=now-self.tick_at<=6:
+            self.reset()
+        self.tick_at=now
+        speed,other=loads[self.i],loads[1-self.i]
+        # Evita di attribuire agli ACK il ritardo provocato dall'altra direzione.
+        loaded=speed>=max(self.minimum*.65,other*.12,2)
+        if not loaded:
+            self.bad=self.good=0
+            self.idle+=1
+            if self.idle>=2:self.reset()
+            return self.rate
+        self.idle=0
+        if delay is None:
+            self.good=self.bad=0
+            self.absent+=1
+            if self.absent>=3:self.reset()
+            return self.rate
+        self.absent=0
+        self.samples.append((now,speed))
+        while self.samples and now-self.samples[0][0]>20:self.samples.popleft()
+        target=self.target*(.9 if interactive else 1)
+        self.bad=self.bad+1 if delay>target else 0
+        self.good=self.good+1 if delay<target*.6 else 0
+        elapsed=now-self.changed if self.changed is not None else float('inf')
+        if self.bad>=2 and len(self.samples)>=3 and elapsed>=self.hold:
+            # Una rampa corta dello speedtest non deve fissare un tetto troppo basso.
+            v=[x[1] for x in self.samples]
+            # Attendi la fine della rampa iniziale e conserva il picco nel
+            # breve periodo. Il campione più alto scade insieme alla finestra.
+            if self.rate is None and v[-1]>v[-2]*1.15 and len(v)<5:
+                return None
+            reference=max(v)
+            # All'avvio del trasferimento usa anche lo storico. Dopo 12 s
+            # prevale la capacità effettiva, anche se la cella è peggiorata.
+            if now-self.samples[0][0]<12:
+                reference=max(reference,self.learned(quality,int(time.time())))
+            fraction=min(.15,max(.05,self.step*(1.5 if delay>target*4 else 1 if delay>target*2 else .5)))
+            anchor=self.rate or reference
+            floor=max(self.minimum,round(reference*self.retain))
+            candidate=max(floor,round(anchor*(1-fraction)))
+            if self.rate is not None:candidate=min(candidate,self.rate)
+            if reference>self.minimum and candidate!=self.rate:
+                self.rate=candidate
+                self.changed=now
+            self.bad=0
+        elif self.rate and self.good>=2 and elapsed>=self.hold:
+            # Consenti nuovi aumenti di capacità della cella, fino alla banda libera.
+            higher=round(self.rate*1.10)+1
+            if speed<self.rate*.75 or higher>max(v for _,v in self.samples)*1.12:
+                self.reset()
+            else:
+                self.rate=higher
+                self.changed=now
+                self.good=0
+        elif self.rate and elapsed>=30:
+            self.reset()
+        return self.rate
+
+
 class Manager:
     def __init__(self):
         self.dev=iface()
@@ -237,11 +374,11 @@ class Manager:
         self.idle=option('IDLE_INTERVAL',5,2,30)
         self.profile=os.getenv('SQM_DOWN_MODE','responsive')
         self.up=os.getenv('SQM_UP_MODE','full')
-        if self.up not in ('full','adaptive'):raise ValueError('SQM_UP_MODE')
+        if self.up not in ('full','adaptive','autorate'):raise ValueError('SQM_UP_MODE')
         self.quality=Quality()
         self.remote=None
         self.degrade=option('DEGRADE',0,0,1)
-        if self.profile not in ('full','adaptive','responsive'):
+        if self.profile not in ('full','adaptive','responsive','autorate'):
             raise ValueError('SQM_DOWN_MODE')
         self.policy=Adaptive()
         self.until=0
@@ -297,7 +434,7 @@ class Manager:
         else:raise ValueError('Comando non valido')
         return dict(self.state,down_mode=self.profile,up_mode=self.up,ok=True,enabled=self.enabled,master=bool(self.master),iface=self.dev,
             remaining=max(0,round(self.until-clock())),target=self.policy.target,
-            limits=[self.policy.bounds[0],None if self.up=='full' else self.policy.bounds[1]],trace=list(self.trace) if op=='status' and self.index else [],
+            limits=[None if mode in ('full','autorate') else self.policy.bounds[i] for i,mode in enumerate((self.profile,self.up))],trace=list(self.trace) if op=='status' and self.index else [],
             token=self.token if op=='pause' else None)
 
     async def client(self,reader,writer):
@@ -328,12 +465,13 @@ class Manager:
         if self.index!=idx:
             cleanup(self.dev)
             self.policy=Adaptive()
+            self.regulators=[AutoRate(i,self.policy) for i in range(2)]
             self.effective=list(self.policy.rates)
             self.quality.session()
             self.state={}
             self.call=self.remote=None
-            if self.up=='full':self.effective[1]=None
-            if self.profile in ('full','responsive'):
+            if self.up in ('full','autorate'):self.effective[1]=None
+            if self.profile in ('full','responsive','autorate'):
                 self.effective[0]=None
             attach(self.dev,self.effective)
             self.call_at=0
@@ -360,7 +498,7 @@ class Manager:
             if rev!=self.rev:return
             self.state['call']=self.call
             self.state['verified_call']=observed
-            if self.profile in ('full','responsive') and bool(self.call)!=(self.effective[0] is not None):
+            if self.profile=='responsive' and bool(self.call)!=(self.effective[0] is not None):
                 self.probe_at=0
         if now<self.probe_at and max(loads)<2:return
         rev=self.rev
@@ -371,8 +509,8 @@ class Manager:
         self.policy.update(loads,pings)
         rates=[max(b[0],round(v*(1-self.margin/100))) if self.call else v
                for b,v in zip(self.policy.bounds,self.policy.rates)]
-        # In modalità libera si evita il passaggio su IFB. Il limite torna solo durante le chiamate.
-        if self.profile=='full' and not self.call:
+        # In modalità libera si evita il passaggio su IFB. Nessuna eccezione durante le chiamate.
+        if self.profile=='full':
             rates[0]=None
             self.policy.rates[0]=self.policy.bounds[0][1]
             self.policy.count[0]=0
@@ -380,12 +518,18 @@ class Manager:
         # Il controllo dell'upload resta indipendente da chiamate, ritardi e ripristini.
         if self.up=='full':rates[1]=None
         direction=self.quality.observe(int(time.time()),now,loads,pings,self.policy.excess,self.policy,
-                                       self.state.get('verified_call'),self.remote,self.degrade)
+                                       self.state.get('verified_call'),self.remote,self.degrade,
+                                       regulate=self.profile=='responsive')
         if self.profile=='responsive':
             rates[0]=self.quality.limit
             if self.call:
                 rates[0]=min(rates[0] or self.policy.bounds[0][2],max(self.policy.bounds[0][0],
                             round(self.policy.bounds[0][1]*(1-self.margin/100))))
+        # La modalità autorate parte libera anche in chiamata. Solo un ritardo
+        # confermato può ridurre temporaneamente la banda nella direzione carica.
+        for i,mode in enumerate((self.profile,self.up)):
+            if mode=='autorate':
+                rates[i]=self.regulators[i].update(now,loads,self.policy.excess,self.call or self.remote,self.quality)
         for i,rate in enumerate(rates):
             if rate==before[i]:
                 continue

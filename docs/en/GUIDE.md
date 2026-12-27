@@ -118,7 +118,78 @@ These screenshots use sample data. The demo keeps controls off and does not read
 - **MIMO diagnostics** requires a compatible ARMv7 SDXPRAIRIE module, a live modem, the voice service with its USB bridge already running and the QMI port paired with the active interface. Set `PDM_MIMO=1` only if you already allow `PDM_ACTIONS=true`. Monitoring uses a temporary SHA-256 verified reader. It stops when the tab is hidden and respects calls and reserved windows. Check `PDM_QMI` before recreating the service if the mapped port changes.
 - **Reception** displays system-wide CPU use. RPS identifies the cores selected for flow processing. Automatic band selection stays inactive without local qualification and host recovery prerequisites. The repository ships no trial approvals.
 - **CAKE** is optional. With live and management access and `SELF_HEALING=1`, set `COMPOSE_FILE=docker-compose.yml:compose.sqm.yml` in `.env` only on a dedicated host with CAKE, IFB, mirred and no competing WWAN queue manager. The extension gives self-healing host networking, NET_ADMIN and NET_RAW. The panel uses a private socket. Check `docker compose config -q` first and keep the same .env file on upgrades.
-- **Upload** stays uncapped with `SQM_UP_MODE=full` even during calls. `SQM_DOWN_MODE=responsive` adjusts download when latency rises. A raw speed test temporarily suspends CAKE and uses mobile data. Turn CAKE off in the dashboard before removing the extension. History persists in the `healing_state` volume.
+
+### WAN status and traffic control
+
+In **Connessione → Interfacce di rete**, a QMI driver can report `UNKNOWN` while the WAN is active. The dashboard shows **Attiva** when it sees `UP`, `LOWER_UP`, a carrier, a global-scope IPv4 address and the first default IPv4 route on the WAN. Private carrier addresses can meet this condition. The check covers the local path. Internet reachability requires an independent check.
+
+| Dashboard label | What to check |
+| --- | --- |
+| Disattivata / Senza portante | Administrative state and modem link |
+| Senza IPv4 / Senza rotta | Data session, assigned address and IPv4 routing table |
+| Secondaria | The first default route uses another interface |
+| In attesa / Da verificare | Transitional state or incomplete evidence |
+
+`GET /api/network` preserves `state` and adds `flags`, `carrier` and `wan_status` on the live WAN. Drop counters are cumulative. Compare two snapshots to see whether they increase. This card sends no pings.
+
+#### Mobile network profile
+
+Check the CAKE requirements above. Edit existing keys in `modem-services/.env`. Preserve the order of any additional Compose files. The following example uses only the standard project files on Linux.
+
+```dotenv
+COMPOSE_PROFILES=pdm-managed
+COMPOSE_FILE=docker-compose.yml:compose.sqm.yml
+SELF_HEALING=1
+SQM_ENABLED=1
+SQM_DOWN_MODE=full
+SQM_UP_MODE=autorate
+SQM_DELAY_MS=25
+SQM_HOLD_SECONDS=2
+SQM_RETAIN_PCT=94
+SQM_CUT_PCT=10
+SQM_PRIORITY=1
+SQM_SSH_PORT=22
+SQM_RELAY_PORT=18084
+SQM_DEGRADE=0
+```
+
+- **full** leaves the selected direction uncapped even during calls. Egress CAKE still isolates flows. Download in this mode needs no IFB.
+- **autorate** starts uncapped. Each direction requires significant traffic, at least three samples and two consecutive delay readings above target on both probes. Calls and detected interactive sessions lower the target by 10%. The reference uses the peak of the last 20 seconds. During the first 12 seconds it also considers recent hourly observations for the same radio profile when available. The 94% setting applies to the observed reference. Mobile throughput can still fall below this value. Two idle samples or three incomplete measurements under load remove the cap. A reconnect or a return from a raw speed test resets the controller.
+- **adaptive** uses `MIN`, `BASE` and `MAX`. **responsive** is download-only. Existing installations with no mode keys keep the Compose defaults of `responsive` download and `full` upload. Set both to `full` to avoid shaping in both directions.
+- **Priority**. Small interactive IPv4 and IPv6 packets with no DSCP marking can receive higher priority on egress. Excess traffic continues in the regular class. Check the self-healing logs for missing `flower`, `police` or `skbedit` support or disable filters with `SQM_PRIORITY=0`. Set the SSH and local TCP relay ports to match the deployment. The relay port identifies an open session without treating every HTTPS connection as remote access.
+- **Measurements**. The dashboard shows current limits and actual traffic separately. A raw speed test temporarily suspends CAKE and consumes mobile data. Compare throughput and loaded latency on the same server. History lives in the `healing_state` volume.
+
+#### Updating and reverting
+
+Keep `.env`, local overrides, the project name and volumes. Record the current commit before updating. Review the plan before rebuilding affected services during a maintenance window.
+
+```sh
+git rev-parse HEAD
+git pull --ff-only
+docker compose config -q
+docker compose build --pull self-healing modem-ui
+docker compose up -d --no-deps self-healing modem-ui
+docker compose ps
+docker compose logs --tail 50 self-healing
+```
+
+Check the Connection tab and `tc -s qdisc show dev wwan0` using your actual interface name. To remove the extension, first turn CAKE off in the dashboard with authorized actions, check that its queues are gone, remove `compose.sqm.yml` from `COMPOSE_FILE` and recreate both services. To revert, use a clean checkout of the recorded commit, restore the matching private `.env` and rebuild with the same project name.
+
+#### Hardware-specific options
+
+- The standard profile leaves `WWAN_RPS_MODE` and `WWAN_USB_IRQ_CPU` set to `unmanaged`. These features require an existing WWAN recovery integration with authorized actions and access to host controls. The base Compose grants no such access. On a four-core Pi with a single QMI queue, `all` distributes flows and `WWAN_USB_IRQ_CPU=2` requests core 2 for the modem’s single xHCI interrupt. Shared controllers and ambiguous vectors are skipped. To return a managed IRQ to its default affinity, select `default` with RPS still on `all`, then use `off` to clear the managed RPS mask.
+- For an existing router with a dedicated `br0` and one RTL8156 port `eth1`, `PDM_LAN_RTL8156=1` selects 8 KiB GSO on both devices only when starting from recognized settings. The optional `fq` queue requires 6.18 PREEMPT_RT and compatible original queues. The service expects an existing bridge. Rebuild `eth-server` too if used. Disabling the option prevents reapplication. Kernel settings persist until network restoration or a host reboot.
+
+#### Isolated check
+
+To test all four mode combinations in a disposable container, build the self-healing image first. Run from `modem-services` on Linux with CAKE and IFB available. Keep networking isolated and the source mount read-only. The test creates a dummy WAN and simulates measurements.
+
+```sh
+docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
+  --tmpfs /var/lib/self-healing --tmpfs /run/pi-sqm \
+  -v "$PWD/services/self-healing:/review:ro" -e PDM_ISOLATED_TEST=1 \
+  --entrypoint python3 localhost/pi-modem-recovery:local -IB /review/tests/isolated-sqm.py
+```
 
 ### Android app 1.7.0
 

@@ -288,6 +288,8 @@ services:
       PDM_TERMIX_CONTAINER: *name-termix
       DDNS_CONTAINER: *name-ddns-updater
       NETWORK_EGRESS_URLS: ${PDM_EGRESS:-https://api.ipify.org https://ifconfig.me https://icanhazip.com}
+      WWAN_RPS_MODE: "${WWAN_RPS_MODE:-unmanaged}"
+      WWAN_USB_IRQ_CPU: "${WWAN_USB_IRQ_CPU:-unmanaged}"
       WWAN_DATA_INTERFACE: ${PDM_WWAN:-wwan0}
       WWAN_CONTROL_PORT: ${PDM_CONTROL_PORT:-cdc-wdm0}
     volumes:
@@ -330,6 +332,7 @@ services:
     cap_add: [NET_ADMIN, NET_RAW]
     restart: "no"
     environment:
+      PDM_LAN_RTL8156: "${PDM_LAN_RTL8156:-0}"
       PDM_ROUTER_CONFIRM: "${PDM_ROUTER_CONFIRM:-no}"
       LAN: ${PDM_LAN:-}
       CIDR: ${PDM_LAN_CIDR:-}

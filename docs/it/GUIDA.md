@@ -123,7 +123,78 @@ Le schermate usano dati simulati. La demo lascia spenti i comandi e non legge la
 - **Diagnostica MIMO** richiede un modulo ARMv7 SDXPRAIRIE compatibile, il servizio voce con il suo bridge USB già operativo, la porta QMI associata all’interfaccia attiva e il modem reale. Abilita `PDM_MIMO=1` solo se hai già autorizzato `PDM_ACTIONS=true`. La misura usa un lettore temporaneo verificato tramite SHA-256. Si ferma quando la scheda non è più visibile e rispetta le chiamate e le finestre riservate. Se cambia la porta mappata, verifica `PDM_QMI` prima di ricreare il servizio.
 - **Ricezione** mostra il carico dell’intero sistema. La maschera RPS indica i core selezionati per elaborare i flussi. La politica automatica delle bande rimane spenta finché mancano la qualifica locale e i prerequisiti di recupero dell’host. Il repository non distribuisce approvazioni del collaudo.
 - **CAKE** è facoltativo. Con modem reale, gestione abilitata e `SELF_HEALING=1`, imposta `COMPOSE_FILE=docker-compose.yml:compose.sqm.yml` in `.env` solo su un host dedicato con CAKE, IFB, mirred e senza altri gestori della coda sulla porta WWAN. L’estensione assegna a self-healing la rete host e i permessi NET_ADMIN e NET_RAW. Il pannello usa un socket privato. Verifica prima con `docker compose config -q` e mantieni lo stesso file .env agli aggiornamenti.
-- **Upload** libero con `SQM_UP_MODE=full` anche durante le telefonate. `SQM_DOWN_MODE=responsive` regola il download quando aumenta il ritardo. L’avvio dello speedtest senza CAKE sospende temporaneamente la gestione. Il traffico della SIM rimane a consumo. Disattiva CAKE dal pannello prima di rimuovere l’estensione. Le statistiche risiedono sul volume `healing_state`.
+
+### Stato WAN e gestione della banda
+
+Nella scheda **Connessione → Interfacce di rete**, la WAN mobile può risultare **Attiva** anche quando il driver QMI restituisce `UNKNOWN`. Il pannello verifica `UP`, `LOWER_UP`, la portante, un IPv4 di ambito globale e la rotta predefinita IPv4 sulla stessa interfaccia. Un operatore che usa indirizzi privati può soddisfare questi criteri. La verifica riguarda il percorso locale. La raggiungibilità di Internet va controllata separatamente.
+
+| Indicazione | Cosa verificare |
+| --- | --- |
+| Disattivata / Senza portante | Stato amministrativo e collegamento del modulo |
+| Senza IPv4 / Senza rotta | Sessione dati, indirizzo assegnato e tabella di routing IPv4 |
+| Secondaria | La prima rotta predefinita indica un’altra interfaccia |
+| In attesa / Da verificare | Stato transitorio oppure dati insufficienti |
+
+`GET /api/network` conserva `state` e aggiunge `flags`, `carrier` e `wan_status` alla WAN reale. I contatori di scarto sono cumulativi. Confronta due letture per stabilire se gli scarti aumentano. La scheda non genera ping.
+
+#### Profilo per rete mobile
+
+Usa i prerequisiti CAKE descritti sopra. Modifica le chiavi esistenti in `.env` nella directory `modem-services`. Mantieni gli eventuali altri file Compose nell’ordine previsto. Con i soli file standard su Linux, il profilo di esempio è il seguente.
+
+```dotenv
+COMPOSE_PROFILES=pdm-managed
+COMPOSE_FILE=docker-compose.yml:compose.sqm.yml
+SELF_HEALING=1
+SQM_ENABLED=1
+SQM_DOWN_MODE=full
+SQM_UP_MODE=autorate
+SQM_DELAY_MS=25
+SQM_HOLD_SECONDS=2
+SQM_RETAIN_PCT=94
+SQM_CUT_PCT=10
+SQM_PRIORITY=1
+SQM_SSH_PORT=22
+SQM_RELAY_PORT=18084
+SQM_DEGRADE=0
+```
+
+- **full** lascia libera la direzione scelta anche durante le chiamate. CAKE continua a separare i flussi in uscita. In download non viene creata la IFB.
+- **autorate** parte senza tetto e agisce separatamente sulle due direzioni. Occorrono traffico significativo, almeno tre campioni e due misure consecutive di ritardo oltre soglia su entrambe le sonde. Per chiamate e sessioni interattive rilevate la soglia scende del 10%. Il riferimento usa il picco degli ultimi 20 secondi e, nei primi 12, anche i dati orari recenti dello stesso profilo radio, se disponibili. Il 94% si riferisce al valore osservato nella finestra. Non garantisce una velocità minima sulla rete mobile. Il limite viene rimosso dopo due campioni scarichi o tre misure incomplete sotto carico. La riconnessione e la fine di una prova senza CAKE azzerano la regolazione.
+- **adaptive** usa i parametri `MIN`, `BASE`, `MAX`. **responsive** è disponibile solo per il download. I valori predefiniti del Compose per installazioni prive delle due chiavi di modalità restano `responsive` in download e `full` in upload. Per mantenere entrambe le direzioni libere imposta le due modalità su `full`.
+- **Priorità**. I filtri IPv4 e IPv6 privilegiano piccoli pacchetti interattivi in uscita senza marcatura DSCP. I pacchetti oltre soglia proseguono nella classe ordinaria. Servono `flower`, `police` e `skbedit`. Se mancano verifica i log di self-healing o imposta `SQM_PRIORITY=0`. Adatta la porta SSH e la porta TCP locale del relay. Quest’ultima serve a riconoscere una sessione aperta. Non tutto il traffico HTTPS è una sessione remota.
+- **Misure**. Il pannello distingue il limite istantaneo dal traffico. Una prova senza CAKE sospende temporaneamente la gestione e consuma dati della SIM. Confronta velocità e latenza sotto carico sullo stesso server. Lo storico usa il volume `healing_state`.
+
+#### Aggiornamento e ripristino
+
+Conserva `.env`, gli override locali, il nome progetto e i volumi. Prima di aggiornare registra il commit corrente. Dopo aver verificato il piano, ricostruisci i servizi interessati in una finestra di manutenzione.
+
+```sh
+git rev-parse HEAD
+git pull --ff-only
+docker compose config -q
+docker compose build --pull self-healing modem-ui
+docker compose up -d --no-deps self-healing modem-ui
+docker compose ps
+docker compose logs --tail 50 self-healing
+```
+
+Verifica la scheda Connessione e `tc -s qdisc show dev wwan0` adattando il nome della WAN. Per disinstallare l’estensione, disattiva CAKE nel pannello con i comandi autorizzati, verifica la rimozione delle code e poi togli `compose.sqm.yml` da `COMPOSE_FILE`. Ricrea i due servizi. Per tornare alla versione precedente usa il commit annotato in una copia pulita, ripristina il relativo `.env` privato e ricostruisci con lo stesso nome progetto.
+
+#### Opzioni hardware riservate
+
+- Il profilo standard lascia `WWAN_RPS_MODE` e `WWAN_USB_IRQ_CPU` su `unmanaged`. Il codice è destinato alle installazioni con recupero WWAN già abilitato, azioni autorizzate e accesso ai file di controllo dell’host. Il Compose standard non concede questi accessi. Su un Pi a quattro core con una coda QMI, `all` distribuisce i flussi e `WWAN_USB_IRQ_CPU=2` richiede il core 2 per il singolo interrupt xHCI del modem. Vettori ambigui e controller condivisi vengono esclusi. Per ripristinare l’affinità gestita usa prima `default` mentre RPS è su `all`. Poi usa `off` per azzerare la maschera RPS gestita.
+- Per un router già configurato con `br0` e la sola porta `eth1` RTL8156, `PDM_LAN_RTL8156=1` abilita GSO a 8 KiB sul bridge e sulla porta solo a partire dai valori riconosciuti. La coda `fq` viene aggiunta esclusivamente con 6.18 PREEMPT_RT e code iniziali compatibili. Il servizio non crea il bridge. Ricostruisci anche `eth-server` se lo utilizzi. Disabilitare l’opzione impedisce nuove applicazioni. Le impostazioni del kernel restano fino al ripristino della rete o al riavvio dell’host.
+
+#### Verifica isolata
+
+Per provare le quattro combinazioni di banda in un container temporaneo, compila prima l’immagine di self-healing. Esegui il test da `modem-services` su Linux con CAKE e IFB disponibili. Mantieni la rete isolata e il volume in sola lettura. Il test crea una WAN fittizia e usa misure simulate.
+
+```sh
+docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
+  --tmpfs /var/lib/self-healing --tmpfs /run/pi-sqm \
+  -v "$PWD/services/self-healing:/review:ro" -e PDM_ISOLATED_TEST=1 \
+  --entrypoint python3 localhost/pi-modem-recovery:local -IB /review/tests/isolated-sqm.py
+```
 
 ### App Android 1.7.0
 
