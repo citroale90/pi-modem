@@ -12,6 +12,7 @@ process.chdir(require('path').join(__dirname,'..','..'));
  p.on('pageerror',e=>console.log(e.message));
  await p.route('**/*',r=>{
   const k=new URL(r.request().url()).pathname;
+
   if(k==='/')return r.fulfill({body:fs.readFileSync('android/assets/mobile.html','utf8').replace('<script defer src="rtc.js">','<script defer src="fixture.js"></script><script defer src="rtc.js">'),contentType:'text/html; charset=utf-8'});
   if(k==='/fixture.js')return r.fulfill({path:'android/tests/fixture.js'});
   if(/^\/(rtc.js|mobile.(js|css))$/.test(k))return r.fulfill({body:fs.readFileSync('android/assets'+k,'utf8').replaceAll('__PI_TIMEZONE__','Etc/UTC').replaceAll('PDM_STUN_PORT',''),contentType:k.endsWith('.css')?'text/css':'text/javascript'});
@@ -24,6 +25,11 @@ process.chdir(require('path').join(__dirname,'..','..'));
     setTimeout(()=>reject(Error("timeout")),6000);
     })); await p.evaluate(fs.readFileSync('android/tests/'+test+'.js','utf8')); const result=await res;
  console.log(test,width,height,result.errors);failed+=result.errors.length;
+ if(test==='layout'){
+  await p.evaluate(report=>{const prev=window.fetch;window.fetch=(url,opt)=>url==='/api/security/protection'?Promise.resolve({ok:true,json:async()=>report}):prev(url,opt);if(!document.querySelector('#prefs').open)document.querySelector('#prefs').showModal();document.querySelector('#showProtection').click()},require('../../modem-services/tests/protection.cjs').report());
+  await require('../../modem-services/tests/protection.cjs').verify(p);
+  await p.locator('#closeProtection').click({timeout:2000});
+ }
  await p.close();
  }}
  if(failed)throw Error('errors: '+failed);

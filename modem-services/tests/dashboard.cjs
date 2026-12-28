@@ -11,6 +11,7 @@ try {
  await page.addInitScript(()=>{ window.WebSocket=class{readyState=1;static OPEN=1;constructor(){setTimeout(()=>this.onopen?.(),20)}send(){}close(){}} });
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url()),p=u.pathname;
+  if(p==='/api/security/protection'&&mode==='full')return r.fulfill({json:require('./protection.cjs').report()});
   const k=p,now=Date.now()/1000;
   if(u.host==='dashboard.example.org'&&mode==='full'){
  const trace=Array.from({length:60},(_,i)=>[now-60+i,i<5?2:i<30?100+Math.sin(i)*15+i:2,i<30||i>50?.5:32+Math.cos(i)*3,null,null,11,i<30?'dl':'ul',28+Math.sin(i)*3]);
@@ -59,6 +60,7 @@ try {
      await page.waitForTimeout(170);
      const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
      if(overflow>1)errors.push(name+'/'+width+':'+overflow);
+     if(name==='security')await require('./protection.cjs').verify(page);
      if(name==='telephone'){
        const phone=page.frameLocator('#telephoneFrame');
        const dial=phone.locator('#dial');

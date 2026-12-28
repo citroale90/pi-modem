@@ -99,6 +99,19 @@ def verify(sec, mail):
         yield log("/core/preview?fileId=123", 200), False, True, False
         yield log("/login", 401, "POST"), False, False, False
         yield log("/login", 403, "POST"), False, False, True
+        # No exemption is granted to normal app routes, including DAV.
+        for path in (
+            "/remote.php/dav/files/demo/",
+            "/core/preview",
+            "/apps/mail/api/messages/77",
+            "/api/assets/42",
+            "/api/states/light.demo",
+            "/api/peers",
+            "/api/sync",
+            "/jmap/mail",
+        ):
+            yield log(path, 200), False, True, False
+            yield log(path, 403), False, True, True
         for n in range(33):
             yield (
                 log(base + "nocontent" + str(n) + "%40example.org", 204),

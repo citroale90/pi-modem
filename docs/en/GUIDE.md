@@ -191,7 +191,7 @@ docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
   --entrypoint python3 localhost/pi-modem-recovery:local -IB /review/tests/isolated-sqm.py
 ```
 
-### Android app 1.7.0
+### Android app 1.8.0
 
 [Motion preview](../assets/android-motion.mp4) · WebView previews rendered in Chrome with sample contacts and messages.
 
@@ -204,3 +204,7 @@ docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
 | SMS thread | Dark theme |
 | :---: | :---: |
 | <a href="../assets/android-thread.png"><img src="../assets/android-thread.png" width="300" alt="SMS thread"></a> | <a href="../assets/android-dark.png"><img src="../assets/android-dark.png" width="300" alt="Dark theme"></a> |
+
+## Security monitoring
+
+See [CrowdSec and self-healing](../../modem-services/crowdsec/README.en.md) for optional automatic recovery, rule updates, alerts and the read-only dashboard in Android 1.8 and on the web.

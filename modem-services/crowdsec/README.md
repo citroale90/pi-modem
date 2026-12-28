@@ -50,10 +50,45 @@ python3 -B crowdsec/manage.py check
 
 Modificare solo `local/crowdsec.yaml` e ripetere piano, applicazione e controllo. Il gestore conserva le durate native e rifiuta profili incompatibili o notifiche personalizzate non gestite. Con `web.scenarios: []` anche il crawl torna ai profili ordinari. Le durate accettano interi con suffisso s, m o h. La chiave web e l'intervallo di polling sono definiti nel Caddyfile. Mantenere i periodi di polling sotto i 35 secondi per la verifica di attività.
 
-- **Mail**. Impostare `mail.hostname` e `mail.enabled: true`. I test simulano 128 richieste con `cscli explain`. Per disinstallare il parser disattivarlo mantenendo lo stesso nome e host prima di modificarli.
+- **Mail**. Impostare `mail.hostname` e `mail.enabled: true`. I test simulano 144 richieste con `cscli explain`. Per disinstallare il parser disattivarlo mantenendo lo stesso nome e host prima di modificarli.
 - **Avvisi**. Attivare `notifications.enabled` solo se esiste nel volume `/etc/crowdsec/notifications/` il file del plugin HTTP ntfy indicato nel YAML. Usare lo stesso nome, POST, URL HTTPS sul dominio configurato e intestazione Authorization di tipo Bearer. Il token e il canale rimangono nel file privato. Verificare che il plugin HTTP sia installato. Il corpo contiene solo tipo e durata. Nessuna notifica reale di prova.
 - **Revoca locale**. `python3 -B crowdsec/manage.py list` mostra gli ID, gli IP e la durata residua dei blocchi web locali. `python3 -B crowdsec/manage.py revoke-web ID IP` richiede entrambi i valori e rifiuta ban, CIDR, decisioni esterne e altri scenari. Attendere il polling.
 - **Ripristino**. `apply` salva i file cambiati in `local/crowdsec-state/`, valida prima di ricaricare il solo CrowdSec e tenta il ritorno automatico in caso di errore. `python3 -B crowdsec/manage.py rollback ID` verifica le impronte e ripristina i file gestiti. Conservare anche la versione corrispondente del YAML locale. Il rollback non sostituisce le chiavi né modifica il firewall o il Caddyfile.
 - **Aggiornamenti**. Conservare `.env`, `local/`, configurazioni private, database CrowdSec e volumi Caddy. Installare il modulo aggiornato col Compose principale, senza il vecchio override di build. Controllare il piano, ricompilare Caddy con `docker compose build --pull caddy`, quindi ricreare i servizi interessati in manutenzione. Evitare la rimozione dei volumi. Ripetere `check` e `lab`. Il laboratorio richiede la politica progressiva e usa container temporanei su loopback, chiavi fittizie, un ricevitore locale e un firewall in uno spazio di rete separato.
 
 [Profili CrowdSec](https://docs.crowdsec.net/docs/local_api/profiles/format/) · [Identità dei componenti](https://docs.crowdsec.net/docs/local_api/bouncers/) · [Modulo Caddy](https://github.com/hslatman/caddy-crowdsec-bouncer)
+
+## Supervisione e riparazione automatica
+
+Usa lo stesso Compose e il file privato `local/crowdsec.yaml`. Il timer utente di self-healing funziona anche se CrowdSec non risponde e non richiede altri container. Il proprietario del timer deve avere accesso al motore e una sessione systemd utente persistente (linger). L'installazione richiede i servizi di sicurezza e il pannello attivi.
+
+1. Completa la configurazione precedente. Se aggiorni un file esistente puoi aggiungere il solo blocco `supervision` dall'esempio. In sua assenza le riparazioni, gli aggiornamenti Hub e gli avvisi intelligenti sono disabilitati. Mantieni i nomi dei container coerenti col Compose.
+2. Verifica gli host e le eccezioni nel tuo Caddyfile. Esegui i seguenti comandi dalla directory `modem-services`. La prima acquisizione è una scelta dell'amministratore. Verifica la copertura prima di accettarla.
+
+```sh
+python3 -B crowdsec/manage.py check
+python3 -B crowdsec/manage.py pin-routes
+python3 -B crowdsec/manage.py observe
+sh services/self-healing/security/install.sh
+systemctl --user status pdm-security.timer
+```
+
+3. Attiva le opzioni desiderate in YAML e ripeti `plan`, `apply` e `check`. Con `smart_notifications` attivo serve il timer funzionante. Il profilo smette di inoltrare singolarmente le decisioni. Per disinstallare, disattiva prima questa opzione, riapplica la policy e solo dopo esegui `systemctl --user disable --now pdm-security.timer`. Se cambi directory riesegui l'installazione.
+4. Ad ogni modifica intenzionale delle rotte verifica l'ordine dei filtri sul dominio e sui percorsi interessati. Ripeti `pin-routes` solo dopo la revisione. Il confronto usa le rotte HTTP dell'[API locale di Caddy](https://caddyserver.com/docs/api/), con selettori, ordine e gruppi. Sul disco rimangono il conteggio e l'impronta. Una modifica inattesa sospende le riparazioni. Mantieni l'API di Caddy sul loopback.
+
+| Opzione in supervision | Effetto |
+| --- | --- |
+| `repair` | Dopo `confirmations` controlli negativi (2 di base) tenta un solo intervento per ciclo. Un tentativo fallito resta sospeso fino al recupero. Intervallo minimo per componente di `cooldown_minutes` (30 di base) |
+| `appsec_port`, `access_log` | Porta locale dell'ascoltatore se AppSec è richiesto e percorso del log dentro Caddy. Il test della porta verifica l'ascolto TCP, senza inviare richieste d'attacco |
+| `hub_updates` | Ogni 24 ore con controlli positivi, aggiorna l'indice, simula [hub upgrade](https://docs.crowdsec.net/docs/cscli/cscli_hub_upgrade/) e aggiorna senza forzare elementi modificati. La verifica precede la ricarica |
+| `smart_notifications`, `daily_digest` | Con ntfy abilitato, segnala guasti confermati, recuperi e possibili falsi positivi al ciclo utile. Raggruppa gli altri eventi su base oraria. Riepilogo del giorno UTC precedente facoltativo. Accoda i conteggi se l'invio fallisce |
+
+Il controllo gira circa ogni due minuti. Valuta LAPI, lettura dei log rispetto alla crescita del file, AppSec, identità, polling, policy, catene INPUT e FORWARD IPv4 e IPv6 e insiemi locali. Ritenta CrowdSec dopo convalida, risincronizza il bouncer firewall con un riavvio mirato, ricarica Caddy solo se la configurazione adattata coincide con quella attiva. Non avvia container fermati intenzionalmente. Non cancella mai decisioni o regole manualmente. Le liste comunitarie restano affidate al bouncer. Per sospendere le azioni crea il file vuoto `local/crowdsec-state/maintenance` prima della manutenzione e rimuovilo alla fine. Attendi che il ciclo corrente termini.
+
+Il comando `python3 -B crowdsec/manage.py update-hub` avvia il ciclo delle regole su richiesta. Il volume di configurazione conserva la copia precedente in `.pdm-hub-previous`, esclusi database e credenziali. Il ripristino automatico protegge gli alberi delle regole e i file dati preesistenti dei tipi gestiti. In caso di interruzione durante la scrittura, una directory `.pdm-hub-next` residua impedisce di sovrascrivere la copia. Verifica lo stato e il journal prima di riprendere.
+
+In **Sicurezza** sul web e in **Impostazioni → Sicurezza** su Android 1.8 trovi il rapporto in sola lettura. Mostra decisioni locali aggregate, fino a 20 scadenze, sincronizzazione dei due bouncer, categorie e sette giorni UTC di eventi disponibili. Dopo sei minuti lo stato è scaduto. Il nuovo endpoint `GET /api/security/protection` esclude IP, nomi host, percorsi e richieste. Mantieni il pannello privato. La revoca resta solo da terminale.
+
+Gli indizi di traffico ordinario per Nextcloud Mail, anteprime, WebDAV, Immich, Home Assistant, NetBird, Vaultwarden e posta sono solo segnalazioni. Servono metadati compatibili e una serie coerente di risposte riuscite. Nessun dispositivo acquisisce privilegi da questi indizi. Il riconoscimento non garantisce l'assenza di falsi positivi.
+
+Per il collaudo usa `python3 -B -m unittest discover -s tests`, `python3 -B crowdsec/manage.py lab` e `journalctl --user -u pdm-security.service -n 20`. Il laboratorio usa dati sintetici. Nessuna prova deve esporre il pannello o l'API amministrativa a Internet.

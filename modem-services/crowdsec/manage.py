@@ -116,14 +116,18 @@ cat > "$1"''',
             raise
         print("Web identity registered")
 
-    def guards(self):
+    def guards(self, check_pulls=True):
         cfg = yaml.safe_load(self.execute("firewall", "cat", FW))
         require(
             cfg["supported_decisions_types"] == ["ban"]
             and set(self.cfg["firewall"]["chains"]) <= set(cfg["iptables_chains"]),
             "firewall type or chains mismatch",
         )
-        saved = json.loads(self.proxy("cat", "/config/caddy/autosave.json"))
+        saved = {
+            "apps": json.loads(
+                self.proxy("wget", "-qO-", "http://127.0.0.1:2019/config/apps/")
+            )
+        }
         api = saved["apps"]["crowdsec"]["api_key"]
         require(api and cfg["api_key"] and api != cfg["api_key"], "shared or empty key")
         path = self.web["key_file"]
@@ -136,21 +140,11 @@ cat > "$1"''',
             "unsafe Caddy key permissions",
         )
 
-        def handlers(o):
-            if isinstance(o, list):
-                for v in o:
-                    yield from handlers(v)
-            elif isinstance(o, dict):
-                if "handler" in o:
-                    yield o["handler"]
-                for v in o.values():
-                    yield from handlers(v)
+        from supervisor import coverage
 
-        active = list(handlers(saved["apps"]["http"]))
-        covered = active.count("crowdsec")
-        require(covered >= self.web["minimum_handlers"], "web coverage missing")
-        if self.web["require_appsec"]:
-            require(active.count("appsec") == covered, "AppSec coverage mismatch")
+        covered, _ = coverage(saved["apps"]["http"]["servers"], self.web)
+        if not check_pulls:
+            return
         clients = self.identities()
         for identity, kind in (
             (self.web["identity"], "caddy-cs-bouncer"),
@@ -340,6 +334,10 @@ def main():
     parser.add_argument(
         "action",
         choices=(
+            "pin-routes",
+            "observe",
+            "supervise",
+            "update-hub",
             "register",
             "plan",
             "apply",
@@ -364,8 +362,18 @@ def main():
         "private state directory required",
     )
     with (state / "lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if a.action == "register":
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if a.action == "supervise":
+                print("Maintenance lock held, retry next cycle")
+                return
+            raise
+        if a.action in ("pin-routes", "observe", "supervise", "update-hub"):
+            from supervisor import main as supervise
+
+            supervise(stack, state, a.action)
+        elif a.action == "register":
             stack.register()
         elif a.action == "lab":
             from lab import lab

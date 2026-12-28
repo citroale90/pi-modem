@@ -196,7 +196,7 @@ docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
   --entrypoint python3 localhost/pi-modem-recovery:local -IB /review/tests/isolated-sqm.py
 ```
 
-### App Android 1.7.0
+### App Android 1.8.0
 
 [Video delle transizioni](../assets/android-motion.mp4) · Anteprime della WebView in Chrome con contatti e messaggi di esempio.
 
@@ -209,3 +209,7 @@ docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
 | Conversazione SMS | Tema scuro |
 | :---: | :---: |
 | <a href="../assets/android-thread.png"><img src="../assets/android-thread.png" width="300" alt="Conversazione SMS"></a> | <a href="../assets/android-dark.png"><img src="../assets/android-dark.png" width="300" alt="Tema scuro"></a> |
+
+## Monitoraggio della sicurezza
+
+La guida [CrowdSec e self-healing](../../modem-services/crowdsec/README.md) descrive recupero automatico, aggiornamento delle regole, notifiche e rapporto in sola lettura. Su Android 1.8 apri **Impostazioni → Sicurezza**. Sul web apri **Sicurezza**.

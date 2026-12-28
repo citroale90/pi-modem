@@ -2,7 +2,7 @@
 
 Il client include la schermata mobile, audio WebRTC, comandi chiamata, rubrica, avvisi in primo piano e SMS. Il servizio di ascolto e la WebView usano l’unico host HTTPS configurato. La WebView limita le richieste ai percorsi previsti su quell’origine.
 
-## Interfaccia 1.7.0
+## Interfaccia 1.8.0
 
 [Guarda le animazioni con dati dimostrativi](../docs/assets/android-motion.mp4)
 
@@ -61,3 +61,7 @@ Per rendere disponibile il download sul tuo server, dopo la compilazione imposta
 ## Prova
 
 Apri il pannello dal telefono, verifica il certificato e prova microfono e collegamento dalla pagina Telefono. Abilita le notifiche nell’app solo se vuoi ricevere chiamate e avvisi a schermo spento. Controlla separatamente chiamate in ingresso e uscita, audio nei due sensi e messaggi usando una SIM autorizzata. La compilazione e i test del filtro chiamate non coprono l’hardware né la consegna degli avvisi sul dispositivo.
+
+## Monitoraggio della sicurezza
+
+La guida [CrowdSec e self-healing](../modem-services/crowdsec/README.md) descrive recupero automatico, aggiornamento delle regole, notifiche e rapporto in sola lettura. Su Android 1.8 apri **Impostazioni → Sicurezza**. Sul web apri **Sicurezza**.

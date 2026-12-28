@@ -28,6 +28,21 @@ def seconds(value):
 
 def validate(cfg):
     template = yaml.safe_load((HERE / "policy.example.yaml").read_bytes())
+    cfg.setdefault("supervision", template["supervision"])
+    v = cfg["supervision"]
+    for k in ("repair", "smart_notifications", "daily_digest", "hub_updates"):
+        require(type(v[k]) is bool, "expected boolean")
+    for k, a, b in (
+        ("confirmations", 2, 10),
+        ("cooldown_minutes", 10, 1440),
+        ("appsec_port", 1, 65535),
+    ):
+        require(type(v[k]) is int and a <= v[k] <= b, "invalid supervision setting")
+    require(
+        re.fullmatch(r"/var/log/[a-zA-Z0-9_./-]+", v["access_log"])
+        and ".." not in v["access_log"],
+        "invalid log path",
+    )
     require(set(cfg) == set(template) and cfg["schema"] == 1, "invalid policy schema")
     for section, sample in template.items():
         if isinstance(sample, dict):
@@ -88,6 +103,8 @@ def validate(cfg):
 def profiles(old, cfg):
     """Preserve native network rules and comments, including custom durations."""
     w, n = cfg["web"], cfg["notifications"]
+    if cfg.get("supervision", {}).get("smart_notifications"):
+        n = dict(n, enabled=False)
     original = old
     # Recognize the previous installation's versioned prefix only.
     if re.fullmatch(r"# [\w-]+ managed web v1", old.splitlines()[0]):

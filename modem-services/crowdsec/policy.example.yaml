@@ -30,3 +30,13 @@ notifications:
   title: CrowdSec
   wait: 10s
   batch: 10
+# Optional for existing installations. Install the user timer after pinning routes.
+supervision:
+  repair: false
+  smart_notifications: false
+  daily_digest: false
+  hub_updates: false
+  confirmations: 2
+  cooldown_minutes: 30
+  appsec_port: 7422
+  access_log: /var/log/caddy/access.log

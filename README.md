@@ -15,7 +15,7 @@ Console per Raspberry Pi e **SIMCom SIM8200 M44A**. Riunisce stato LTE/5G, stori
 
 La schermata mostra moduli facoltativi con dati di esempio. [Al primo avvio](docs/assets/demo.png) la demo mostra solo Panoramica, Connessione e Diagnostica.
 
-**Android 1.7.0** · [Video delle animazioni](docs/assets/android-motion.mp4) · [Tema scuro](docs/assets/android-dark.png) · [Conversazioni](docs/assets/android-thread.png)
+**Android 1.8.0** · [Video delle animazioni](docs/assets/android-motion.mp4) · [Tema scuro](docs/assets/android-dark.png) · [Conversazioni](docs/assets/android-thread.png)
 
 **Pannello 3.19.0** · [Bande e MIMO](docs/assets/connection.png) · [CAKE e latenza](docs/assets/quality.png) · [Carico dei core](docs/assets/rx.png). I controlli avanzati richiedono l’attivazione esplicita descritta nella [guida](docs/it/GUIDA.md#radio-e-banda).
 
@@ -111,3 +111,7 @@ Per i test di sviluppo servono Python 3.11 o successivo, PyYAML e awk. Da `modem
 Codice distribuito con [GNU GPL v3](LICENSE).
 
 Per verificare le interfacce con dati simulati, installa Playwright e Chrome ed esegui con Node.js `node android/tests/matrix.cjs` e `node modem-services/tests/dashboard.cjs`. Il secondo comando verifica i profili demo, completo e parziale del pannello.
+
+## Monitoraggio della sicurezza
+
+La guida [CrowdSec e self-healing](modem-services/crowdsec/README.md) descrive recupero automatico, aggiornamento delle regole, notifiche e rapporto in sola lettura. Su Android 1.8 apri **Impostazioni → Sicurezza**. Sul web apri **Sicurezza**.

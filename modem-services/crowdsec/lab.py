@@ -23,6 +23,7 @@ def lab(stack):
 
     engine = stack.engine
     cfg = deepcopy(stack.cfg)
+    cfg["supervision"]["smart_notifications"] = False  # isolated native plugin fixture
     cfg["notifications"]["enabled"] = True
     N = cfg["notifications"]
     W = cfg["web"]

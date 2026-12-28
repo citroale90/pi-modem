@@ -66,7 +66,12 @@
 <label>Tema<select id="theme"><option value="auto">Come il telefono</option><option value="light">Chiaro</option><option value="dark">Scuro</option></select></label>
 <label class="toggle"><input id="identity" type="checkbox">Mostra nome, numero e foto a schermo bloccato</label>
 <p>La foto resta su questo telefono. Gli avvisi rispettano le impostazioni di Android.</p>
-<button id="shortcuts">Composizione rapida</button><button class="primary" id="done">Fine</button></dialog>
+<button id="showProtection">Sicurezza</button><button id="shortcuts">Composizione rapida</button><button class="primary" id="done">Fine</button></dialog>
+<dialog id="securityDialog" aria-labelledby="protectTitle"><section id="protection" class="card protection" aria-labelledby="protectTitle">
+ <div class="protect-head"><h2 id="protectTitle">Protezione CrowdSec</h2><small id="protectStamp" role="status">In attesa di dati</small></div>
+ <div id="protectBody"></div>
+</section>
+<button id="closeProtection" class="primary">Chiudi</button></dialog>
 <dialog id="question"><h2 id="askTitle"></h2><p id="askInfo"></p><div class="actions"><button id="no">Annulla</button><button id="yes">Conferma</button></div></dialog>
 <dialog id="speed"><h2>Composizione rapida</h2><p>Tieni premuto un tasto da 2 a 9 per preparare una chiamata. Conferma con Chiama.</p><div id="bindings"></div><button id="doneSpeed" class="primary">Fine</button></dialog>
 <dialog id="personal" aria-labelledby="personalTitle">

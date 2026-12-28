@@ -1411,3 +1411,78 @@ function renderMonitor(m){
  mini.textContent=ok?'CrowdSec · operativo':'CrowdSec · verifica in Diagnostica';
  mini.classList.toggle('warning',!ok);
 }
+
+// Protection report. Only fetch when visible. Never render server HTML.
+;(() => {
+ const node = id => document.getElementById(id);
+ const card = node('protection');
+ if (!card) return;
+ const panel = node('protectBody'), stamp = node('protectStamp');
+ const labels = {api:'CrowdSec',appsec:'AppSec',web:'Filtro HTTP',filter:'Firewall',clients:'Bouncer',
+  routes:'Rotte Caddy',logs:'Acquisizione',chains:'Catene',sets:'Decisioni sincronizzate',policy:'Configurazione',enforcement:'Regole attive',
+  history:'Storico',delivery:'Avvisi',hub:'Regole Hub'};
+ const add = (parent,tag,text='',cls='') => {
+  const item=document.createElement(tag);item.className=cls;item.textContent=text;parent.append(item);return item;
+ };
+ const time = ts => new Date(ts*1000).toLocaleTimeString('it-IT');
+ function display(d) {
+  panel.replaceChildren();
+  if (!d.available) {stamp.textContent=d.stale?'Dati scaduti · controlla self-healing':'Monitoraggio non disponibile';return}
+  stamp.textContent='Verifica delle '+time(d.at);
+  const tags=add(panel,'div','','protect-tags');
+  for(const [key,value] of Object.entries(d.checks)){
+   const txt=value===true?'OK':value===false?'anomalia':'da verificare';
+   const last=d.sync[key]?' · '+time(d.sync[key]):'';
+   add(tags,'span',labels[key]+' · '+txt+last,value===true?'protect-ok':'protect-issue');
+  }
+  if (!d.checks.history) {add(panel,'p','Decisioni e storico non disponibili');return}
+  const grid=add(panel,'div','','protect-grid');
+  for(const [key,title] of [['web','Blocchi HTTP'],['firewall','Blocchi firewall locali']]){
+   const box=add(grid,'div');add(box,'b',title);add(box,'strong',String(d[key]));
+   const rows=d.blocks.filter(b=>b.kind===key);
+   for(const b of rows){
+    const sec=Math.max(0,b.expires-Math.floor(Date.now()/1000));
+    const remaining=sec>3600?Math.floor(sec/3600)+' h '+Math.ceil(sec%3600/60)+' min':sec?Math.ceil(sec/60)+' min':'in verifica';
+    add(box,'div',b.reason+' · '+remaining);
+   }
+   if(d[key]>rows.length)add(box,'small','Altri '+(d[key]-rows.length));
+  }
+  const history=add(grid,'div');add(history,'b','Eventi · 7 giorni UTC');
+  const chart=add(history,'div','','protect-days');
+  d.days.forEach((v,i)=>{
+   const col=add(chart,'div');
+   const date=new Date((d.at-(6-i)*86400)*1000);
+   add(col,'small',String(v));
+   const bar=add(col,'meter');bar.max=Math.max(...d.days,1);bar.value=v;bar.setAttribute('aria-label',date.toISOString().slice(0,10));
+   add(col,'small',date.toLocaleDateString('it-IT',{weekday:'short',timeZone:'UTC'}));
+  });
+  const cats=add(grid,'div');add(cats,'b','Categorie');
+  const values=Object.entries(d.categories);
+  if(!values.length)add(cats,'div','Nessun evento');
+  for(const [key,v] of values){
+   const line=add(cats,'div','','protect-bar');add(line,'span',key);
+   const bar=add(line,'meter');bar.max=Math.max(1,...Object.values(d.categories));bar.value=v;bar.setAttribute('aria-label',key);
+   add(line,'span',String(v));
+  }
+  const hints=Object.entries(d.review).map(([k,v])=>k+' ('+v+')');
+  add(panel,'p',hints.length?'Possibili falsi positivi da verificare · '+hints.join(', '):'Nessun evento riconosciuto come possibile falso positivo negli ultimi 7 giorni.');
+ }
+ let busy=false,last=0;
+ async function refresh(){
+  if(document.hidden||!card.getClientRects().length||busy||Date.now()-last<30000)return;
+  busy=true;last=Date.now();
+  try{
+   const res=await fetch('/api/security/protection',{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)});
+   if(!res.ok)throw Error();
+   display(await res.json());
+  }catch{display({})}finally{busy=false}
+ }
+ const button=node('showProtection');
+ if(button){
+  button.onclick=()=>{node('prefs').close();node('securityDialog').showModal();refresh()};
+  node('closeProtection').onclick=()=>node('securityDialog').close();
+ }
+ new IntersectionObserver(rows=>{if(rows.some(r=>r.isIntersecting))refresh()}).observe(card);
+ document.addEventListener('visibilitychange',refresh);
+ setInterval(refresh,30000);
+})();

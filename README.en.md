@@ -13,7 +13,7 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 [Installation guide](docs/en/GUIDE.md) · [Screenshots](docs/en/GUIDE.md#screenshots) · [Web phone](docs/assets/telephone.png) · [Mobile](docs/assets/mobile.png) · [Android](docs/assets/android.png)
 
-**Android 1.7.0** · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
+**Android 1.8.0** · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
 
 **Dashboard 3.19.0** · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
 
@@ -88,3 +88,7 @@ Use a private HTTPS hostname with a trusted certificate on port 443. Set `PDM_HO
 With Python 3.11+, PyYAML and awk, run the following from `modem-services`. Use `python3 -B -m unittest discover -s tests` for offline configuration tests. Hardware voice, provider integration and private routing require checks on your installation.
 
 To test both interfaces with simulated data, install Playwright and Chrome and run `node android/tests/matrix.cjs` and `node modem-services/tests/dashboard.cjs` with Node.js. The dashboard check covers demo, full and partial configurations.
+
+## Security monitoring
+
+See [CrowdSec and self-healing](modem-services/crowdsec/README.en.md) for optional automatic recovery, rule updates, alerts and the read-only dashboard in Android 1.8 and on the web.
