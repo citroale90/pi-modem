@@ -204,7 +204,8 @@ dialog select{appearance:auto;min-width:0;max-width:100%;background:var(--panel)
 #shell nav{flex:none;grid-template-columns:repeat(4,minmax(0,1fr))}
 nav button{min-width:0;overflow-wrap:anywhere;line-height:1.25}
 nav b{left:auto;right:calc(50% - 33px);min-height:18px;line-height:1.55;padding:1px 5px}
-#resume{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:none}
+#resume{display:block;min-width:0;max-width:calc(100% - 24px);flex:none}
+#resumeText{display:-webkit-box;max-width:100%;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:pre-line}
 #offline,#selfIncoming{margin-top:4px}
 dialog h2,dialog p,#toast{overflow-wrap:anywhere}
 #prefs label:first-of-type{flex-wrap:wrap}

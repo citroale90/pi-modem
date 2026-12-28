@@ -2,7 +2,7 @@
 
 [Italian setup guide](README.md) · [Desktop](../../docs/assets/reliability.png) · [Mobile](../../docs/assets/reliability-mobile.png)
 
-Open Reliability in the management dashboard or in Android 1.9.0 settings. Screenshots use synthetic fixtures. The API accepts a GET request to `/api/reliability?days=1` with 1, 7 or 30 days.
+Open Reliability in the management dashboard or in Android 1.9.1 settings. Screenshots use synthetic fixtures. The API accepts a GET request to `/api/reliability?days=1` with 1, 7 or 30 days.
 
 - Each of the 24 bars represents an equal part of the window. Green means every valid sample received at least one reply. Amber means both probes failed in at least one sample. Grey indicates missing measurements.
 - Availability is the fraction of valid samples with replies. Coverage estimates how much of the period was observed at a nominal 30-second interval. Two consecutive failures confirm an outage. Mean recovery time includes only completed incidents without missing observations. Samples expire after 30 days. The timeline shows up to 32 recent events.

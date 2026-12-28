@@ -15,7 +15,7 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 [Reliability and Watchdog Duo](modem-services/ops/README.en.md) · [Desktop](docs/assets/reliability.png) · [Mobile](docs/assets/reliability-mobile.png)
 
-**Android 1.9.0** · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
+**Android 1.9.1** · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
 
 **Dashboard 3.19.0** · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
 

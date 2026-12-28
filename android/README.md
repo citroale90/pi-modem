@@ -2,7 +2,7 @@
 
 Il client include la schermata mobile, audio WebRTC, comandi chiamata, rubrica, avvisi in primo piano e SMS. Il servizio di ascolto e la WebView usano l’unico host HTTPS configurato. La WebView limita le richieste ai percorsi previsti su quell’origine.
 
-## Interfaccia 1.9.0
+## Interfaccia 1.9.1
 
 Apri **Impostazioni → Affidabilità** per vedere la disponibilità WAN, i dati di alimentazione e gli stati di Watchdog Duo nelle ultime 24 ore, 7 o 30 giorni. È una vista in sola lettura. Richiede il [servizio aggiornato](../modem-services/ops/README.md).
 

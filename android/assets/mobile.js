@@ -525,7 +525,7 @@ function renderCall(){
  set('caller',name);set('callNumber',name===c.number?'':c.number||'');if(photoKey!==c.token+'|'+name){
   photoKey=c.token+'|'+name;$('callFace').textContent=name===c.number?'☎':initials(name);portrait($('callFace'),c.number)
  }
- set('phase',title+(c.connected?' · '+duration(seconds):''));set('resume',(elsewhere?$('remoteLabel').textContent+'\n':'')+title+' · '+name);
+ set('phase',title+(c.connected?' · '+duration(seconds):''));set('resumeText',(elsewhere?$('remoteLabel').textContent+'\n':'')+title+' · '+name);
  const format=active&&online?audioFormat({...c,...(c.audio_ready?c.audio_latency:{})}):'';
  show('transfer',online&&active&&c.owned&&c.audio_ready&&(own||c.transfer_id));
  $('transfer').disabled=busy;

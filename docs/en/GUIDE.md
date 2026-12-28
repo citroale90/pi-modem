@@ -191,7 +191,7 @@ docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
   --entrypoint python3 localhost/pi-modem-recovery:local -IB /review/tests/isolated-sqm.py
 ```
 
-### Android app 1.9.0
+### Android app 1.9.1
 
 [Motion preview](../assets/android-motion.mp4) · WebView previews rendered in Chrome with sample contacts and messages.
 
