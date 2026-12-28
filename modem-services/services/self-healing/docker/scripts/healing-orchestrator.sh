@@ -161,6 +161,9 @@ declare -a OBSERVER_ORDER=()
 split_observers || { log ERROR 'Sonde di osservazione collegate a incidenti attivi'; exit 2; }
 cleanup_orphaned_state
 network_observe || true
+if [[ "$SH_DIAGNOSTIC" == false && "$DRY_RUN" == false && "$CHECK_ONLY" == false && -d /run/pdm-report ]]; then
+    timeout -k 1 11 python3 -IB "$SCRIPT_DIR/service_observe.py" || log WARN 'Telemetria servizi non disponibile'
+fi
 cycle_progress || true
 # Cellular recovery runs under the orchestrator lock. Diagnostics never issue actions.
 if [[ "$SH_DIAGNOSTIC" == false && "$DRY_RUN" == false && "$CHECK_ONLY" == false && "$WWAN_RECOVERY_ENABLED" == true ]]; then

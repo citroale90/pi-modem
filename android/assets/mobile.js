@@ -842,3 +842,106 @@ appearance();navigate('calls');loop();loadSms();
  document.addEventListener('visibilitychange',refresh);
  setInterval(refresh,30000);
 })();
+
+/* Reliability view */
+
+;(()=>{
+ const el=id=>document.getElementById(id);
+ const root=el('reliabilityPanel');
+ if(!root)return;
+ const labels={armed:'Armato',disabled:'Disabilitato',locked:'Blocco attivo',learning:'Apprendimento',
+  waiting:'In attesa',healthy:'Regolare',verified:'Verificato',held:'In pausa',pending:'In verifica',
+  veto:'Intervento inibito',esp_veto:'Intervento inibito',sent_unverified:'Da confermare',
+  cooldown:'In pausa',quiet:'In attesa',blocked:'Bloccato',inhibited:'Inibito',observing:'Osservazione',
+  failed:'Errore',checking:'In verifica',ok:'Regolare',unverified:'Esito non verificato',
+  rollback:'Ripristino eseguito',rollback_failed:'Ripristino fallito'};
+ const fmt=(n,unit='',digits=1)=>Number.isFinite(n)?n.toLocaleString('it-IT',{maximumFractionDigits:digits})+unit:'—';
+ const stamp=(s,time=true)=>new Date(s*1000).toLocaleString('it-IT',time?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short'});
+ const duration=n=>!Number.isFinite(n)?'—':n<60?fmt(n,' s'):n<3600?fmt(n/60,' min'):fmt(n/3600,' h');
+ const text=(tag,value,cls='')=>{const x=document.createElement(tag);x.textContent=value;x.className=cls;return x};
+ const row=(node,label,value,cls='')=>{
+  const wrap=text('div','','rel-row');wrap.append(text('span',label),text('b',value,cls));node.append(wrap)
+ };
+ function status(node,label,v){
+  row(node,label,labels[v]||'Dato assente',['armed','ok','verified','healthy'].includes(v)?'good':
+    ['failed','rollback_failed'].includes(v)?'bad':'quiet')
+ }
+ function render(d){
+  const pct=n=>n>99.99&&n<100?'>99,99%':n>0&&n<.01?'<0,01%':fmt(n,'%',2);
+  el('relWan').textContent=pct(d.availability);
+  el('relCount').textContent=d.last?fmt(d.count):'—';
+  el('relMttr').textContent=duration(d.mttr);
+  el('relCoverage').textContent=pct(d.coverage);
+  el('relStart').textContent=d.days===1?'24 ore fa':stamp(d.now-d.days*86400,false);
+  const track=el('relTrack');
+  track.replaceChildren(...d.bins.map((b,i)=>{
+   const bar=text('i','',!b.n?'':b.up===b.n?'up':'loss');
+   bar.title=stamp(d.now-(24-i)*d.days*3600)+' · '+(b.n?pct(100*b.up/b.n):'Senza dati');
+   return bar
+  }));
+  track.setAttribute('aria-label',d.last?'Intervalli con perdite su 24 · '+d.bins.filter(b=>b.up<b.n).length:'Nessuna misura WAN');
+  el('relCaption').textContent=d.last?'Ultima misura '+stamp(d.last)+'. Disponibilità sui campioni validi. Due esiti negativi consecutivi confermano un’interruzione.':'In attesa delle sonde CAKE. I periodi senza misure restano esclusi.';
+  const power=el('relPower'),p=d.power,s=d.summary;
+  power.replaceChildren();
+  if(d.observed){
+   row(power,'Corrente dichiarata all’avvio',p.current?fmt(p.current/1000,' A'):'—');
+   row(power,'Temperatura · picco',fmt(p.temp,' °C')+' · '+fmt(s.peak,' °C'));
+   row(power,'Frequenze CPU · MHz',p.cores?.map(v=>fmt(v)).join(' / ')||'—');
+   row(power,'Tensione minima',fmt(s.vmin,' V',3));
+   row(power,'Alimentazione',!Number.isInteger(p.flags)?'—':p.flags&1?'Sottotensione':p.flags&4?'CPU limitata':p.flags&0x50000?'Anomalia dal boot':'Regolare',p.flags&5?'bad':'');
+   row(power,'Reset · codice firmware',fmt(p.reset));
+  }else power.append(text('p','Telemetria del Raspberry assente o scaduta.'));
+  if(s.low||s.usb||s.throttled){
+   power.append(text('p','Campioni con sottotensione '+s.low+' · CPU limitata '+s.throttled+' · segnalazione USB '+s.usb+'. Traffico massimo concomitante '+fmt(s.concurrent,' Mbps')+'.'));
+  }
+  const duo=el('relDuo');duo.replaceChildren();
+  status(duo,'Router',d.duo.router);status(duo,'Modem',d.duo.modem);
+  for(const [k,v] of Object.entries(d.checks))status(duo,({termix:'Termix',hbbs:'RustDesk · ID',hbbr:'RustDesk · relay',dns:'DNS locale'})[k],v);
+  duo.append(text('p',d.duo.age!=null?'Pi TV · '+duration(d.duo.age)+' fa'+(d.duo.locked?' · blocco attivo':''):'Conferma dal Pi TV assente o scaduta.'));
+  const ev=el('relEvents');ev.replaceChildren();
+  el('relTotal').textContent=d.events.length?'Ultimi '+d.events.length:'';
+  if(!d.events.length)ev.append(text('p','Nessun evento registrato nel periodo.'));
+  for(const e of d.events){
+   const when=stamp(e.t)+' · ';
+   if(e.kind==='outage')row(ev,when+'Sonde WAN',e.end?'Ripristino in '+duration(e.end-e.t):'Rientro non verificato',e.end?'':'bad');
+   else status(ev,when+(e.kind==='repair'?'Recupero':'Aggiornamento')+(e.service?' · '+e.service:''),e.result);
+  }
+  const radio=el('relRadio');radio.replaceChildren();
+  for(const x of d.radio){
+   const prefix=({b3:'B3',b7:'B7',multi:'B1 + B3 + B7'})[x.profile];
+   row(radio,prefix+' · '+x.n+' campioni',fmt(x.rate,' Mbps')+' · '+fmt(x.rtt,' ms'));
+   radio.append(text('p','RSRP '+fmt(x.rsrp,' dBm')+' · SINR '+fmt(x.sinr,' dB')+' · massimo dei layer prevalenti '+fmt(x.layers)));
+  }
+  radio.append(text('p','Medie per profilo LTE consentito con download da 10 Mbps. Il traffico osservato dipende anche dalla domanda. I layer compaiono solo durante la diagnostica MIMO.'));
+ }
+ let days=1,request=0,controller;
+ async function refresh(){
+  if(document.hidden||!root.getClientRects().length)return;
+  const n=++request;
+  controller?.abort();controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),8000);
+  try{
+   const r=await fetch('/api/reliability?days='+days,{cache:'no-store',redirect:'error',signal:controller.signal});
+   if(!r.ok)throw Error();
+   const d=await r.json();if(request!==n||d.days!==days)return;
+   render(d);el('relNotice').hidden=true;el('relBody').hidden=false
+  }catch(e){
+   if(request!==n)return;
+   el('relNotice').textContent='Registro non disponibile. Nuovo tentativo automatico tra 30 secondi.';
+   el('relNotice').hidden=false;el('relBody').hidden=true
+  }finally{clearTimeout(timer)}
+ }
+ const periods=root.querySelectorAll('button[data-days]');
+ for(const b of periods)b.onclick=()=>{
+  days=Number(b.dataset.days);
+  for(const other of periods)other.setAttribute('aria-pressed',String(other===b));
+  refresh()
+ };
+ if(el('showRel')){
+  el('showRel').onclick=()=>{el('prefs').close();el('relDialog').showModal()};
+  el('closeRel').onclick=()=>el('relDialog').close();
+ }
+ new IntersectionObserver(rows=>{if(rows.some(r=>r.isIntersecting))refresh()}).observe(root);
+ document.addEventListener('visibilitychange',refresh);
+ setInterval(refresh,30000)
+})();

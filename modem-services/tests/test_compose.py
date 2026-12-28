@@ -81,6 +81,14 @@ class Compose(unittest.TestCase):
                             for v in ui["volumes"] if v["type"] == "bind"))
         self.assertEqual(ui["devices"][0]["source"], "/dev/null")
 
+    def test_report_mount_and_recovery_ownership(self):
+        services=self.render(SELF_HEALING="1",AUTOHEAL="1",PDM_RECOVERY_AUTOHEAL="true")
+        for name in ("modem-ui","self-healing"):
+            bind=next(v for v in services[name]["volumes"] if v["target"]=="/run/pdm-report")
+            self.assertEqual(bool(bind.get("read_only")),name=="modem-ui")
+            self.assertEqual(services[name]["labels"]["pdm.autoheal"],"true" if name=="self-healing" else "false")
+        self.assertNotIn("PDM_RUSTDESK",services["self-healing"]["environment"])
+
     def test_optional_sqm(self):
         base = self.render(SELF_HEALING="1")["self-healing"]
         self.assertNotIn("SQM_ENABLED", base["environment"])

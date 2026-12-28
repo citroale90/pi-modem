@@ -1,0 +1,59 @@
+name: Pi Modem checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: modem-services
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - run: pip install --disable-pip-version-check pyyaml httpx detect-secrets -r services/modem-ui/requirements.txt
+      - name: Scan added lines without network verification
+        run: python3 -IB ops/scan.py
+      - name: Compose, synthetic faults and panel tests
+        run: |
+          docker compose version
+          python3 -B -m unittest discover -s tests
+          python3 -B -m unittest discover -s services/self-healing/tests
+          PYTHONPATH="$PWD/services/sms-service/scripts" python3 -B -m unittest discover -s services/modem-ui
+          find services/self-healing/docker/scripts -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
+      - name: Web and Android layouts
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright@1.55.1
+          export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
+          node tests/dashboard.cjs
+          node ../android/tests/matrix.cjs
+
+  runtimes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        engine: [docker, podman]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Isolated recovery and telemetry tests
+        working-directory: modem-services
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          "$ENGINE" version
+          "$ENGINE" run --rm --network none --read-only --tmpfs /tmp:rw --cap-drop ALL \
+            -v "$PWD:/project:ro" -w /project docker.io/library/python:3.12-slim \
+            python3 -B -m unittest discover -s tests -p test_reliability.py
+          "$ENGINE" run --rm --network none --read-only --tmpfs /tmp:rw --cap-drop ALL \
+            -v "$PWD:/project:ro" -w /project docker.io/library/python:3.12-slim \
+            python3 -B -m unittest discover -s services/self-healing/tests -p test_histograms.py

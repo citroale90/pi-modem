@@ -109,6 +109,7 @@ services:
       - ${PDM_AWK_FILE:-./config/catalog.awk}:/etc/pi-modem/catalog/catalog.awk:ro
       - ${PDM_SERVICES_FILE:-./config/services.env}:/etc/pi-modem/catalog/services.env:ro
       - dashboard:/app/data
+      - ${PDM_REPORTS:-reports}:/run/pdm-report:ro
       - sms_threads_${SMS:-0}:/sms/threads
       - sms_logs_${SMS:-0}:/sms/data:ro
       - type: bind
@@ -281,6 +282,8 @@ services:
     profiles: ["pdm${SELF_HEALING:+-managed}"]
     scale: ${SELF_HEALING:-0}
     container_name: *name-self-healing
+    labels:
+      pdm.autoheal: "${PDM_RECOVERY_AUTOHEAL:-false}"
     image: localhost/pi-modem-recovery:local
     pull_policy: never
     build: ./services/self-healing/docker
@@ -305,6 +308,7 @@ services:
       - ${PDM_SERVICES_FILE:-./config/services.env}:/etc/pi-modem/catalog/services.env:ro
       - ${PDM_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
       - healing_state:/var/lib/self-healing
+      - ${PDM_REPORTS:-reports}:/run/pdm-report
       - healing_logs:/var/log/self-healing
       - watchdog_logs:/var/log/watchdog
     healthcheck:
@@ -341,6 +345,7 @@ services:
     restart: "no"
     environment:
       PDM_LAN_RTL8156: "${PDM_LAN_RTL8156:-0}"
+      PDM_PANEL_FQDN: "${PDM_PANEL_FQDN:-}"
       PDM_ROUTER_CONFIRM: "${PDM_ROUTER_CONFIRM:-no}"
       LAN: ${PDM_LAN:-}
       CIDR: ${PDM_LAN_CIDR:-}
@@ -545,6 +550,7 @@ services:
     volumes: [moonlight_data:/moonlight-web/server]
 
 volumes:
+  reports: {}
   dashboard:
     name: "${COMPOSE_PROJECT_NAME:-pi-modem}_${PDM_DBUS:+live_}dashboard"
   sms_threads_0: {}

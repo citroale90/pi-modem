@@ -584,3 +584,88 @@ button:active:not(:disabled){filter:brightness(.93);transform:scale(.955)}
 .protection meter::-webkit-meter-optimum-value{background:#2b8aec}
 .protect-days small{font-size:.76rem}
 #securityDialog #closeProtection{position:sticky;bottom:0;width:100%}
+
+/* Reliability view */
+
+/* Affidabilità */
+.rel{--ink:var(--text,var(--fg));--tone:var(--blue,var(--accent));--paper:var(--card,var(--panel));--tint:var(--card2,var(--wash,var(--bg)));font-variant-numeric:tabular-nums;color:var(--ink);font-size:14px;line-height:1.45;text-align:left;min-width:0;width:100%;container-type:inline-size}
+.rel [hidden]{display:none!important}
+.rel :is(h2,h3,p){margin:0;line-height:1.35;text-align:left}
+.rel-header,.rel h2,.rel-scale,.rel-legend,.rel-period,.rel-row,.rel summary{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.rel h2{justify-content:flex-start;font-size:21px;color:inherit;white-space:nowrap;letter-spacing:-.03em}
+.rel .pi-icon{width:22px;height:22px;flex:none;color:var(--tone)}
+.rel h3,.rel summary{font-size:16px;font-weight:720;letter-spacing:-.02em;color:inherit}
+.rel-header{margin:0 0 16px;flex-wrap:wrap}
+.rel-period{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:3px;gap:2px}
+.rel-period button{display:inline-flex;justify-content:center;align-items:center;background:transparent;box-shadow:none;padding:6px 14px;border:none;border-radius:9px;color:var(--muted);font:inherit;font-weight:600;min-height:36px;margin:0;white-space:nowrap;width:auto}
+.rel-period [aria-pressed=true]{background:var(--selected,var(--tint));color:var(--tone)}
+.rel :is(button,summary){cursor:pointer;touch-action:manipulation}
+.rel :is(button,summary):focus-visible{outline:2px solid var(--tone);outline-offset:1px}
+#relBody,.rel-grid{display:grid;gap:16px}
+.rel-card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:20px;min-width:0;margin:0;box-shadow:0 2px 6px var(--shadow,transparent)}
+.rel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rel-kpi{display:grid;grid-template-columns:1.15fr 1fr 1fr 1fr;gap:16px}
+.rel-kpi>div+div{padding-left:20px;border-left:1px solid var(--line)}
+.rel-kpi span,.rel p,#relNotice,.rel-scale,.rel-row span,#relTotal{font-size:13px;color:var(--muted);font-weight:500;overflow-wrap:anywhere}
+.rel-kpi strong{display:block;color:inherit;font-size:clamp(22px,3cqw,34px);line-height:1.24;margin-top:5px;letter-spacing:-.045em;white-space:nowrap}
+#relWan{color:var(--tone)}
+.rel-track{margin:22px 0 7px;display:grid;grid-template-columns:repeat(24,1fr);gap:clamp(2px,.4cqw,6px)}
+.rel-track i,.rel-legend i{background:var(--line);height:22px;border-radius:4px}
+.rel-track i.up,.rel-legend i:first-child{background:var(--green)}
+.rel-track i.loss,.rel-legend i:nth-child(2){background:var(--amber,#c07927)}
+.rel-scale,.rel-legend{font-size:12px}
+.rel-legend{justify-content:center;gap:5px;flex-wrap:wrap}
+.rel-legend i{height:8px;width:8px;margin-left:6px;border-radius:50%}
+.rel p{margin-top:12px}
+.rel-row{padding:10px 0;border-bottom:1px solid var(--line);min-height:38px;flex-wrap:wrap}
+.rel-row:last-child{padding-bottom:0;border-bottom:0}
+.rel-row b{font-size:14px;text-align:right;overflow-wrap:anywhere;font-weight:650;margin-left:auto}
+.rel-row .good{color:var(--green)}
+.rel-row .bad{color:var(--red)}
+.rel-row .quiet{color:var(--muted)}
+.rel summary{justify-content:flex-start;list-style:none;padding:0;min-height:26px}
+.rel summary::-webkit-details-marker{display:none}
+.rel summary:after{content:"";margin:0 4px 3px auto;border:solid var(--muted);border-width:0 2px 2px 0;width:8px;height:8px;transform:rotate(45deg)}
+.rel [open] summary:after{transform:rotate(225deg);margin-bottom:-4px}
+#relEvents{max-height:300px;overflow:auto}
+#relDialog{width:min(96vw,48rem);max-height:92dvh;overflow:auto;padding:14px;box-sizing:border-box;background:var(--bg)}
+#relDialog #closeRel{width:100%;position:sticky;bottom:0;margin-top:12px}
+@media(prefers-reduced-motion:no-preference){.rel-period button{transition:background .16s,color .16s}.rel-track i{transition:background .25s}.rel summary:after{transition:transform .18s}}
+@container(max-width:720px){
+ .rel-kpi{grid-template-columns:1fr 1fr;gap:17px 8px}
+ .rel-kpi>div+div{padding-left:0;border:0}
+ .rel-grid{grid-template-columns:1fr}
+ .rel-card{padding:15px;border-radius:15px}
+ #relBody,.rel-grid{gap:12px}
+}
+@container(max-width:485px){
+ .rel-period{width:100%}.rel-period button{flex:1;padding:6px 3px;font-size:13px;min-height:39px}
+ .rel-header{gap:12px;margin-bottom:12px}
+ .rel-kpi span{font-size:12px}
+ .rel-scale{display:grid;grid-template-columns:1fr auto;font-size:11px}
+ .rel-legend{grid-row:2;grid-column:1/-1;font-size:11px}
+ .rel-track i{height:18px;border-radius:2px}
+ .rel-row{gap:4px}.rel-row b{font-size:13px}
+}
+@container(max-width:300px){.rel-card{padding:11px}.rel-kpi strong{font-size:19px}.rel-kpi span{font-size:11px}.rel-period button{font-size:12px}}
+
+.q-percentiles{margin:0 0 8px;color:var(--muted);font-size:13px}.q-percentiles summary{padding:9px 0;cursor:pointer;color:var(--blue)}.q-percentiles p{margin:6px 0}
+.rel h3{text-transform:none}
+#relDialog[open]{display:flex;flex-direction:column;overflow:hidden}
+#relDialog #reliabilityPanel{overflow:auto;min-height:0;overscroll-behavior:contain}
+#relDialog #closeRel{flex:none;position:static}
+@media(max-width:760px){
+ #nav:not(:has([data-inactive])){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #nav:not(:has([data-inactive])) button{justify-content:center;min-width:0}
+}
+@media(max-width:460px){
+ #nav:not(:has([data-inactive])){grid-template-columns:repeat(6,minmax(0,1fr))}
+ #nav:not(:has([data-inactive])) button{grid-column:span 2}
+ #nav:not(:has([data-inactive])) button:nth-last-child(-n+2){grid-column:span 3}
+}
+@media(max-width:355px){#nav:not(:has([data-inactive])) button{font-size:11.5px}}
+@container(max-width:425px){#relEvents .rel-row{display:grid;gap:3px}#relEvents .rel-row b{margin:0;text-align:left}}
+@media(min-width:761px) and (max-width:1120px){
+ #nav:not(:has([data-inactive])){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:auto;overflow:visible}
+ #nav:not(:has([data-inactive])) button{justify-content:center;min-width:0;padding:6px;min-height:44px}
+}

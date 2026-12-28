@@ -196,7 +196,7 @@ docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
   --entrypoint python3 localhost/pi-modem-recovery:local -IB /review/tests/isolated-sqm.py
 ```
 
-### App Android 1.8.0
+### App Android 1.9.0
 
 [Video delle transizioni](../assets/android-motion.mp4) · Anteprime della WebView in Chrome con contatti e messaggi di esempio.
 
@@ -213,3 +213,7 @@ docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
 ## Monitoraggio della sicurezza
 
 La guida [CrowdSec e self-healing](../../modem-services/crowdsec/README.md) descrive recupero automatico, aggiornamento delle regole, notifiche e rapporto in sola lettura. Su Android 1.8 apri **Impostazioni → Sicurezza**. Sul web apri **Sicurezza**.
+
+## Affidabilità
+
+[Guida a sonde, registro locale, Watchdog Duo e ripristino degli aggiornamenti](../../modem-services/ops/README.md)

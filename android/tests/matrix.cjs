@@ -29,6 +29,14 @@ process.chdir(require('path').join(__dirname,'..','..'));
   await p.evaluate(report=>{const prev=window.fetch;window.fetch=(url,opt)=>url==='/api/security/protection'?Promise.resolve({ok:true,json:async()=>report}):prev(url,opt);if(!document.querySelector('#prefs').open)document.querySelector('#prefs').showModal();document.querySelector('#showProtection').click()},require('../../modem-services/tests/protection.cjs').report());
   await require('../../modem-services/tests/protection.cjs').verify(p);
   await p.locator('#closeProtection').click({timeout:2000});
+  const rel=require('../../modem-services/tests/reliability.cjs');
+  await p.evaluate(report=>{
+   const prev=window.fetch;
+   window.fetch=(url,opt)=>String(url).startsWith('/api/reliability?days=')?Promise.resolve({ok:true,json:async()=>({...report,days:Number(url.split('=')[1])})}):prev(url,opt);
+   document.querySelector('#prefs').showModal();document.querySelector('#showRel').click()
+  },rel.report());
+  await rel.verify(p,true);
+  await p.locator('#closeRel').click({timeout:2000});
  }
  await p.close();
  }}

@@ -1,0 +1,12 @@
+[Unit]
+Description=Watchdog Duo | Export public state only
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/pi-modem/duo_status.py
+StandardOutput=truncate:/run/pi-modem-duo.json
+NoNewPrivileges=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0022

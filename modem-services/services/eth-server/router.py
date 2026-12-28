@@ -9,7 +9,7 @@ import subprocess as sp
 import sys
 
 
-def plan(lan, wan, cidr, resolvers):
+def plan(lan, wan, cidr, resolvers, panel=""):
     if lan == wan or not all(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}", i)
                             and i != "lo" for i in (lan, wan)):
         raise ValueError("Check LAN and WAN interfaces")
@@ -29,6 +29,16 @@ def plan(lan, wan, cidr, resolvers):
                f"--dhcp-range={net[10]},{net[-2]},{net.netmask},12h",
                f"--dhcp-option=3,{gateway.ip}", "--dhcp-option=6,"+dns,
                "--dhcp-leasefile=/var/lib/misc/dnsmasq.leases"]
+    if panel:
+        if (len(panel)>253 or "." not in panel or panel.rsplit(".",1)[-1].isdecimal()
+                or not all(re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?",label)
+                           for label in panel.split(".")) or str(gateway.ip) in dns.split(",")):
+            raise ValueError("Invalid local DNS name or resolver loop")
+        command.remove("--port=0")
+        command.remove("--dhcp-option=6,"+dns)
+        command.extend(["--no-resolv","--no-hosts","--port=53",f"--local=/{panel}/",
+                        f"--host-record={panel},{gateway.ip}",f"--dhcp-option=6,{gateway.ip}"])
+        command.extend("--server="+addr for addr in dns.split(","))
     return rules, command
 
 
@@ -36,7 +46,7 @@ def main():
     if os.getenv("PDM_ROUTER_CONFIRM") != "yes":
         sys.exit("Set PDM_ROUTER_CONFIRM=yes only for a dedicated LAN without a DHCP server")
     lan, wan, cidr = (os.environ[k] for k in ("LAN","WAN","CIDR"))
-    rules, cmd = plan(lan, wan, cidr, os.environ["DNS"])
+    rules, cmd = plan(lan, wan, cidr, os.environ["DNS"], os.getenv("PDM_PANEL_FQDN",""))
     ips = json.loads(sp.check_output(["ip","-j","-4","addr","show","dev",lan]))
     routes = json.loads(sp.check_output(["ip","-j","-4","route","show","default"]))
     if not any(f"{ip['local']}/{ip['prefixlen']}" == cidr for ip in ips[0]["addr_info"]):

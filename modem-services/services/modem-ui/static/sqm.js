@@ -72,6 +72,7 @@
    draw($('#qDelay'),lines.map(values=>({values})),{min:0,max:Math.max(4,Math.ceil(Math.max(...lines.flat().filter(Number.isFinite)))),showScale:true,unit:'ms',pad:16});
    label('qSummary',lines.map((l,i)=>(i?'↑ ':'↓ ')+value(Math.max(...l.filter(Number.isFinite)),' ms')).join(' · ')+' di picco · RTT minore tra le sonde'+(q.learned?' · Riferimento orario ↓ '+value(q.learned,' Mbps'):''));
   }
+  if(q.comparison?.suggested && fresh && names[q.comparison.suggested])$('#qpStatus').textContent+=' · Profilo suggerito '+names[q.comparison.suggested];
   const key=JSON.stringify(q.history||[]);
   if(historyKey===key)return;
   historyKey=key;
@@ -79,9 +80,20 @@
   if(!q.history?.length)list.textContent='In attesa di misure';
   for(const x of q.history||[]){
    const row=document.createElement('div');row.className='q-hour';
-   for(const [k,v] of [[tick(x.t),names[x.p]||'—'],['Mbps ↓ / ↑',value(x.down)+' / '+value(x.up)],['Riposo',value(x.idle)],['P95 ↓',value(x.dl)],['P95 ↑',value(x.ul)]]){
+   for(const [k,v] of [[tick(x.t)+(x.partial?' · parziale':''),names[x.p]||'—'],['Mbps ↓ / ↑',value(x.down)+' / '+value(x.up)],['Riposo',value(x.idle)],['P95 ↓',value(x.dl)],['P95 ↑',value(x.ul)]]){
     const part=document.createElement('span'),title=document.createElement('small'),num=document.createElement('b');
     title.textContent=k;num.textContent=v;part.append(title,num);row.append(part);
+   }
+   if(x.stats){
+    const detail=document.createElement('details'),head=document.createElement('summary');
+    head.textContent='Dettagli · mediana e P99';detail.className='q-percentiles';detail.append(head);
+    for(const [id,title] of [['dl','Ritardo ↓'],['ul','Ritardo ↑'],['idle','A riposo'],['down','Mbps ↓'],['up','Mbps ↑']]){
+     const v=x.stats[id];if(!v?.n)continue;
+     const line=document.createElement('p');
+     line.textContent=title+' · '+v.n+' misure · P50 '+value(v.p50)+' · P95 '+value(v.p95)+' · P99 '+value(v.p99)+' · Picco '+value(v.peak);
+     detail.append(line);
+    }
+    list.append(row,detail);continue;
    }
    list.append(row);
   }

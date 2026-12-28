@@ -66,7 +66,34 @@
 <label>Tema<select id="theme"><option value="auto">Come il telefono</option><option value="light">Chiaro</option><option value="dark">Scuro</option></select></label>
 <label class="toggle"><input id="identity" type="checkbox">Mostra nome, numero e foto a schermo bloccato</label>
 <p>La foto resta su questo telefono. Gli avvisi rispettano le impostazioni di Android.</p>
-<button id="showProtection">Sicurezza</button><button id="shortcuts">Composizione rapida</button><button class="primary" id="done">Fine</button></dialog>
+<button id="showRel">Affidabilità</button><button id="showProtection">Sicurezza</button><button id="shortcuts">Composizione rapida</button><button class="primary" id="done">Fine</button></dialog>
+<dialog id="relDialog" aria-labelledby="relTitle"><div class="rel" id="reliabilityPanel">
+ <div class="rel-header">
+  <h2 id="relTitle"><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 6v6c0 4 5 8 9 10 4-2 9-6 9-10V6zM8 12l3 3 5-6"/></svg>Affidabilità</h2>
+  <div role="group" aria-label="Periodo" class="rel-period"><button data-days="1" aria-pressed="true">24 ore</button><button data-days="7" aria-pressed="false">7 giorni</button><button data-days="30" aria-pressed="false">30 giorni</button></div>
+ </div>
+ <div role="status" id="relNotice">Lettura del registro locale…</div>
+ <div id="relBody" hidden>
+  <article class="rel-card">
+   <div class="rel-kpi">
+    <div><span>Disponibilità WAN</span><strong id="relWan"></strong></div>
+    <div><span>Interruzioni</span><strong id="relCount"></strong></div>
+    <div><span>Ripristino medio</span><strong id="relMttr"></strong></div>
+    <div><span>Tempo osservato</span><strong id="relCoverage"></strong></div>
+   </div>
+   <div class="rel-track" id="relTrack" role="img"></div>
+   <div class="rel-scale"><span id="relStart"></span><span class="rel-legend"><i></i>Online<i></i>Perdite<i></i>Senza dati</span><span>Ora</span></div>
+   <p id="relCaption"></p>
+  </article>
+  <div class="rel-grid">
+   <article class="rel-card"><h3>Alimentazione</h3><div id="relPower"></div></article>
+   <article class="rel-card"><h3>Watchdog Duo e servizi</h3><div id="relDuo"></div></article>
+  </div>
+  <details class="rel-card" open><summary>Registro eventi <span id="relTotal"></span></summary><div id="relEvents"></div></details>
+  <details class="rel-card"><summary>Radio sotto carico</summary><div id="relRadio"></div></details>
+ </div>
+</div>
+<button id="closeRel" class="primary">Chiudi</button></dialog>
 <dialog id="securityDialog" aria-labelledby="protectTitle"><section id="protection" class="card protection" aria-labelledby="protectTitle">
  <div class="protect-head"><h2 id="protectTitle">Protezione CrowdSec</h2><small id="protectStamp" role="status">In attesa di dati</small></div>
  <div id="protectBody"></div>

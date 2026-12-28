@@ -34,10 +34,58 @@ def interactive():
 def p95(values):
     return round(sorted(values)[math.ceil(len(values)*.95)-1],1) if values else None
 
+METRICS = ('down','up','idle','dl','ul')
+# Exact peak and count. Bounded logarithmic bins, relative step 2% above 1.
+def add(hist,value):
+    if type(value) not in (int,float) or not 0<=value<=1000000:
+        return
+    key=str(0 if value<.01 else 1+round(math.log(value*100,1.02)))
+    hist[key]=hist.get(key,0)+1
+    hist['max']=max(hist.get('max',0),value)
+    hist['n']=hist.get('n',0)+1
+
+def summary(hist):
+    if not hist:return dict(n=0)
+    out=dict(n=hist['n'],peak=hist['max'])
+    seen=0
+    for i in sorted(int(k) for k in hist if k not in ('max','n')):
+        seen+=hist[str(i)]
+        for pct in (50,95,99):
+            key='p'+str(pct)
+            if key not in out and seen*100>=pct*hist['n']:
+                out[key]=round(min(hist['max'],0 if i==0 else .01*1.02**(i-1)),1)
+    return out
+
+def load_row(raw,legacy):
+    if not isinstance(raw,dict) or raw.get('p') not in PROFILES or type(raw.get('t'))!=int:return
+    row=dict(t=raw['t'],p=raw['p'],partial=legacy or raw.get('partial') is True)
+    for k in METRICS:
+        h=raw.get(k)
+        if legacy:
+            if not isinstance(h,list) or len(h)>120:return
+            row[k]={}
+            for v in h:add(row[k],v)
+        else:
+            if not isinstance(h,dict) or len(h)>940:return
+            if h:
+                if type(h.get('max')) not in (int,float) or not 0<=h['max']<=1000000:return
+                bins={i:n for i,n in h.items() if i not in ('max','n')}
+                if any(not i.isascii() or not i.isdecimal() or len(i)>3 or str(int(i))!=i or int(i)>932
+                       or type(n)!=int or not 1<=n<=1000000 for i,n in bins.items()):return
+                if not bins or type(h.get('n'))!=int or sum(bins.values())!=h['n']:return
+            row[k]=h
+    return row
+
+def hour_summary(row):
+    stats={k:summary(row[k]) for k in METRICS}
+    return dict(t=row['t'],p=row['p'],partial=row.get('partial',False),
+                down=stats['down'].get('peak'),up=stats['up'].get('peak'),
+                **{k:stats[k].get('p95') for k in ('idle','dl','ul')},stats=stats)
+
 class Quality:
     def __init__(self,root=ROOT):
         self.root=root
-        self.db=root/'quality-v1.json'
+        self.db=root/'quality-v2.json'
         self.rows={}
         self.last_save=0
         self.invalid=False
@@ -49,11 +97,16 @@ class Quality:
         self.stamp=0
         self.session()
         try:
-            rows=json.loads(self.db.read_text())
-            for row in rows:
-                if row['p'] in PROFILES and all(isinstance(row[k],list) and len(row[k])<=120 and all(type(v) in (float,int) and math.isfinite(v) and v>=0 for v in row[k]) for k in ('down','up','idle','dl','ul')) and type(row['t']) is int:
-                    self.rows[row['t'],row['p']]=row
-        except (OSError,TypeError,KeyError,ValueError):self.rows={}
+            legacy=not self.db.exists()
+            src=root/'quality-v1.json' if legacy else self.db
+            if src.exists():
+                if src.stat().st_size>16*1024*1024:raise ValueError()
+                rows=json.loads(src.read_bytes())
+                if not isinstance(rows,list) or len(rows)>900:raise ValueError()
+                for raw in rows:
+                    row=load_row(raw,legacy)
+                    if row:self.rows[row['t'],row['p']]=row
+        except (OSError,TypeError,KeyError,ValueError,RecursionError):self.invalid=True
 
     def session(self):
         self.since=time.monotonic()
@@ -87,9 +140,33 @@ class Quality:
     def baseline(self,now):
         # Il traffico sostenuto osservato è un riferimento, non la capacità della cella.
         hour=time.localtime(now).tm_hour
-        vals=[max(x['down']) for x in self.rows.values() if x['p']==self.profile
-              and 3600<=now-x['t']<=7*86400 and time.localtime(x['t']).tm_hour==hour and len(x['down'])>=6]
+        vals=[x['down']['max'] for x in self.rows.values() if x['p']==self.profile
+              and 3600<=now-x['t']<=7*86400 and time.localtime(x['t']).tm_hour==hour and x['down'].get('n',0)>=6 and not x.get('partial')]
         return round(statistics.median(vals)) if vals else None
+
+    def compare(self,now):
+        # Only complete hours in the same local time slot. Compare independent
+        # days, excluding partially imported data and low-traffic windows.
+        group={}
+        for (t,p),x in self.rows.items():
+            if (p not in ('b3','multi','b7') or x.get('partial') or
+                not 3600<=now-t<=7*86400 or time.localtime(t).tm_hour!=time.localtime(now).tm_hour or
+                x['down'].get('n',0)<30 or x['dl'].get('n',0)<30):
+                continue
+            day=time.strftime('%Y-%j',time.localtime(t))
+            group.setdefault(p,{})[day]=(summary(x['down'])['p95'],summary(x['dl'])['p95'])
+        stats={p:dict(days=len(days),rate=round(statistics.median(v[0] for v in days.values()),1),
+                      rtt=round(statistics.median(v[1] for v in days.values()),1)) for p,days in group.items()}
+        current=stats.get(self.profile)
+        options=[]
+        if current and current['days']>=2:
+            for p,d in stats.items():
+                if p==self.profile or d['days']<2:continue
+                if ((d['rate']>=1.15*current['rate'] and d['rtt']<=current['rtt'])
+                    or (d['rate']>=.97*current['rate'] and d['rtt']<=.75*current['rtt']
+                        and current['rtt']-d['rtt']>=15)):
+                    options.append((d['rate'],-d['rtt'],p))
+        return dict(profiles=stats,suggested=max(options)[2] if options else None)
 
     def observe(self,now,mono,loads,pings,excess,policy,call,remote,enabled,regulate=True):
         self.context(now)
@@ -99,13 +176,12 @@ class Quality:
         dl,ul=loads
         direction='idle' if max(loads)<2 else 'dl' if dl>=max(5,ul*4) else 'ul' if ul>=max(2,dl*4) else 'mixed'
         valid=excess is not None and all(x is not None for x in pings)
-        if not call and valid and direction!='mixed':
+        if call is False and valid and direction!='mixed':
             key=now//3600*3600,self.profile
-            row=self.rows.setdefault(key,dict(t=key[0],p=key[1],down=[],up=[],idle=[],dl=[],ul=[]))
+            row=self.rows.setdefault(key,dict(t=key[0],p=key[1],partial=False,**{k:{} for k in METRICS}))
             for k,val in [(direction,min(pings)),('down' if direction=='dl' else 'up' if direction=='ul' else '',dl if direction=='dl' else ul)]:
                 if k:
-                    row[k].append(val)
-                    del row[k][:-120]
+                    add(row[k],val)
         if now-self.last_save>=300 or now<self.last_save:
             self.rows={k:r for k,r in self.rows.items() if 0<=now-k[0]<=7*86400}
             try:
@@ -168,7 +244,6 @@ class Quality:
     def report(self,now,mono):
         items=sorted(self.rows.values(),key=lambda x:x['t'],reverse=True)
         return dict(profile=self.profile,preferred=self.preferred,observed=self.stamp,reason=self.reason,changed=self.at,
-                    ddns=self.ddns,slow=self.suspect,storage=not self.invalid,learned=self.baseline(now),
+                    comparison=self.compare(now),ddns=self.ddns,slow=self.suspect,storage=not self.invalid,learned=self.baseline(now),
                     quiet=bool(self.free_since and mono-self.free_since>=30),
-                    history=[dict(t=x['t'],p=x['p'],down=max(x['down'],default=None),up=max(x['up'],default=None),
-                                  idle=p95(x['idle']),dl=p95(x['dl']),ul=p95(x['ul'])) for x in items if 0<=now-x['t']<86400][:32])
+                    history=[hour_summary(x) for x in items if 0<=now-x['t']<86400][:32])

@@ -11,6 +11,7 @@ try {
  await page.addInitScript(()=>{ window.WebSocket=class{readyState=1;static OPEN=1;constructor(){setTimeout(()=>this.onopen?.(),20)}send(){}close(){}} });
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url()),p=u.pathname;
+  if(p==='/api/reliability'&&mode==='full')return r.fulfill({json:require('./reliability.cjs').report(Number(u.searchParams.get('days')))});
   if(p==='/api/security/protection'&&mode==='full')return r.fulfill({json:require('./protection.cjs').report()});
   const k=p,now=Date.now()/1000;
   if(u.host==='dashboard.example.org'&&mode==='full'){
@@ -50,7 +51,7 @@ try {
  await page.waitForTimeout(500);
  const nav=await page.locator('#nav button:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.view));
  console.log(mode,nav);
- assert.equal(nav.length,mode==='demo'?3:mode==='partial'?4:7);
+ assert.equal(nav.length,mode==='demo'?3:mode==='partial'?4:8);
  if(!live)assert.equal(await page.locator('#resetBtn:visible,#speedBtn:visible,#reconnectBtn:visible,.android-row:visible').count(),0);
  for(const width of [1280,768,390,320]){
    await page.setViewportSize({width,height:820});
@@ -60,6 +61,7 @@ try {
      await page.waitForTimeout(170);
      const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
      if(overflow>1)errors.push(name+'/'+width+':'+overflow);
+     if(name==='reliability')await require('./reliability.cjs').verify(page);
      if(name==='security')await require('./protection.cjs').verify(page);
      if(name==='telephone'){
        const phone=page.frameLocator('#telephoneFrame');

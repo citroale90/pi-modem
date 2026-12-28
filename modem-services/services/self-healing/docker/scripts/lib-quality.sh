@@ -39,6 +39,7 @@ try:
         d=json.loads(s.makefile('rb').readline(32768))
     ok=all(d[k] is True for k in ('ok','active','enabled','quiet','slow','storage')) and d['profile']==sys.argv[1]
     ok=ok and d['call'] is False and d['remote'] is False and d['ddns']=='sync' and 0<=d['age']<=12 and 0<=time.time()-d['observed']<=300
+    ok=ok and d.get('comparison',{}).get('suggested')=={'b7':'multi','multi':'b3'}[sys.argv[1]]
 except Exception:ok=False
 sys.exit(0 if ok else 1)
 PY

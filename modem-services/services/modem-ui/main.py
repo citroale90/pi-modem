@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import reliability
 import contextlib
 import json
 from http.client import HTTPException as HTTPClientError
@@ -186,6 +187,7 @@ async def _poll_and_push():
             except Exception:
                 log.exception('Monitoraggio radio temporaneamente non disponibile')
             snap["speed_running"] = speedtest_source.status().get("running") is True
+            if live: reliability.tick(snap.get('point'),live_radio.sample)
             payload = {"type": "modem", "data": snap}
             async def push(ws):
                 try:
@@ -235,7 +237,7 @@ def android_app():
         raise HTTPException(404, "APK non installato")
     return FileResponse(apk,
                         media_type="application/vnd.android.package-archive",
-                        filename="Pi-Modem-1.8.0.apk")
+                        filename="Pi-Modem-1.9.0.apk")
 
 
 @app.get("/api/radio/day")
@@ -278,6 +280,14 @@ async def api_system():
 @app.get("/api/self-healing")
 async def api_self_healing(tail: int = 18):
     return await self_healing_source.snapshot(tail)
+
+
+@app.get("/api/reliability")
+def connection_reliability(days: int = 1):
+    from fastapi.responses import JSONResponse
+    if days not in (1, 7, 30):
+        raise HTTPException(status_code=422, detail="Periodo non valido")
+    return JSONResponse(reliability.report(days), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/security/protection")
@@ -351,7 +361,7 @@ def sms_alerts(request: Request):
 
 @app.get("/api/android/version")
 def android_version():
-    return {"version":"1.8.0","code":180}
+    return {"version":"1.9.0","code":190}
 
 @app.get("/api/sms/unread")
 def unread_total():

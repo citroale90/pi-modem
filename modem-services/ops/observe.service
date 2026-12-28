@@ -1,0 +1,11 @@
+[Unit]
+Description=Pi Modem | Telemetria locale in sola lettura
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -IB "%h/Docker/modem-services/ops/observe.py"
+NoNewPrivileges=yes
+UMask=0077
+Restart=on-failure
+RestartSec=30s
+[Install]
+WantedBy=default.target

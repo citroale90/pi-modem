@@ -183,7 +183,7 @@ remediate_level1() {
 
     case "${tipo}" in
         container_running|container_healthy)
-            log "INFO" "[L1] ${target}: attendo autoheal / prossimo campione; nessun restart diretto"
+            log "INFO" "[L1] ${target}: attendo il prossimo campione; nessun restart diretto"
             ;;
 
         tcp_port)
@@ -208,7 +208,7 @@ remediate_level1() {
             ;;
 
         http_endpoint)
-            log "INFO" "[L1] ${check_name}: endpoint HTTP KO; attendo autoheal / conferma"
+            log "INFO" "[L1] ${check_name}: endpoint HTTP KO; attendo conferma"
             ;;
     esac
 }
@@ -295,12 +295,19 @@ remediate_level2() {
             continue
         fi
         sh_can_act || break
+        # Reserve even when the runtime times out. A late restart is possible.
+        if [[ -f /run/pdm-report/updating ]] && find /run/pdm-report/updating -mmin -15 | grep -q .; then
+            log INFO "[L2] $svc: manutenzione in corso"
+            continue
+        fi
+        set_restart_cooldown "$svc" || continue
         SH_ACTIONS_THIS_CYCLE=$((${SH_ACTIONS_THIS_CYCLE:-0}+1))
         L2_ATTEMPTED=true
         log "WARN" "[L2] Restart ${svc}"
         if timeout -k 2 "${DOCKER_ACTION_TIMEOUT_SECONDS:-45}" docker restart "${svc}" >>"${LOG_FILE}" 2>&1; then
-            set_restart_cooldown "${svc}"
+            pdm_observe_restart "$svc" pending
         else
+            pdm_observe_restart "$svc" failed
             log "ERROR" "[L2] Restart ${svc} fallito"
         fi
     done
@@ -529,7 +536,7 @@ escalate() {
             l1_count="$(state_record_failure "${check_name}-l1" "${LEVEL1_WINDOW_MINUTES}")"
 
             if [ "${l1_count}" -ge "${L1_NOTIFY_FROM_ATTEMPT:-2}" ]; then
-                notify "warning" "${check_name}" "Check fallito (L1 ${l1_count}/${LEVEL1_MAX_ATTEMPTS}); remediation soft / autoheal."
+                notify "warning" "${check_name}" "Check fallito (L1 ${l1_count}/${LEVEL1_MAX_ATTEMPTS}); verifica locale."
             else
                 log "WARN" "[${check_name}] Primo fallimento: solo osservazione"
             fi
@@ -604,4 +611,9 @@ escalation_reset_all() {
         "${STATE_DIR}/manual-notified.${check_name}" \
         "${STATE_DIR}/notify-log.${check_name}" \
         "${STATE_DIR}/notify-debounce.${check_name}"
+}
+
+pdm_observe_restart() {
+    [[ -d /run/pdm-report ]] || return 0
+    timeout -k 1 3 python3 -IB "$SCRIPT_DIR/service_observe.py" "$1" "$2" || :
 }

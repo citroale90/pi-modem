@@ -1,7 +1,7 @@
 'use strict';
 const enabled = profile => !profile || window.PDM.profiles.includes(profile);
 const moduleFor = {
-  services:'management', docker:'management', stats:'management', security:'security',
+  services:'management', docker:'management', stats:'management', reliability:'management', security:'security',
   selfHealing:'recovery', smsStatus:'sms', speed:'modem', speedHistory:'modem',
   sms:'sms', telephone:'voice'
 };
@@ -10,7 +10,7 @@ const moduleFor = {
     for(const node of document.querySelectorAll(selector))
       (card ? node.closest('article') || node : node).setAttribute('data-inactive','');
   }
-  for(const name of ['docker','security','sms','telephone']){
+  for(const name of ['docker','security','reliability','sms','telephone']){
     if(!enabled(moduleFor[name])) omit('[data-view="'+name+'"],#'+name);
   }
   if(!enabled('management')) omit('#ovDocker,#criticalServices',true);

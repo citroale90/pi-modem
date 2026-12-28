@@ -1,0 +1,8 @@
+[Unit]
+Description=Watchdog Duo | Refresh local snapshot
+[Timer]
+OnBootSec=15
+OnUnitActiveSec=15
+AccuracySec=1
+[Install]
+WantedBy=timers.target
