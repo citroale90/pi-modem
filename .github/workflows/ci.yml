@@ -15,6 +15,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Match the validated Compose plugin
+        uses: docker/setup-compose-action@2fe291b7677a45ee1269ec56a42604c143505e7e # v1
+        with:
+          version: v5.8.1
       - run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"

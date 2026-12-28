@@ -25,6 +25,8 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 Use Linux, Git and Docker with a recent Compose plugin. The [default demo](docs/assets/demo.png) builds inside a container and needs internet access on first use. Tested with Compose 5.8.1 on ARM64 using Podman’s compatible API.
 
+Use Compose **5.8.1** to match CI. In testing, version 2.38.2 required credentials even for disabled services. Upgrade the plugin before configuring additional modules if this happens.
+
 ```sh
 git clone https://github.com/citroale90/pi-modem.git
 cd pi-modem/modem-services

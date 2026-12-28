@@ -27,6 +27,8 @@ La schermata mostra moduli facoltativi con dati di esempio. [Al primo avvio](doc
 
 Servono Linux, Git e Docker con il plugin Compose recente. Il primo avvio scarica le dipendenze e compila il pannello nel container. Puoi provare la demo senza SIM. La configurazione è stata verificata con Docker Compose 5.8.1 su ARM64 tramite il socket compatibile di Podman.
 
+Usa il plugin Compose **5.8.1**, come nei test automatici. Con la 2.38.2 il controllo del file di esempio ha richiesto le credenziali anche per servizi disattivati. In questo caso aggiorna Compose prima di configurare i moduli.
+
 ```sh
 git clone https://github.com/citroale90/pi-modem.git
 cd pi-modem/modem-services

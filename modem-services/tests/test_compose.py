@@ -81,6 +81,19 @@ class Compose(unittest.TestCase):
                             for v in ui["volumes"] if v["type"] == "bind"))
         self.assertEqual(ui["devices"][0]["source"], "/dev/null")
 
+    def test_required_settings_for_enabled_profiles(self):
+        for flag, required in (("FIREWALL","PDM_BOUNCER_KEY"),
+                               ("AUTHENTIK_DATABASE","PDM_PG_PASSWORD"),
+                               ("NETBIRD_RELAY","PDM_RELAY_SECRET")):
+            with self.subTest(flag=flag):
+                env={k:os.environ[k] for k in ("PATH","HOME") if k in os.environ}
+                result=sp.run(["docker","compose","--env-file",".env.example",
+                               "-f","docker-compose.yml","config","--quiet"],
+                              cwd=ROOT,env={**env,flag:"1","PDM_RELAY_HOST":"relay.example.org"},
+                              capture_output=True,text=True)
+                self.assertNotEqual(result.returncode,0)
+                self.assertIn(required,result.stderr)
+
     def test_report_mount_and_recovery_ownership(self):
         services=self.render(SELF_HEALING="1",AUTOHEAL="1",PDM_RECOVERY_AUTOHEAL="true")
         for name in ("modem-ui","self-healing"):
