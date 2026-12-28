@@ -1,0 +1,25 @@
+{
+	admin 127.0.0.1:2019
+	auto_https disable_redirects
+	order crowdsec first
+	crowdsec {
+		api_url http://127.0.0.1:18088
+		import /config/crowdsec/web.caddy
+		ticker_interval 5s
+	}
+}
+https://{$PDM_HOST} {
+	bind {$PDM_TLS_BIND}
+	tls /etc/pi-modem/tls/cert.pem /etc/pi-modem/tls/key.pem
+	log {
+		output file /var/log/caddy/access.log
+		format json
+	}
+	crowdsec
+	handle_path /telefono/* {
+		reverse_proxy {$PDM_VOICE_TARGET:127.0.0.1:1}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:{$PDM_HTTP_PORT:8900}
+	}
+}

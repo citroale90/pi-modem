@@ -1,0 +1,19 @@
+# The image entrypoint renders these variables inside the container.
+mode: iptables
+api_url: "${CROWDSEC_API_URL}"
+api_key: "${CROWDSEC_API_KEY}"
+update_frequency: 10s
+log_mode: stdout
+log_level: info
+insecure_skip_verify: false
+disable_ipv6: false
+deny_action: DROP
+deny_log: false
+supported_decisions_types: [ban]
+blacklists_ipv4: crowdsec-blacklists
+blacklists_ipv6: crowdsec6-blacklists
+ipset_type: nethash
+iptables_chains: [INPUT, FORWARD]
+iptables_add_rule_comments: true
+prometheus:
+  enabled: false

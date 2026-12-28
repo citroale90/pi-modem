@@ -63,7 +63,7 @@ Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) 
 - Tieni `COMPOSE_PROFILES=pdm-managed`. I [20 interruttori](../../README.md#scegli-i-moduli) hanno tre stati. Lascia vuoti i servizi mai configurati. Imposta `1` per avviare, `0` per fermare e rimuovere un container già installato. Svuotare la riga lascia in esecuzione un eventuale container esistente.
 - `docker compose config --services` elenca anche i servizi con scala zero. `docker compose ps` mostra quelli attivi. Per esempio, modifica `TERMIX=1` in `TERMIX=0` e usa `docker compose up -d` per spegnere Termix conservando i volumi.
 - Imposta nomi, titoli e permessi come indicato nella [guida al catalogo](../../README.md#personalizza-un-servizio-una-sola-volta). Controlla prima le sonde con `PDM_ACTIONS=false`, `PDM_AUTOHEAL=false` e `PDM_HEAL_ACTIONS=false`.
-- Per compilare la variante personalizzata di Caddy puoi usare [l’override facoltativo](../../modem-services/examples/override.caddy-build.yaml) con `docker compose -f docker-compose.yml -f examples/override.caddy-build.yaml up -d --build caddy`. La configurazione standard e HTTPS funzionano con il solo Compose principale.
+- Il Compose principale compila Caddy con il modulo CrowdSec. Il precedente override è ridondante. Per aggiornare un’installazione esistente usa `docker compose build caddy`, controlla il piano e ricrea il proxy nella finestra di manutenzione. Segui la [guida CrowdSec](../../modem-services/crowdsec/README.md) per configurare il filtro e provare il ripristino.
 
 ## Migrazione
 

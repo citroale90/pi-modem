@@ -65,7 +65,7 @@ Il pannello e il supervisore ricevono la stessa selezione. Compose può ricrearl
 | `SMS` | Imposta `PDM_QMI` sul dispositivo corretto. Il raccoglitore conserva gli SMS sul modem se `PDM_SMS_PURGE=false`. |
 | `TELEPHONE` | SIM8200 M44A predisposto per voce, ADB autorizzato, audio e proxy per `/telefono/`. |
 | `CADDY` | [Proxy locale](http://127.0.0.1:8899) con instradamento telefonico quando `TELEPHONE=1`. Per HTTPS segui [Android](android/README.md). |
-| `CROWDSEC`, `FIREWALL` | Log Caddy, CrowdSec e chiave del bouncer. Il bouncer modifica il firewall dell’host. |
+| `CROWDSEC`, `FIREWALL` | [Protezione web e firewall](modem-services/crowdsec/README.md) con identità separate. Caddy include il modulo di default. Il filtro si attiva nei siti configurati. |
 | `SELF_HEALING`, `AUTOHEAL` | Servizi indipendenti. Controlla `PDM_SOCKET`. Riparazioni e adesione ad Autoheal richiedono un consenso separato. |
 | `ROUTER` | DHCP e NAT su LAN dedicata. Leggi i requisiti sotto prima della conferma. |
 | `DDNS` | Richiede `local/ddns.json` con dati privati. |
@@ -106,7 +106,7 @@ Per modifiche a porte, immagini o volumi puoi usare un override Compose locale. 
 
 `docker compose logs --tail 50 modem-ui` mostra gli ultimi log. `docker compose down` ferma il progetto conservando i volumi. Evita `-v` se vuoi mantenere i dati. Per aggiornare le immagini compilate localmente usa `docker compose up -d --build` dopo aver controllato il piano.
 
-Per i soli test di sviluppo servono Python 3 e awk. Da `modem-services` esegui `python3 -B -m unittest discover -s tests`. I test di rendering usano il client Compose, quando disponibile. Mantieni privati `.env`, `local/`, chiavi Android e backup dei volumi. [Guida e migrazione](docs/it/GUIDA.md).
+Per i test di sviluppo servono Python 3.11 o successivo, PyYAML e awk. Da `modem-services` esegui `python3 -B -m unittest discover -s tests`. I test di rendering usano il client Compose, quando disponibile. Mantieni privati `.env`, `local/`, chiavi Android e backup dei volumi. [Guida e migrazione](docs/it/GUIDA.md).
 
 Codice distribuito con [GNU GPL v3](LICENSE).
 

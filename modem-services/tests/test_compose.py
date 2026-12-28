@@ -105,3 +105,15 @@ class Compose(unittest.TestCase):
             env = services["modem-ui"]["environment"]
             self.assertEqual("termix" in table(**env), state == "1")
             self.assertEqual(env["PDM_NAME_TERMIX"], services["termix"]["container_name"])
+
+    def test_caddy_and_crowdsec(self):
+        services = self.render(CADDY="1")
+        self.assertIn("build", services["caddy"])
+        self.assertNotIn("crowdsec", services)
+        self.assertNotIn("CROWDSEC_API_KEY", services["caddy"]["environment"])
+        services = self.render(CADDY="1", CROWDSEC="1", FIREWALL="1", PDM_BOUNCER_KEY="fixture")
+        wall = services["crowdsec-firewall-bouncer"]
+        self.assertEqual(wall["environment"]["CROWDSEC_API_KEY"], "fixture")
+        self.assertNotIn("CROWDSEC_API_KEY", services["caddy"]["environment"])
+        self.assertTrue(any(v["target"] == "/config/crowdsec-firewall-bouncer.yaml" and
+                            v["read_only"] for v in wall["volumes"]))

@@ -1,0 +1,32 @@
+# Copy to local/crowdsec.yaml. No credentials in this file.
+schema: 1
+engine: docker
+containers:
+  api: pdm-crowdsec
+  proxy: pdm-caddy
+  firewall: pdm-crowdsec-firewall-bouncer
+  client: pdm-modem-ui
+web:
+  scenarios: [crowdsecurity/http-crawl-non_statics]
+  window: 24h
+  durations: [5m, 30m, 2h, 24h]
+  fallback: 30m
+  identity: pdm-web
+  key_file: /config/crowdsec/web.caddy
+  minimum_handlers: 1
+  require_appsec: false
+firewall:
+  identity: pdm-firewall
+  chains: [INPUT, FORWARD]
+mail:
+  enabled: false
+  hostname: cloud.example.org
+  parser: pdm-mail-avatar
+notifications:
+  enabled: false
+  name: pdm_ntfy
+  file: pdm-ntfy.yaml
+  hostname: push.example.org
+  title: CrowdSec
+  wait: 10s
+  batch: 10

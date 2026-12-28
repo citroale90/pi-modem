@@ -44,3 +44,12 @@ password
 *.env.local
 *.bak
 *.dump
+
+# Operator files and runtime state. Never stage credentials or configuration snapshots.
+/modem-services/crowdsec/*.private.*
+/modem-services/crowdsec/policy.yaml
+/modem-services/services/caddy/caddy_config/
+/modem-services/services/crowdsec/config/
+/modem-services/services/crowdsec/bouncer/config/
+**/autosave.json
+**/crowdsec-key.caddy

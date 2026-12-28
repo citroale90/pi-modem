@@ -60,7 +60,7 @@ Changing the selection can recreate the dashboard and supervisor so they read th
 | `MODEM_UI` | Demo by default. Set `PDM_DBUS` to the system bus for live monitoring. |
 | `SMS`, `TELEPHONE`, `CADDY` | QMI device, voice-ready modem and a proxy for `/telefono/`. Included proxy defaults to loopback. |
 | `SELF_HEALING`, `AUTOHEAL` | Set `PDM_SOCKET` for the engine. Recovery actions and Autoheal labels are separate opt-ins. |
-| `CROWDSEC`, `FIREWALL` | Caddy access logs, CrowdSec and a registered firewall bouncer key. |
+| `CROWDSEC`, `FIREWALL` | [Web and firewall protection](modem-services/crowdsec/README.en.md) with separate identities. Caddy includes the module by default. Filtering is enabled per site. |
 | `ROUTER`, `DDNS` | DHCP and NAT need a dedicated LAN, IPv4 forwarding, configured gateway and explicit confirmation. DDNS uses `local/ddns.json`. |
 | `AUTHENTIK`, `AUTHENTIK_DATABASE`, `AUTHENTIK_WORKER` | The database and worker follow Authentik by default. Set distinct database and application secrets. |
 | `NETBIRD`, `NETBIRD_DASHBOARD` | The dashboard follows the server. Provide `local/netbird.yaml`, OIDC and DNS. |
@@ -85,6 +85,6 @@ Recovery, manual commands, Autoheal and SMS removal each have their own opt-in. 
 
 Use a private HTTPS hostname with a trusted certificate on port 443. Set `PDM_HOST` to the bare lowercase DNS name and set `TELEPHONE=1` and `SMS=1`. Set the local dialing prefix with `PDM_PREFIX`. The optional STUN service uses the same hostname and `PDM_STUN_PORT`. From the repository root run `./android/build.sh` with JDK 17, Android SDK 36, Build Tools 35.0.0, OpenSSL and zip. Store the generated signing key and password securely. From version 1.4.0, use **Impostazioni → Dominio del server** to change the DNS name on the phone. Build with `PDM_HOST=localhost ./android/build.sh` to prompt at first launch. Changing servers requires opting in again to notifications and contact sync.
 
-From `modem-services`, run `python3 -B -m unittest discover -s tests` for offline configuration tests. Hardware voice, provider integration and private routing require checks on your installation.
+With Python 3.11+, PyYAML and awk, run the following from `modem-services`. Use `python3 -B -m unittest discover -s tests` for offline configuration tests. Hardware voice, provider integration and private routing require checks on your installation.
 
 To test both interfaces with simulated data, install Playwright and Chrome and run `node android/tests/matrix.cjs` and `node modem-services/tests/dashboard.cjs` with Node.js. The dashboard check covers demo, full and partial configurations.

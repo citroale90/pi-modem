@@ -1,0 +1,18 @@
+# Le anteprime di Mail hanno nomi diversi per ogni mittente.
+# Il parser HTTP del Hub le considera dinamiche perché non hanno estensione immagine.
+# Riclassifica solo le letture di avatar con indirizzo codificato e senza query.
+# Il 204 indica una risposta senza contenuto per un avatar mancante.
+# Nessuna whitelist. Percorso, codice, nome del file e controlli AppSec restano intatti.
+name: local/PARSER_NAME
+description: "Nextcloud Mail su HOSTNAME, avatar caricati o interrotti"
+filter: >-
+  evt.Parsed.program == 'caddy' &&
+  evt.Meta.log_type == 'http_access-log' &&
+  evt.Meta.target_fqdn == 'HOSTNAME' &&
+  evt.Parsed.verb == 'GET' &&
+  evt.Meta.http_status in ['200', '204', '304', '499'] &&
+  evt.Parsed.static_ressource == 'false' &&
+  evt.Unmarshaled.caddy.request.uri matches '^/apps/mail/api/avatars/url/[A-Za-z0-9_+-]+([.][A-Za-z0-9_+-]+)*%40[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,63}$'
+statics:
+  - parsed: static_ressource
+    value: 'true'

@@ -60,7 +60,7 @@ Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure p
 
 Keep `COMPOSE_PROFILES=pdm-managed`. Leave unused [services](../../README.en.md#choose-a-deployment) blank. Set a service to `1` to run it and `0` to stop it. Clearing an existing setting can leave its container running. Use `docker compose up -d` after each change. `docker compose config --services` also lists zero-scale services. `docker compose ps` shows running containers.
 
-Use [catalog settings](../../README.en.md#customize-the-service-list) for names, probes and permissions. Start with `PDM_ACTIONS=false`, `PDM_AUTOHEAL=false` and `PDM_HEAL_ACTIONS=false`. For an optional custom Caddy build use [the build override](../../modem-services/examples/override.caddy-build.yaml). Standard deployments including private TLS use the single main Compose file.
+Use [catalog settings](../../README.en.md#customize-the-service-list) for names, probes and permissions. Start with `PDM_ACTIONS=false`, `PDM_AUTOHEAL=false` and `PDM_HEAL_ACTIONS=false`. The main Compose file builds Caddy with CrowdSec included. The previous override is redundant. On upgrades run `docker compose build caddy`, review the plan and recreate the proxy during maintenance. See the [CrowdSec guide](../../modem-services/crowdsec/README.en.md) for per-site filtering and recovery.
 
 ## Migration
 
