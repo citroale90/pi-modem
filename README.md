@@ -6,7 +6,7 @@ Console per Raspberry Pi e **SIMCom SIM8200 M44A**. Riunisce stato LTE/5G, stori
 
 **[Apri la demo interattiva](https://citroale90.github.io/pi-modem/)** · [Installazione locale](#prova-il-pannello)
 
-Prova Panoramica, Connessione e Diagnostica dal browser. I dati sono simulati e si aggiornano ogni cinque secondi. La demo non contatta il modem e non esegue speedtest, chiamate o invii di SMS.
+La demo si apre in inglese. Scegli **IT** accanto al tema per passare all’italiano. Esplora le otto sezioni, prova uno speedtest simulato, apri il dettaglio di una sorgente CrowdSec, ferma un container di esempio o rispondi a una chiamata simulata. Azioni e messaggi rimangono nella scheda. La demo non accede al modem, alla rete cellulare o al microfono. Ricaricando la pagina si azzera la simulazione. Il browser conserva lingua, tema e misure simulate delle antenne.
 
 <a href="docs/assets/overview.png">
   <picture>

@@ -31,7 +31,7 @@ async function main() {
       url = new URL('http://127.0.0.1:' + server.address().port + prefix);
     }
     browser = await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
-    const page = await browser.newPage({reducedMotion:'reduce', serviceWorkers:'block'});
+    const page = await browser.newPage({locale:'it-IT',reducedMotion:'reduce', serviceWorkers:'block'});
     page.setDefaultTimeout(9000);
     const errors = [];
     let requests = 0;
@@ -53,10 +53,18 @@ async function main() {
       await page.goto(url.href, {timeout:30000});
       await page.waitForFunction(()=>document.querySelector('#meterLTE b')?.textContent?.includes('-'));
       const nav = await page.locator('#nav button:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.view));
-      assert.deepEqual(nav,['overview','connection','diagnostics']);
+      assert.deepEqual(nav,['overview','connection','docker','security','reliability','diagnostics','sms','telephone']);
       assert.match(await page.locator('h1').innerText(),/Demo/);
-      assert.equal(await page.locator('#liveText').innerText(),'Dati simulati');
-      assert.equal(await page.evaluate(()=>window.PDM.live || window.PDM.actions),false);
+      assert.equal(await page.locator('#languageSelect').inputValue(),'en');
+      assert.equal(await page.locator('#liveText').innerText(),'Simulated data');
+      const view=async name=>{
+        await page.locator('#nav [data-view="'+name+'"]').click();
+        await page.locator('#'+name).waitFor();
+      };
+      page.on('dialog',d=>d.accept());
+      const phone=page.frameLocator('#telephoneFrame');
+      await view('telephone');
+      await phone.locator('#history .row').first().waitFor();
       const initial = await page.evaluate(()=>state.modem.ts);
       const initialRequests = requests;
       await page.context().setOffline(true);
@@ -64,8 +72,7 @@ async function main() {
         await page.setViewportSize({width,height:844});
         await page.locator('#themeSwitch').click();
         for (const tab of nav) {
-          await page.locator('#nav [data-view="'+tab+'"]').click();
-          await page.locator('#'+tab).waitFor({state:'visible'});
+          await view(tab);
           if (tab==='overview') {
             for(const metric of ['snr','rsrp']){
               await page.locator('[data-metric="'+metric+'"]').first().click();
@@ -81,21 +88,66 @@ async function main() {
               assert.ok(await area.evaluate(el=>document.activeElement===el));
             }
             await page.locator('#dayMetric').selectOption('rsrq');
-            await page.waitForFunction(()=>document.querySelector('#dayNote').textContent.includes('campionati'));
+            await page.waitForFunction(()=>document.querySelector('#dayNote').textContent.includes('sampled'));
             assert.match(await page.locator('#interfaces').innerText(),/192\.0\.2\.10/);
-          } else {
-            assert.match(await page.locator('#healthChecks').innerText(),/simulati/);
+          } else if(tab==='telephone'){
+            assert.ok(await phone.locator('body').evaluate(n=>n.scrollWidth<=innerWidth+1),'Phone overflow '+width);
           }
-          assert.equal(await page.locator('#speedBtn:visible,#resetBtn:visible,#reconnectBtn:visible,#sqmSwitch:visible').count(),0);
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),tab+'/'+width);
-          if(process.env.PREVIEW_DIR && (width===1280||width===390)){
+          if(process.env.PREVIEW_DIR&&(width===1280||width===390)){
             await page.evaluate(()=>window.scrollTo(0,0));
-            await page.waitForTimeout(300);
-            await page.screenshot({path:path.join(process.env.PREVIEW_DIR,tab+width+'.png'),fullPage:true});
+            await page.screenshot({path:path.join(process.env.PREVIEW_DIR,tab+width+'.png')});
           }
         }
         console.log('OK',width,'px',nav.join(', '));
       }
+      await page.setViewportSize({width:1280,height:855});
+      await view('docker');
+      await page.waitForFunction(()=>document.querySelectorAll('#dockerRows tr').length===10);
+      await page.fill('#dockerSearch','caddy');
+      await page.click('[data-log="caddy"]');
+      await page.locator('#modalBody pre').waitFor();
+      await page.click('#modalClose');
+      await page.click('[data-stop="caddy"]');
+      await page.click('[data-start="caddy"]');
+      await page.locator('[data-stop="caddy"]').waitFor();
+      await view('security');
+      await page.locator('#sourceDirectoryRows [data-security-source]').first().click();
+      await page.locator('#sourceTimeline li').first().waitFor();
+      await page.click('#sourceTimelineMore');
+      assert.equal(await page.locator('#sourceTimeline li').count(),30);
+      if(process.env.PREVIEW_DIR)fs.writeFileSync(path.join(process.env.PREVIEW_DIR,'source.txt'),await page.locator('#sourceProfileBody').innerText());
+      await page.keyboard.press('Escape');
+      await page.selectOption('#sourceCountry','DE');
+      await page.waitForFunction(()=>document.querySelectorAll('#sourceDirectoryRows [data-security-source]').length===1);
+      await view('reliability');
+      await page.click('[data-days="7"]');
+      await page.waitForFunction(()=>document.querySelector('#relCount').textContent==='7');
+      await view('diagnostics');
+      await page.locator('#core-3 progress').waitFor();
+      await page.locator('#imsGrid').filter({hasText:'Available'}).waitFor();
+      await view('sms');
+      await page.locator('.sms-thread').first().click();
+      await page.fill('#smsReplyText','Network <test> / Rete');
+      await page.click('#smsReplyBtn');
+      await page.locator('.sms-msg.out').filter({hasText:'Network <test> / Rete'}).waitFor();
+      await page.click('#smsCallBtn');
+      await phone.locator('#dial').click();
+      await phone.locator('#mute').click();
+      await phone.locator('#hangup').click();
+      await phone.locator('#incoming').click();
+      await phone.locator('#answer').click();
+      await phone.locator('#hangup').click();
+      await view('connection');
+      await page.click('#sqmSwitch');
+      await page.waitForFunction(()=>document.querySelector('#sqmSwitch').getAttribute('aria-checked')==='false');
+      await page.click('#sqmSwitch');
+      await page.waitForFunction(()=>document.querySelector('#sqmSwitch').getAttribute('aria-checked')==='true');
+      await page.click('#speedBtn');
+      await page.waitForFunction(()=>state.speed?.live?.phase==='download');
+      await page.waitForFunction(()=>state.speed?.live?.phase==='upload');
+      await page.waitForFunction(()=>!state.speed.running && state.speedHistory.length===13);
+      console.log('OK simulated speed test, CAKE, service stop/start, source profile and filters, reliability, CPU, SMS and calls');
       await page.waitForFunction(ts=>state.modem.ts>ts,initial);
       assert.equal(await page.evaluate(()=>{
         const h=state.history;
@@ -104,12 +156,27 @@ async function main() {
           && PDM.preview.read('/api/history?since=0').reset;
       }),true);
       assert.equal(requests,initialRequests);
+      await page.context().setOffline(false);
+      await page.selectOption('#languageSelect','it');
+      await page.locator('html[lang=it] #connection.active').waitFor();
+      await page.locator('#liveText').filter({hasText:'Dati simulati'}).waitFor();
+      await page.goto(url.href);
+      await page.locator('html[lang=it] #overview.active').waitFor();
+      await page.setViewportSize({width:360,height:800});
+      for(const tab of nav){
+        await view(tab);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),'it '+tab);
+      }
+      await phone.locator('#incoming').filter({hasText:'Simula'}).waitFor();
+      await page.selectOption('#languageSelect','en');
+      await page.locator('html[lang=en] #telephone.active').waitFor();
+      await phone.locator('#incoming').filter({hasText:'Simulate'}).waitFor();
       assert.deepEqual(errors,[]);
-      console.log('OK',requests,'static requests, offline updates, no API or WebSocket');
+      console.log('OK',requests,'static requests, language preference, offline updates, no API or WebSocket');
     } finally { if(errors.length)console.error(errors.slice(0,6)); }
   } finally {
     if(browser) await browser.close();
     if(server) server.close();
   }
 }
-main().catch(e=>{console.error(e.message.slice(0,420)); process.exitCode=1;});
+main().catch(e=>{console.error(e.stack.slice(0,640)); process.exitCode=1;});

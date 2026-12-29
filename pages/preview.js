@@ -6,6 +6,7 @@
   const period = 5;
   const limit = fixtures.points.length;
   const tick = () => Math.floor((Date.now() / 1000 - start) / period);
+  const model = createDemo(start, fixtures);
   let timer;
 
   function point(index) {
@@ -22,8 +23,11 @@
       }
     }
     sample.radio.updated_at = row.ts;
+    Object.assign(sample.status, {modes:'LTE + NR NSA',primary_port:'cdc-wdm0',ports:['wwan0','cdc-wdm0','ttyUSB0'],
+      drivers:['qmi_wwan','option'],plugin:'generic',manufacturer:'Example',model:'Demo 5G',
+      model_note:'Demo',chipset:'5G NR',revision:'DEMO-1.0',power:'on'});
     return {...sample, ts: row.ts, point: row, history_limit: limit,
-      ui_uptime: row.ts - start, monitor: {}, link_events: {}, speed_running: false};
+      ...model.status()};
   }
 
   function read(path) {
@@ -31,7 +35,14 @@
     const now = tick();
     switch (url.pathname) {
       case '/api/status': return snapshot();
-      case '/api/network': return structuredClone(fixtures.network);
+      case '/api/network': {
+        const network = structuredClone(fixtures.network);
+        for (const [i,link] of network.interfaces.entries()) {
+          link.rx_bytes += now * (i ? 254000 : 1280000);
+          link.tx_bytes += now * (i ? 1280000 : 254000);
+        }
+        return network;
+      }
       case '/api/system': return {...fixtures.system, uptime_seconds: fixtures.system.uptime_seconds + now * period};
       case '/api/history': {
         const since = url.searchParams.get('since');
@@ -48,7 +59,7 @@
         for (const row of day.points) row.ts += delta;
         return day;
       }
-      default: throw new Error('Unsupported request in demo');
+      default: return structuredClone(model.api(url));
     }
   }
 
@@ -59,23 +70,14 @@
     }, period * 1000);
   }
 
-  // The actual speed test needs a live modem. Show the bands and link to signal history instead.
-  const jump = document.querySelector('[data-jump=".speed-panel"]');
-  jump.dataset.jump = '.radio-trends';
-  jump.textContent = 'Segnale';
-  const tile = document.querySelector('#connSpeed').parentElement;
-  tile.querySelector('small').textContent = 'Bande';
-  const bands = tile.querySelector('b');
-  bands.removeAttribute('id');
-  bands.textContent = fixtures.sample.status.bands.join(' · ');
-  const caption = tile.querySelector('span');
-  caption.removeAttribute('id');
-  caption.textContent = 'LTE e 5G';
-  for (const el of document.querySelectorAll('.nr-split, .nr-caption, .link-cards')) {
-    el.setAttribute('data-inactive','');
-  }
-  document.querySelector('#outages').closest('article').setAttribute('data-inactive','');
-
-  window.PDM = {profiles: [], live: false, actions: false, sqm: false, mimo: false,
-    apk: false, wan: 'wwan0', lan: 'eth0', preview: {read, subscribe}};
+  // The dashboard also has HTTP paths outside get() for commands, live radio and RX.
+  // Route all of them locally. connect-src 'none' is a second, independent barrier.
+  window.fetch = async (path,options={})=>{
+    const url = new URL(path,location.href);
+    const data = model.api(url, options.body ? JSON.parse(options.body) : {}, options.method);
+    return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}});
+  };
+  window.PDM = {profiles:['modem','management','security','recovery','sms','voice','firewall'],
+    live:true, actions:true, sqm:true, mimo:true, apk:false, prefix:'+1',
+    wan:'wwan0', lan:'eth0', preview:{read,subscribe}};
 })();

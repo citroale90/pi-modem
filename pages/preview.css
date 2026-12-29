@@ -1,0 +1,6 @@
+.shell>header .pdw-language{position:relative;display:inline-flex;gap:7px;align-items:center;justify-content:center;height:36px;padding:0 10px;flex-shrink:0;white-space:nowrap;border:1px solid var(--line);border-radius:10px;background:var(--card);font:600 12px system-ui,sans-serif}
+.pdw-language::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
+.pdw-language:focus-within{outline:2px solid currentColor}
+.pdw-language select{position:absolute;inset:0;width:100%;height:100%;min-width:0;opacity:0;cursor:pointer;font-size:16px}
+@media(max-width:620px){.shell>header .live{display:none}.shell>header .pdw-language{margin-left:auto}.shell>header{gap:7px}}
+@media(max-width:380px){.shell>header .brand .logo{display:none}.shell>header .pdw-language{padding:0 7px}}
