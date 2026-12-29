@@ -21,6 +21,15 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 [WAN status and traffic control](docs/en/GUIDE.md#wan-status-and-traffic-control) · The new example keeps download uncapped and adjusts upload only when latency rises under load.
 
+## Hardware setup
+
+In this build, the Raspberry Pi 5 sits at the base of the stack. Brass standoffs separate the boards and coaxial cables connect the modem to the antennas on the top plate.
+
+<p align="center">
+  <a href="docs/assets/pi-modem-setup.webp"><img src="docs/assets/pi-modem-setup.webp" width="48%" alt="Pi Modem assembly with adjustable antennas"></a>
+  <a href="docs/assets/pi-modem-detail.webp"><img src="docs/assets/pi-modem-detail.webp" width="48%" alt="Front view of the boards, standoffs and coaxial cables"></a>
+</p>
+
 ## Try it
 
 Use Linux, Git and Docker with a recent Compose plugin. The [default demo](docs/assets/demo.png) builds inside a container and needs internet access on first use. Tested with Compose 5.8.1 on ARM64 using Podman’s compatible API.

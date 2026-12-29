@@ -23,6 +23,15 @@ La schermata mostra moduli facoltativi con dati di esempio. [Al primo avvio](doc
 
 [Stato WAN e gestione della banda](docs/it/GUIDA.md#stato-wan-e-gestione-della-banda) · Il nuovo esempio lascia libero il download e regola l’upload solo quando aumenta la latenza sotto carico.
 
+## Il modem assemblato
+
+In questo montaggio il Raspberry Pi 5 si trova alla base della torre. I distanziali in ottone separano le schede e i cavi coassiali collegano il modem alle antenne sulla piastra superiore.
+
+<p align="center">
+  <a href="docs/assets/pi-modem-setup.webp"><img src="docs/assets/pi-modem-setup.webp" width="48%" alt="Vista d’insieme di Pi Modem con le antenne orientabili"></a>
+  <a href="docs/assets/pi-modem-detail.webp"><img src="docs/assets/pi-modem-detail.webp" width="48%" alt="Vista frontale delle schede, dei distanziali e dei cavi coassiali"></a>
+</p>
+
 ## Prova il pannello
 
 Servono Linux, Git e Docker con il plugin Compose recente. Il primo avvio scarica le dipendenze e compila il pannello nel container. Puoi provare la demo senza SIM. La configurazione è stata verificata con Docker Compose 5.8.1 su ARM64 tramite il socket compatibile di Podman.

@@ -80,7 +80,7 @@ class Controller:
         value = dict(ready=self.ready, audio_service_ready=self.audio_service_ready, error=self.error, call=current,
                      ringer_available=ringer_available(), ringer_device=sound_device(), ringer_error=self.ringer_error,
                      ring_test=self.ring_test_state, settings=self.preferences, contacts=self._book, book=self._revision, history=self.store.history(),
-                     data=self.data, ring_muted=self.ring_muted, missed_calls=self.store.missed(), dtmf_available=self.dtmf_available, updated=time.time(), version='2.7.0',
+                     data=self.data, ring_muted=self.ring_muted, missed_calls=self.store.missed(), dtmf_available=self.dtmf_available, updated=time.time(), version='2.7.1',
                      audio_transport='internal-alsa' if getattr(self.modem,'internal',None) else 'usb-pcm' if getattr(self.modem,'usb_pcm',None) else 'sdk' if self.ready else None)
         with self.lock:
             self.public = value
