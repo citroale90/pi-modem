@@ -36,6 +36,10 @@ In questo montaggio il Raspberry Pi 5 si trova alla base della torre. I distanzi
   <a href="docs/assets/pi-modem-detail.webp"><img src="docs/assets/pi-modem-detail.webp" width="48%" alt="Vista frontale delle schede, dei distanziali e dei cavi coassiali"></a>
 </p>
 
+**[File 3D e guida di montaggio](hardware/3d/README.md)** · [4 antenne con sigle ANT0–ANT3](hardware/3d/plates/placca_5g_ant0_ant3.stl) · [5 antenne senza sigle](hardware/3d/plates/placca_antenne_5g.stl)
+
+La raccolta include la base per Raspberry Pi 5, i fermagli per i coassiali e la mensola orientabile R3.1 con [guida illustrata e dima A4](hardware/3d/shelf-r3.1/Montaggio-R3.1.pdf).
+
 ## Prova il pannello
 
 Per avviare la demo in locale segui questi passaggi.

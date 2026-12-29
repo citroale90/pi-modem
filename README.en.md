@@ -34,6 +34,10 @@ In this build, the Raspberry Pi 5 sits at the base of the stack. Brass standoffs
   <a href="docs/assets/pi-modem-detail.webp"><img src="docs/assets/pi-modem-detail.webp" width="48%" alt="Front view of the boards, standoffs and coaxial cables"></a>
 </p>
 
+**[3D files and assembly guide](hardware/3d/README.en.md)** · [4 antennas with ANT0–ANT3 labels](hardware/3d/plates/placca_5g_ant0_ant3.stl) · [5 antennas without labels](hardware/3d/plates/placca_antenne_5g.stl)
+
+The collection includes the Raspberry Pi 5 base, coaxial cable clips and R3.1 adjustable shelf with an [illustrated guide and A4 template](hardware/3d/shelf-r3.1/Assembly-R3.1.pdf).
+
 ## Try it
 
 To run the demo locally, follow these steps.
