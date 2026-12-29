@@ -52,6 +52,32 @@ try {
  const nav=await page.locator('#nav button:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.view));
  console.log(mode,nav);
  assert.equal(nav.length,mode==='demo'?3:mode==='partial'?4:8);
+ // A foldable can resize in place. A menu one button per line also passes the overflow test.
+ if(mode==='full'){
+   for(const width of [664,390,320,460,461,520,600,760,761,768,820,1000,1001,1120,1121,664]){
+     await page.setViewportSize({width,height:820});
+     const layout=await page.locator('#nav').evaluate(menu=>{
+       const rows=new Map(),clipped=[];
+       for(const button of menu.querySelectorAll('button')){
+         const box=button.getBoundingClientRect();
+         const icon=button.querySelector('.navicon').getBoundingClientRect();
+         if(!rows.has(box.top))rows.set(box.top,[]);
+         rows.get(box.top).push(box.width);
+         if(button.scrollWidth>button.clientWidth+1||!icon.width||getComputedStyle(button).flexDirection!=='row')
+           clipped.push(button.dataset.view);
+       }
+       return {rows:[...rows.values()],clipped,height:menu.getBoundingClientRect().height};
+     });
+     const expected=width<=460?[3,3,2]:width<=1120?[4,4]:[8];
+     assert.deepEqual(layout.rows.map(row=>row.length),expected,'navigation rows at '+width);
+     assert.deepEqual(layout.clipped,[],'navigation labels and icons at '+width);
+     if(expected.length>1){
+       assert.ok(layout.height<=expected.length*56,'navigation height at '+width);
+       for(const row of layout.rows)
+         assert.ok(Math.max(...row)-Math.min(...row)<1,'navigation widths at '+width);
+     }
+   }
+ }
  if(!live)assert.equal(await page.locator('#resetBtn:visible,#speedBtn:visible,#reconnectBtn:visible,.android-row:visible').count(),0);
  for(const width of [1280,768,390,320]){
    await page.setViewportSize({width,height:820});

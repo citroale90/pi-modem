@@ -278,11 +278,6 @@ nav{grid-template-columns:repeat(7,minmax(0,1fr))}nav .telephone-link{display:fl
 /* Communications stay together in reading and keyboard order. */
 #nav button{position:relative}
 #nav .telephone-missed{position:absolute;top:-5px;right:2px;line-height:16px;min-width:16px;padding:0 4px;font-size:12px;font-variant-numeric:tabular-nums}
-@media (max-width:1000px){
-  #nav{grid-template-columns:repeat(12,minmax(0,1fr))}
-  #nav button{grid-column:span 3}
-  #nav button:is([data-view="sms"],[data-view="telephone"],[data-view="diagnostics"]){grid-column:span 4}
-}
 @media (max-width:500px){
   #nav button{flex-direction:column;gap:4px;padding:6px 0;min-height:54px;font-size:12px}
   #nav .navicon,#nav .navicon svg{width:18px;height:18px}
