@@ -4,7 +4,7 @@ FROM docker.io/library/python:3.12-slim
 ARG WITH_SPEEDTEST=false
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends mawk tzdata modemmanager libqmi-utils iproute2 curl ca-certificates gnupg; \
+    apt-get install -y --no-install-recommends mawk util-linux dbus-bin tzdata modemmanager libqmi-utils iproute2 curl ca-certificates gnupg; \
     if [ "$WITH_SPEEDTEST" = true ]; then \
     curl -fsSL --retry 3 https://packagecloud.io/ookla/speedtest-cli/gpgkey -o /tmp/ookla-speedtest.asc; \
     gpg --batch --dearmor -o /usr/share/keyrings/ookla-speedtest-cli.gpg /tmp/ookla-speedtest.asc; \
@@ -22,7 +22,7 @@ RUN pip install --no-cache-dir --timeout 120 --retries 10 -r requirements.txt
 
 COPY services/modem-ui/*.py ./
 COPY services/modem-ui/layers-arm ./layers-arm
-COPY services/sms-service/scripts/sms_ims.py ./sms_ims.py
+COPY services/sms-service/scripts/sms_ims.py services/sms-service/scripts/qmi_nodes.py ./
 COPY services/modem-ui/static/ ./static/
 RUN mkdir -p /app/data && chmod a+r /app/*.py && chmod -R a+rX /app/static
 

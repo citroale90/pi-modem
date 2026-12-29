@@ -58,6 +58,38 @@ docker compose ps
 
 Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per Android e i client remoti. La porta 8900 serve il pannello. Il proxy instrada anche `/telefono/`. Mantieni `PDM_HOST` coerente con il dominio configurato sul telefono.
 
+## Pannello 3.20.0
+
+Nella scheda **Connessione** lo speedtest mostra in diretta fase, velocità, andamento e latenza sotto carico. Il pulsante richiede la CLI Ookla disponibile, il modem reale e le azioni abilitate. Solo un avvio esplicito consuma dati per la prova. Durante un test in corso la scheda visibile legge i progressi ogni 350 ms. Una scheda nascosta sospende le letture. Chiudere la pagina lascia terminare il test già avviato.
+
+Lo storico supporta `GET /api/history?since=<ts>` con il timestamp dell’ultimo campione ricevuto dallo storico. In caso di `reset: true` sostituisci lo storico con i punti restituiti. Senza `since` la risposta resta completa. `GET /api/self-healing?compact=true` omette il log e include fino a sei eventi. La panoramica riusa le letture valide per tre secondi, l’elenco dei container per meno di un secondo. Le mutazioni invalidano la cache. Il browser può conservare in cache privata gli script e gli stili con impronta esatta. Pagina, profili e API si ricaricano a ogni richiesta.
+
+### Porta del modem dopo una riconnessione USB
+
+Mantieni `PDM_QMI` per una porta fissa. Il pannello confronta il nome comunicato da ModemManager con interfaccia `PDM_WWAN`, driver `qmi_wwan`, sysfs e numero del dispositivo a caratteri. In caso di ambiguità i dati radio precedenti vengono scartati e l’invio SMS viene bloccato. La lettura IMS si sospende durante una chiamata o se lo stato è vecchio. Se un invio multipart si interrompe, verifica le parti già inviate prima di riprovare.
+
+Per seguire una **rinumerazione** su Linux usa il proxy QMI dell’host, `PDM_DBUS` e la rete host, lascia `PDM_QMI` vuoto e imposta questa unica variabile in `.env`.
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:compose.qmi.yml
+```
+
+Il file aggiuntivo interessa `modem-ui` e `sms-service` se abilitato. Richiede un runtime che supporti le regole cgroup per dispositivi e un `/dev` privato in tmpfs. All’avvio usa temporaneamente `MKNOD` e `SETPCAP` per preparare i 16 nodi standard cdc-wdm (major 180, minor 176–191), quindi rimuove le capacità prima di eseguire il servizio. Non montare `/dev` dall’host. Se l’ambiente non è compatibile, rimuovi il file aggiuntivo, ripristina la porta fissa e ricrea i servizi interessati. Il controllo hardware di self-healing continua a usare la propria porta esplicita, senza autorizzare il reset di un dispositivo diverso.
+
+### Supervisione facoltativa
+
+- Con gestione e D-Bus attivi, `PDM_CROWDSEC_UNIT` e `PDM_FIREWALL_UNIT` accettano nomi completi di unità `.service`. La diagnostica legge solo `ActiveState`. Lascia vuoti i nomi se usi esclusivamente Compose.
+- Con DDNS e self-healing attivi, `PDM_DDNS_STATUS=ddns_data` espone in sola lettura il volume dati dell’updater. Il file di configurazione con le credenziali rimane un montaggio separato del solo updater. `PDM_DDNS_OWNERS=@,gateway` seleziona i record A da confrontare. Indica soltanto i record che seguono lo stesso IP. Escludi i CNAME. Record mancanti o duplicati danno un risultato indeterminato.
+- Con `ROUTER=1` il controllo locale verifica processo dnsmasq, indirizzo LAN e porte UDP DHCP e DNS se configurato. `PDM_DHCP_RETRIES` consente da 0 a 3 riavvii di dnsmasq per vita del container, predefinito 0. Ogni tentativo verifica di nuovo interfacce, rotta e inoltro. Un arresto volontario del container interrompe i tentativi.
+- Con NetBird, il file aggiuntivo `compose.oidc.yml` abilita l’attesa del provider locale prima del comando `--config`. Imposta `PDM_OIDC_ISSUER` su un URL HTTPS, porta standard, e `PDM_OIDC_WAIT` fra 0 e 60 secondi (40 predefiniti). Servono Bash, timeout, OpenSSL e `/go/bin/netbird-server` nell’immagine. Allo scadere parte comunque NetBird, che continua a verificare l’identità. Per combinare più file aggiungili alla stessa riga `COMPOSE_FILE`, separati da `:` su Linux.
+- Il servizio voce controlla i percorsi PCM interni solo sulla piattaforma supportata. Se li riconosce disattivati dopo un reset prova a riattivarli una volta e rilegge lo stato. Un formato sconosciuto interrompe la procedura.
+
+### Aggiornare e verificare
+
+Conserva una copia privata della revisione precedente, dei volumi e dei file di configurazione. Confronta `.env.example` con `.env` senza sovrascrivere valori. Verifica `docker compose config -q` e `docker compose --dry-run up -d`. Con Podman usa il provider Compose configurato e controlla che accetti le opzioni scelte. Ricostruisci solo i servizi modificati già attivi, per esempio `docker compose up -d --build --no-deps modem-ui`. Pianifica separatamente le modifiche a gateway, telefonia e VPN se dipendi da questi servizi per l’accesso remoto.
+
+Controlla `docker compose ps`, `/healthz`, i valori in Connessione e gli eventi in Diagnostica. Per annullare, ripristina revisione, immagini e opzioni precedenti e ricrea gli stessi servizi senza cancellare i volumi. Per gli aggiornamenti selettivi supportati vedi [la procedura con ripristino](../../modem-services/ops/README.md).
+
 ## 3. Modifica i servizi
 
 - Tieni `COMPOSE_PROFILES=pdm-managed`. I [20 interruttori](../../README.md#scegli-i-moduli) hanno tre stati. Lascia vuoti i servizi mai configurati. Imposta `1` per avviare, `0` per fermare e rimuovere un container già installato. Svuotare la riga lascia in esecuzione un eventuale container esistente.

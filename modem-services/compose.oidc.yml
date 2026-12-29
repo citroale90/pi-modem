@@ -1,0 +1,9 @@
+# Optional NetBird start-up gate. Keep the upstream entrypoint by default.
+services:
+  netbird:
+    entrypoint: ["/usr/bin/bash", "/etc/netbird/start-server.sh"]
+    environment:
+      PDM_OIDC_ISSUER: "${PDM_OIDC_ISSUER:-}"
+      PDM_OIDC_WAIT: "${PDM_OIDC_WAIT:-40}"
+    volumes:
+      - ./services/netbird/start-server.sh:/etc/netbird/start-server.sh:ro

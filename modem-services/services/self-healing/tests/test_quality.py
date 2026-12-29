@@ -82,10 +82,14 @@ class TestQuality(unittest.TestCase):
  def test_ddns(self):
     x=[dict(owner=k,ips=[dict(ip='192.0.2.31',time='2026-12-26T19:46:03+01:00')]) for k in ('@','mail')]
     ip=ipaddress.ip_address('192.0.2.31')
-    self.assertEqual(ddns.check(x,ip),'sync')
+    self.assertEqual(ddns.check(x,ip,('@','mail')),'sync')
     self.assertEqual(ddns.check(x,ipaddress.ip_address('1.1.1.1')),'pending')
+    self.assertEqual(ddns.check(x,ip,('gateway',)),'unknown')
+    self.assertEqual(ddns.check(x+x,ip),'unknown')
+    self.assertEqual(ddns.check(x,ip,('',)),'unknown')
     x[1]['ips'][0]['ip']='192.0.2.32'
-    self.assertEqual(ddns.check(x,ip),'pending')
+    self.assertEqual(ddns.check(x,ip),'sync')
+    self.assertEqual(ddns.check(x,ip,('@','mail')),'pending')
  def test_upload(self):
     with patch.object(sqm,'cmd') as cmd:
         sqm.cake('wwan0','51',None,False)

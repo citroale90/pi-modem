@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import re
 import sqlite3
-import stat
 import time
 import threading
 import urllib.request
@@ -225,8 +224,9 @@ async def line(wait,request):
         await asyncio.sleep(.95)
 
 
-async def qmi(*args):
-    proc=await asyncio.create_subprocess_exec('qmicli','-p','-d',os.getenv('SMS_QMI_DEVICE','/dev/cdc-wdm0'),*args,
+async def qmi(target,*args):
+    if not port_available(target):raise OSError('QMI unavailable')
+    proc=await asyncio.create_subprocess_exec('qmicli','-p','-d','/dev/'+target[1],*args,
            env={'LC_ALL':'C','PATH':'/usr/bin:/bin:/usr/sbin:/sbin'},
            stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL)
     try:
@@ -239,13 +239,13 @@ async def qmi(*args):
     return out.decode(errors='replace')
 
 
-async def imsa(read):
+async def imsa(target,read):
     if read not in ('registration','services'):raise ValueError()
-    allocated=await qmi('--imsa-bind=0','--client-no-release-cid')
+    allocated=await qmi(target,'--imsa-bind=0','--client-no-release-cid')
     match=re.search(r"CID:\s*'(\d+)'",allocated)
     if not match:raise ValueError('CID')
     # The second invocation releases its own temporary client.
-    return await qmi('--client-cid='+match.group(1),'--imsa-get-ims-'+read+'-status')
+    return await qmi(target,'--client-cid='+match.group(1),'--imsa-get-ims-'+read+'-status')
 
 
 def ims_readings(reg,services):
@@ -259,36 +259,56 @@ def ims_readings(reg,services):
 
 ims_lock=asyncio.Lock()
 last_ims=None
-async def diagnostics():
-    global last_ims
+ims_target=None
+
+async def diagnostics(get_snapshot):
+    global last_ims,ims_target
     async with ims_lock:
-        if not last_ims or time.time()-last_ims['ts']>=30:
-            try: last_ims=ims_readings(await imsa('registration'),await imsa('services'))
+        snap=get_snapshot() or {}
+        target=radio_target(snap)
+        if target!=ims_target:
+            ims_target=target
+            last_ims=None
+        def unavailable(cause):
+            return dict(ims={},voice={},ts=None,reason=cause)
+        def allowed():
+            s=get_snapshot() or {}
+            return (target==radio_target(s) and not s.get('action')
+                    and (s.get('monitor') or {}).get('call_busy') is False
+                    and abs(time.time()-(s.get('ts') or 0))<15)
+        if not target or not allowed():return unavailable('paused')
+        if not port_available(target):return unavailable('port')
+        if last_ims is None or not 0<=time.time()-last_ims['ts']<30:
+            try:
+                reg=await imsa(target,'registration')
+                if not allowed() or not port_available(target):return unavailable('paused')
+                services=await imsa(target,'services')
+                if not allowed() or not port_available(target):return unavailable('paused')
+                last_ims=ims_readings(reg,services)
             except (OSError,ValueError,asyncio.TimeoutError):
-                last_ims=ims_readings('','')
+                return unavailable('read')
         return last_ims
 
-
-def valid_qmi(port,root='/'):
-    if not isinstance(port,str) or not re.fullmatch(r'cdc-wdm(?:[0-9]|1[0-5])',port):return False
-    try:
-        # Match the actual character device with the active QMI/WWAN pair.
-        dev=Path(root,'dev',port).lstat()
-        bus=Path(root,'sys/class/usbmisc',port)
-        if not stat.S_ISCHR(dev.st_mode):return False
-        return (bus.joinpath('dev').read_text().strip()==f'{os.major(dev.st_rdev)}:{os.minor(dev.st_rdev)}'
-                and bus.joinpath('device').samefile(Path(root,'sys/class/net',os.getenv('WWAN_INTERFACE','wwan0'),'device'))
-                and 'DRIVER=qmi_wwan' in (bus/'device/uevent').read_text().splitlines())
-    except OSError:return False
-
-
 def radio_target(snap):
-    st=snap.get('status') or {}
-    port=st.get('primary_port')
-    if not isinstance(port,str) or not re.fullmatch(r'cdc-wdm[0-9]{1,4}',port):return None
-    if st.get('state') not in ('connected','registered','enabled'):return None
-    return (st.get('modem_path'),port)
+    st = snap.get('status') or {}
+    port = st.get('primary_port')
+    if not isinstance(port, str) or not re.fullmatch(r'cdc-wdm[0-9]{1,4}', port):
+        return None
+    if st.get('state') not in ('connected', 'registered', 'enabled'):
+        return None
+    return st.get('modem_path'), port
 
-def port_available(target,root='/'):
-    return bool(target and os.getenv('SMS_QMI_DEVICE','/dev/cdc-wdm0')=='/dev/'+target[1]
-                and valid_qmi(target[1],root))
+
+def valid_qmi(port, root='/'):
+    from qmi_nodes import valid
+    return valid(port, root)
+
+
+def port_available(target, root='/'):
+    if not target:
+        return False
+    from qmi_nodes import resolve
+    try:
+        return resolve(os.getenv('SMS_QMI_DEVICE', '/dev/cdc-wdm0'), root) == '/dev/' + target[1]
+    except (OSError, RuntimeError):
+        return False

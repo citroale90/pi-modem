@@ -7,6 +7,7 @@ import re
 import signal
 import subprocess as sp
 import sys
+import time
 
 
 def plan(lan, wan, cidr, resolvers, panel=""):
@@ -42,11 +43,7 @@ def plan(lan, wan, cidr, resolvers, panel=""):
     return rules, command
 
 
-def main():
-    if os.getenv("PDM_ROUTER_CONFIRM") != "yes":
-        sys.exit("Set PDM_ROUTER_CONFIRM=yes only for a dedicated LAN without a DHCP server")
-    lan, wan, cidr = (os.environ[k] for k in ("LAN","WAN","CIDR"))
-    rules, cmd = plan(lan, wan, cidr, os.environ["DNS"], os.getenv("PDM_PANEL_FQDN",""))
+def validate(lan, wan, cidr):
     ips = json.loads(sp.check_output(["ip","-j","-4","addr","show","dev",lan]))
     routes = json.loads(sp.check_output(["ip","-j","-4","route","show","default"]))
     if not any(f"{ip['local']}/{ip['prefixlen']}" == cidr for ip in ips[0]["addr_info"]):
@@ -55,13 +52,74 @@ def main():
         sys.exit("Unexpected default route")
     if Path("/proc/sys/net/ipv4/ip_forward").read_text().strip() != "1":
         sys.exit("IPv4 forwarding is disabled on this host")
+
+
+def healthy():
+    # No Internet or DNS requests. The pid belongs to the private PID namespace.
+    try:
+        pid = Path("/run/pdm-dnsmasq.pid").read_text().strip()
+        if not pid.isdecimal() or Path(f"/proc/{pid}/comm").read_text().strip() != "dnsmasq":
+            return False
+        lan, cidr = os.environ["LAN"], os.environ["CIDR"]
+        ips = json.loads(sp.check_output(["ip","-j","-4","addr","show","dev",lan],timeout=2))
+        if not any(f"{a['local']}/{a['prefixlen']}" == cidr for a in ips[0]["addr_info"]):
+            return False
+        ports = {int(row.split()[1].split(":")[1],16)
+                 for row in Path("/proc/net/udp").read_text().splitlines()[1:] if row.strip()}
+        return 67 in ports and (not os.getenv("PDM_PANEL_FQDN") or 53 in ports)
+    except (OSError,ValueError,KeyError,IndexError,sp.SubprocessError):
+        return False
+
+
+def supervise(command, retries, recheck, stopping):
+    # A finite budget for the lifetime of this process. Never restart on SIGTERM.
+    pidfile = Path("/run/pdm-dnsmasq.pid")
+    for attempt in range(retries + 1):
+        if attempt:
+            for _ in range(10 * (2 ** attempt)):
+                if stopping():
+                    return 0
+                time.sleep(.1)
+            recheck()
+        if stopping():
+            return 0
+        with sp.Popen(command) as child:
+            try:
+                pidfile.write_text(str(child.pid))
+                while not stopping():
+                    try:
+                        result = child.wait(timeout=1)
+                        break
+                    except sp.TimeoutExpired:
+                        pass
+            finally:
+                if child.poll() is None:
+                    child.terminate()
+                    try:
+                        child.wait(timeout=3)
+                    except sp.TimeoutExpired:
+                        child.kill()
+                pidfile.unlink(missing_ok=True)
+        if stopping():
+            return 0
+        print(f"dnsmasq exited ({result}), restarts used {attempt}/{retries}", file=sys.stderr)
+    return result or 1
+
+
+def main():
+    if os.getenv("PDM_ROUTER_CONFIRM") != "yes":
+        sys.exit("Set PDM_ROUTER_CONFIRM=yes only for a dedicated LAN without a DHCP server")
+    lan, wan, cidr = (os.environ[k] for k in ("LAN","WAN","CIDR"))
+    rules, cmd = plan(lan, wan, cidr, os.environ["DNS"], os.getenv("PDM_PANEL_FQDN",""))
+    retries = int(os.getenv("PDM_DHCP_RETRIES", "0"))
+    if not 0 <= retries <= 3:
+        sys.exit("PDM_DHCP_RETRIES must be 0..3")
+    validate(lan, wan, cidr)
     added = []
-    child = None
+    stopping = False
     def stop(*_):
-        if child:
-            child.terminate()
-        else:
-            raise SystemExit(1)
+        nonlocal stopping
+        stopping = True
     signal.signal(signal.SIGTERM,stop)
     signal.signal(signal.SIGINT,stop)
     try:
@@ -71,15 +129,14 @@ def main():
             check[check.index("-A")] = "-C"
             if sp.run(["iptables","-w","5",*check],stderr=sp.DEVNULL).returncode:
                 sp.run(["iptables","-w","5",*rule],check=True)
-            added.append(rule)
+                added.append(rule)
         if os.getenv("PDM_LAN_RTL8156") == "1":
             import rtl8156
             try:
                 rtl8156.enable(lan, wan)
             except Exception as exc:
                 print("Optional RTL8156 tuning skipped:", type(exc).__name__, file=sys.stderr)
-        child = sp.Popen(cmd)
-        return child.wait()
+        return supervise(cmd, retries, lambda: validate(lan,wan,cidr), lambda: stopping)
     finally:
         for rule in reversed(added):
             rule[rule.index("-A")] = "-D"
@@ -87,4 +144,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--health"]:
+        sys.exit(0 if healthy() else 1)
     sys.exit(main())

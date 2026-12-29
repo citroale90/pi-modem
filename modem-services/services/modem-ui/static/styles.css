@@ -730,6 +730,7 @@ nav{grid-template-columns:repeat(7,minmax(0,1fr))}nav .telephone-link{display:fl
 .rat-bars i:nth-child(4){height:13px}.rat-bars i:nth-child(5){height:16px}
 .rat-bars i.lit{opacity:1}
 @container(max-width:118px){.rat-bars{gap:4px}.rat-bars i{width:2px}}
+.summary.alerting{border-color:var(--amber)}
 .speed-panel{font-variant-numeric:tabular-nums}
 .speed-panel .title{flex-wrap:wrap}
 .speed-panel [hidden]{display:none}
@@ -756,3 +757,52 @@ nav{grid-template-columns:repeat(7,minmax(0,1fr))}nav .telephone-link{display:fl
 #sqmSwitch:before{content:'';display:inline-block;background:currentColor;border-radius:50%;width:7px;height:7px;margin-right:7px}
 @media(max-width:950px){.sqm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.sqm-grid>div,.sqm-track{padding:10px}.sqm-grid span,.sqm-grid small{font-size:12px}.speed-actions{justify-content:space-between;width:100%}}
+
+.speed-panel{font-variant-numeric:tabular-nums}
+.speed-panel .title{flex-wrap:wrap}
+.speed-panel [hidden]{display:none}
+.test-face{display:grid;grid-template-columns:minmax(275px,.78fr) minmax(0,1.22fr);gap:var(--space);align-items:center;margin:0 var(--inset) var(--inset);padding:clamp(10px,2vw,26px);border:1px solid var(--line2);border-radius:16px;background:radial-gradient(ellipse at 18% 44%,var(--card3),transparent 58%),var(--card2)}
+.test-face [data-mode]{--ink:var(--blue)}
+.test-face [data-mode=upload]{--ink:var(--green)}
+.test-face [data-mode=ping]{--ink:var(--amber)}
+.test-dial{position:relative;width:min(410px,100%);margin:auto;text-align:center;color:var(--ink)}
+.test-dial svg{width:100%;display:block;overflow:visible}
+.test-dial text{font-size:13px;font-weight:650;fill:var(--muted);text-anchor:middle}
+#dialPhase{font-size:14px;fill:currentColor}
+#dialValue{font-size:46px;font-weight:800;letter-spacing:-.04em;fill:var(--text)}
+#dialUnit{font-size:14px}
+#dialTip{transform-origin:180px 160px}
+@media(prefers-reduced-motion:no-preference){
+ #dialTip{transition:transform .32s ease-out}
+ #dialArc{transition:stroke-dashoffset .32s ease-out}
+}
+#testState{position:absolute;bottom:2%;left:0;right:0;font-size:13px;font-weight:750;color:var(--text)}
+#testState.failed{color:var(--red)}
+.test-details{min-width:0;overflow-wrap:anywhere}
+.test-rates,.test-ping{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.test-rates>div{border-radius:14px;background:var(--card2);border:1px solid var(--line);padding:clamp(10px,1.4vw,20px);position:relative;overflow:hidden;color:var(--muted);font-size:13px}
+.test-rates strong{color:var(--ink);font-size:13px}
+.test-rates b{font-size:clamp(22px,2.4vw,35px);color:var(--text);letter-spacing:-.035em}
+.test-rates small{display:block;min-height:17px;font-size:12px}
+.test-rates svg{width:100%;height:28px;display:block;margin-top:4px}
+.test-face:not(.testing) .test-rates svg{display:none}
+.test-rates path{fill:none;stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}
+.test-rates .measuring{border-color:var(--ink)}
+.test-ping{grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0;color:var(--muted);font-size:13px}
+.test-ping div+div{border-left:1px solid var(--line);padding-left:clamp(8px,1.5vw,24px)}
+.test-ping b{display:block;font-size:clamp(14px,1.4vw,19px);color:var(--text)}
+#speedMeta{font-size:13px;color:var(--text)}
+#speedCost{display:block;color:var(--muted);margin-top:5px;font-size:12px}
+@media(max-width:860px){
+ .test-face{grid-template-columns:minmax(0,1fr);background-position:top}
+ .test-dial{max-width:330px}
+ .test-details{padding:0 3px 4px}
+}
+@media(max-width:420px){
+ .test-face,.test-ping,.test-rates{gap:6px}
+ .test-rates>div{padding:8px;font-size:12px}
+ .test-rates strong{font-size:12px}
+ .test-rates b{display:block}
+ #testState{font-size:12px}
+ .test-ping b{font-size:13px}
+}

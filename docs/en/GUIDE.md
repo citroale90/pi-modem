@@ -56,6 +56,38 @@ docker compose ps
 
 Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure private HTTPS](../../android/README.md) for Android and other clients. The dashboard listens on port 8900. The proxy also forwards `/telefono/`. Match `PDM_HOST` to the DNS name configured on the phone.
 
+## Dashboard 3.20.0
+
+The **Connection** tab shows phase, live rates, samples and loaded latency. Starting a test requires the Ookla CLI, a live modem and actions enabled. A speed test uses mobile data only when explicitly started. Visible tabs poll an active test every 350 ms. Hiding a tab pauses polling. Closing it does not cancel the running test.
+
+Use `GET /api/history?since=<ts>` with the last timestamp returned by history. Replace local history when `reset: true`. Omitting `since` returns the complete window. `GET /api/self-healing?compact=true` omits logs and returns at most six events. The overview reuses successful reads for three seconds, container lists for less than a second. Actions invalidate these caches. Only fingerprinted scripts and styles use private browser caching. HTML, features and API data use no-store.
+
+### USB reconnects
+
+Keep `PDM_QMI` for a fixed device. The dashboard checks ModemManager's port against `PDM_WWAN`, the `qmi_wwan` driver, sysfs and character device numbers. An ambiguous device clears radio samples and blocks SMS sending. IMS reads pause during calls and when state is stale. After a partial multipart failure, check which segments were sent before retrying.
+
+For Linux hotplug with a changing port number, use the host QMI proxy, `PDM_DBUS` and host networking. Leave `PDM_QMI` unset and put this line in `.env`.
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:compose.qmi.yml
+```
+
+This overlay affects `modem-ui` and the optional `sms-service`. It needs device cgroup rules and private tmpfs `/dev`. Startup temporarily uses `MKNOD` and `SETPCAP` to prepare the standard 16 cdc-wdm nodes (major 180, minors 176–191), then drops all capabilities before starting the service. Never mount host `/dev`. If unsupported, remove the overlay, restore the fixed device and recreate the affected services. The hardware recovery policy in self-healing keeps its explicitly selected control port to avoid resetting another device.
+
+### Optional supervision
+
+- With management and D-Bus enabled, set `PDM_CROWDSEC_UNIT` and `PDM_FIREWALL_UNIT` to full `.service` names for read-only `ActiveState` checks. Leave blank for plain Compose.
+- With DDNS and self-healing enabled, `PDM_DDNS_STATUS=ddns_data` mounts the updater data volume read-only. Its private configuration remains a separate mount exclusive to the updater. Use `PDM_DDNS_OWNERS=@,gateway` for A records tracking the same address. Exclude CNAMEs. Missing or duplicate records return an unknown state.
+- With `ROUTER=1` the local health check verifies dnsmasq, the LAN address, the DHCP UDP port and the DNS UDP port when enabled. `PDM_DHCP_RETRIES` allows 0–3 dnsmasq restarts per container lifetime, default 0. Each retry rechecks the LAN, routes and forwarding. Stopping the container cancels retries.
+- For NetBird add `compose.oidc.yml` to wait for the local identity provider on normal `--config` startup. Set `PDM_OIDC_ISSUER` to an HTTPS issuer on the standard port. `PDM_OIDC_WAIT` accepts 0–60 seconds and defaults to 40. The image must supply Bash, timeout, OpenSSL and `/go/bin/netbird-server`. When the wait expires NetBird starts and still performs its own authentication checks. Combine overlays in one `COMPOSE_FILE` entry separated by `:` on Linux.
+- On the supported audio platform, the phone service checks internal PCM routes. After a reset, recognized off states trigger one attempt to re-enable and verify them. Unknown output stops the procedure.
+
+### Upgrade and validation
+
+Keep a private copy of the previous revision, configuration and persistent data. Compare `.env.example` with your existing `.env`. Check `docker compose config -q` and `docker compose --dry-run up -d`. On Podman, verify overlay support with your configured Compose provider. Rebuild only affected active services, for example `docker compose up -d --build --no-deps modem-ui`. Schedule changes to the gateway, voice and VPN separately if remote access depends on them.
+
+Check `docker compose ps`, `/healthz`, the connection panel and diagnostic events. To roll back, restore the previous revision, images and options, then recreate the same services without deleting volumes. See the [selective update and rollback procedure](../../modem-services/ops/README.md) for supported services.
+
 ## 3. Customize and troubleshoot
 
 Keep `COMPOSE_PROFILES=pdm-managed`. Leave unused [services](../../README.en.md#choose-a-deployment) blank. Set a service to `1` to run it and `0` to stop it. Clearing an existing setting can leave its container running. Use `docker compose up -d` after each change. `docker compose config --services` also lists zero-scale services. `docker compose ps` shows running containers.

@@ -123,3 +123,33 @@ class PlayoutTests(unittest.TestCase):
         self.push(2)
         self.assertEqual(self.pull(),2)
         self.assertEqual(self.b.tx_counts['catchup'],1)
+
+class RouteRearmTests(unittest.TestCase):
+    def pcm(self, results):
+        modem=Mock(serial='TESTSERIAL')
+        modem.adb.side_effect=results
+        return InternalPCM(modem,15039),modem
+
+    def test_ready_routes_are_not_touched(self):
+        pcm,modem=self.pcm(['On, Off\nOn, Off'])
+        pcm.ensure_routes()
+        self.assertEqual(modem.adb.call_count,1)
+
+    def test_off_routes_are_rearmed_and_rechecked(self):
+        pcm,modem=self.pcm(['Off, Off\nOff, Off','','On, Off\nOn, Off'])
+        pcm.ensure_routes()
+        self.assertEqual(modem.adb.call_count,3)
+        set_cmd=modem.adb.call_args_list[1][0][0][-1]
+        self.assertIn('tinymix set 1068 1 1',set_cmd)
+        self.assertIn('tinymix set 1808 1 1',set_cmd)
+
+    def test_failed_rearm_keeps_original_error(self):
+        pcm,modem=self.pcm(['Off, Off\nOff, Off','','Off, Off\nOff, Off'])
+        with self.assertRaisesRegex(RuntimeError,'Percorsi audio interni'):
+            pcm.ensure_routes()
+
+    def test_unknown_routes_must_not_be_written(self):
+        pcm,modem=self.pcm(['unavailable'])
+        with self.assertRaises(RuntimeError):
+            pcm.ensure_routes()
+        self.assertEqual(modem.adb.call_count,1)

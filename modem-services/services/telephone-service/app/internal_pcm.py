@@ -1,4 +1,5 @@
 """Private, per-call PCM transport to the SIM8200 M44A audio devices."""
+import logging
 import hashlib
 from pathlib import Path
 import re
@@ -15,14 +16,27 @@ class InternalPCM:
     def adb(self, *args):
         return self.modem.adb(['-s', self.modem.serial, *args]).strip()
 
+    def routes_on(self):
+        rows = self.adb('shell', 'tinymix get 1068 && tinymix get 1808').splitlines()
+        if len(rows) != 2 or not all(re.match(r'^(On|Off),', r.strip()) for r in rows):
+            raise RuntimeError('Stato dei percorsi audio non riconosciuto')
+        return all(r.strip().startswith('On,') for r in rows)
+
+    def ensure_routes(self):
+        # Called only after prepare() has identified the supported audio platform.
+        if self.routes_on():
+            return
+        logging.warning('Ripristino dei percorsi audio interni dopo il reset')
+        self.adb('shell', 'tinymix set 1068 1 1 && tinymix set 1808 1 1')
+        if not self.routes_on():
+            raise RuntimeError('Percorsi audio interni del modem non attivi')
+
     def prepare(self):
         src = Path(__file__).with_name('pcm-arm')
         digest = hashlib.sha256(src.read_bytes()).hexdigest()
         if self.adb('shell', 'uname -m && cat /sys/devices/soc0/machine').split() != ['armv7l','SDXPRAIRIE']:
             raise RuntimeError('Piattaforma audio del modem non riconosciuta')
-        routes = self.adb('shell', 'tinymix get 1068 && tinymix get 1808').splitlines()
-        if len(routes)!=2 or not all(r.strip().startswith('On,') for r in routes):
-            raise RuntimeError('Percorsi audio interni del modem non attivi')
+        self.ensure_routes()
         path = self.adb('shell', 'mktemp -d /tmp/pi-tel-XXXXXXXX')
         if not re.fullmatch(r'/tmp/pi-tel-[A-Za-z0-9]{8}', path):
             raise RuntimeError('Cartella temporanea audio non disponibile')
@@ -39,7 +53,6 @@ class InternalPCM:
             self.check_transport(16000)
             self.preferred_rate = 16000
         except (OSError, EOFError, RuntimeError):
-            import logging
             logging.warning('Verifica canale a 16 kHz fallita, disponibile a 8 kHz')
 
     def check_transport(self, rate):

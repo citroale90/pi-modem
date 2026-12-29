@@ -6,6 +6,7 @@ try {
  for(const mode of ['demo','full','partial']){
  const page=await browser.newPage({viewport:{width:1280,height:840},reducedMotion:'reduce'});
  const errors=[],bad=[];
+ let started=0,liveReads=0,deltas=0;
  const live=mode!=='demo',profiles=mode==='demo'?[]:mode==='partial'?['modem','sms']:['modem','management','security','sms','recovery','voice'];
  page.on('pageerror',err=>errors.push(err.stack.slice(0,200)));
  await page.addInitScript(()=>{ window.WebSocket=class{readyState=1;static OPEN=1;constructor(){setTimeout(()=>this.onopen?.(),20)}send(){}close(){}} });
@@ -15,6 +16,19 @@ try {
   if(p==='/api/security/protection'&&mode==='full')return r.fulfill({json:require('./protection.cjs').report()});
   const k=p,now=Date.now()/1000;
   if(u.host==='dashboard.example.org'&&mode==='full'){
+   if(p==='/api/history'&&u.searchParams.has('since'))deltas++;
+   if(p==='/api/speedtest/start'&&r.request().method()==='POST'){
+     assert.equal(r.request().headers()['x-modem-ui'],'1');
+     started++;
+     return r.fulfill({status:202,json:{running:true,started_at:1,live:{phase:'connecting'}}});
+   }
+   if(p==='/api/speedtest'&&!started)return r.fulfill({json:{running:false,available:true}});
+   if(p==='/api/speedtest'&&started){
+     liveReads++;
+     const live={phase:'download',download_mbps:101,download_samples:[10,50,101],download_latency_ms:33,progress:.45};
+     if(liveReads<4)return r.fulfill({json:{running:true,live,started_at:1}});
+     return r.fulfill({json:{running:false,result:{...live,timestamp:new Date().toISOString(),upload_mbps:20,packet_loss:0}}});
+   }
  const trace=Array.from({length:60},(_,i)=>[now-60+i,i<5?2:i<30?100+Math.sin(i)*15+i:2,i<30||i>50?.5:32+Math.cos(i)*3,null,null,11,i<30?'dl':'ul',28+Math.sin(i)*3]);
   if(k==='/api/network')return r.fulfill({json:{default_route:{dev:'wwan0'},interfaces:[
    {name:'wwan0',present:true,state:'UNKNOWN',wan_status:'active',mtu:1500,addresses:[{address:'192.0.2.7',prefixlen:30}]},
@@ -52,6 +66,21 @@ try {
  const nav=await page.locator('#nav button:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.view));
  console.log(mode,nav);
  assert.equal(nav.length,mode==='demo'?3:mode==='partial'?4:8);
+ if(mode==='full'){
+   await page.locator('button[data-view="connection"]').click();
+   await page.waitForFunction(()=>document.querySelector('#speedBtn:enabled')&&document.querySelector('#testState').textContent==='Ultimo risultato');
+   assert.equal(started,0);
+   assert.ok(deltas>0);
+   await page.locator('#speedBtn').click();
+   await page.waitForFunction(()=>document.querySelector('#dialPhase').textContent==='Download'&&document.querySelector('.test-face.testing'));
+   assert.ok((await page.locator('#downPlot').getAttribute('d')).includes('L'));
+   assert.ok((await page.locator('#downDelay').innerText()).includes('33'));
+   assert.ok(await page.locator('#speedBtn').isDisabled());
+   await page.waitForFunction(()=>document.querySelector('#testState').textContent==='Ultimo risultato');
+   assert.equal(started,1);
+   assert.ok(await page.locator('#speedBtn').isEnabled());
+   await page.locator('button[data-view="overview"]').click();
+ }
  // A foldable can resize in place. A menu one button per line also passes the overflow test.
  if(mode==='full'){
    for(const width of [664,390,320,460,461,520,600,760,761,768,820,1000,1001,1120,1121,664]){

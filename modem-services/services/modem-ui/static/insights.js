@@ -52,14 +52,15 @@
      voice?.status==='available'?'Servizio voce IMS disponibile':'Stato del servizio voce IMS']
   ];
   $('#imsGrid').innerHTML=cells.map(([k,v,t])=>'<div class="radio-metric"><small>'+esc(k)+'</small><b>'+esc(v)+'</b><span>'+esc(t)+'</span></div>').join('');
-  text('imsAge',ims?.ts?'Lettura IMS · '+localDate(ims.ts*1000):'Lettura IMS non disponibile');
+  const note={paused:'Lettura IMS sospesa · verifica linea e telefonia',port:'Porta QMI non disponibile o cambiata',read:'Il modem non ha risposto alla lettura IMS'};
+  text('imsAge',ims?.ts?'Lettura IMS · '+localDate(ims.ts*1000):note[ims?.reason]||'Lettura IMS non disponibile');
  };
  async function check(){
   if(!enabled('voice'))return;
   window.renderLine();
   if($('#imsRefresh').disabled)return;
   $('#imsRefresh').disabled=true;
-  try{ims=await get('/api/line/diagnostics');checkTime=Date.now()}catch{ims=null}
+  try{ims=await get('/api/line/diagnostics');checkTime=Date.now()-(ims?.ts?0:20000)}catch{ims=null;checkTime=Date.now()-20000}
   finally{$('#imsRefresh').disabled=false;window.renderLine()}
  }
  $('#imsRefresh').onclick=check;

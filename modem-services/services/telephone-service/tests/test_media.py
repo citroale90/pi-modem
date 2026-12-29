@@ -22,6 +22,11 @@ class Tone(MediaStreamTrack):
         frame.sample_rate=16000;frame.pts=self.pts;frame.time_base=Fraction(1,16000);self.pts+=320;return frame
 
 class MediaTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # The isolated Linux container only has loopback. Keep real ICE, RTP
+        # and peer credentials, and never advertise addresses from the host.
+        self.enterContext(patch('aioice.ice.get_host_addresses', return_value=['127.0.0.1']))
+
     async def test_browser_to_sdk_pcm_in_both_directions(self):
         app=media.make_app();app.on_startup.clear();app.on_shutdown.clear()
         runner=web.AppRunner(app);await runner.setup();site=web.TCPSite(runner,'127.0.0.1',0);await site.start()

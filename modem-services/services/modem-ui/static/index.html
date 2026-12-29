@@ -157,15 +157,30 @@
   <div id="sqmNote" class="sub"></div>
  </div>
 </article>
-<article class="card speed-panel"><div class="title"><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.3 17.5A10 10 0 1 1 20.7 17.5H3.3ZM12 14l4-6M6 12h1m1-5 1 1m3-3v1m6 6h-1"/></svg>Speedtest</h2><div class="speed-actions"><label id="rawLabel"><input id="rawSpeed" type="checkbox" disabled> Prova senza CAKE</label><button id="speedBtn" class="btn good">Avvia speedtest</button></div></div>
-<div class="speed">
-<div><b id="speedPing">—</b><small>Ping ms</small></div>
-<div><b id="speedDown">—</b><small>Download Mbps</small></div>
-<div><b id="speedUp">—</b><small>Upload Mbps</small></div>
-<div><b id="speedJitter">—</b><small>Jitter ms</small></div>
+<article class="card speed-panel">
+<div class="title"><div><h2><svg class="pi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.3 17.5A10 10 0 1 1 20.7 17.5H3.3ZM12 14l4-6M6 12h1m1-5 1 1m3-3v1m6 6h-1"/></svg>Speedtest</h2><span class="hint">Dal modem · Ookla CLI</span></div><div class="speed-actions"><label id="rawLabel"><input id="rawSpeed" type="checkbox" disabled> Prova senza CAKE</label><button id="speedBtn" class="btn good" type="button" aria-describedby="speedCost">Avvia speedtest</button></div></div>
+<div class="test-face">
+ <div class="test-dial" data-mode="download">
+   <svg viewBox="0 0 360 272" aria-hidden="true">
+     <g id="dialScale"></g>
+     <path id="dialArc" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+     <g id="dialTip"><circle cx="180" cy="27" r="7" fill="currentColor" stroke="#f2fbff" stroke-width="2"/></g>
+     <text id="dialPhase" x="180" y="130"></text>
+     <text id="dialValue" x="180" y="183">—</text>
+     <text id="dialUnit" x="180" y="207">Mbps</text>
+   </svg>
+   <div role="status" id="testState" role="status">Pronto</div>
+ </div>
+ <div class="test-details">
+  <div class="test-rates">
+   <div data-mode="download"><strong>↓ Download</strong><div><b id="speedDown">—</b> Mbps</div><small id="downDelay"></small><svg viewBox="0 0 220 34" preserveAspectRatio="none" aria-hidden="true"><path id="downPlot"/></svg></div>
+   <div data-mode="upload"><strong>↑ Upload</strong><div><b id="speedUp">—</b> Mbps</div><small id="upDelay"></small><svg viewBox="0 0 220 34" preserveAspectRatio="none" aria-hidden="true"><path id="upPlot"/></svg></div>
+  </div>
+  <div class="test-ping"><div>Ping<b id="speedPing">—</b></div><div>Jitter<b id="speedJitter">—</b></div><div>Perdita<b id="speedLoss">—</b></div></div>
+  <div id="speedMeta"></div>
+  <small id="speedCost">La prova usa dati della SIM e può rallentare la linea.</small>
+ </div>
 </div>
-
-<div id="speedMeta" class="sub pad"></div>
 
 <div id="speedHistoryEmpty" class="speed-history-empty" hidden></div>
 

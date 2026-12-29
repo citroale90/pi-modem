@@ -35,17 +35,38 @@ def bands(text):
              'configured-deactivated':'standby'}.get(state[1] if state else '', 'unknown')))
     return result[:8]
 
+async def unit(name):
+    """Read an explicitly configured .service over the existing system bus."""
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.@-]{0,112}\.service',name):
+        return 'unknown'
+    encoded = ''.join(c if c.isalnum() and (i or not c.isdigit()) else f'_{ord(c):02x}'
+                      for i,c in enumerate(name))
+    try:
+        answer=await read('dbus-send','--system','--print-reply','--reply-timeout=1500',
+                          '--dest=org.freedesktop.systemd1',
+                          '/org/freedesktop/systemd1/unit/'+encoded,
+                          'org.freedesktop.DBus.Properties.Get',
+                          'string:org.freedesktop.systemd1.Unit','string:ActiveState')
+    except (OSError,asyncio.TimeoutError):
+        return 'unknown'
+    state=re.search(r'string "(active|inactive|failed|activating|deactivating|reloading|maintenance)"',answer)
+    return state[1] if state else 'unknown'
+
+
 async def supervision():
     import docker_source
     result={}
     for name in ['crowdsec','crowdsec-firewall-bouncer']:
         if name not in docker_source.MANAGED_CONTAINERS:continue
-        state="unknown"
+        key='PDM_CROWDSEC_UNIT' if name=='crowdsec' else 'PDM_FIREWALL_UNIT'
+        service=os.getenv(key)
+        configured=bool(service and os.getenv('PDM_LIVE')=='1' and os.getenv('PDM_MANAGEMENT')=='1')
+        state=await unit(service) if configured else 'unknown'
         try:
             s=(await docker_source._inspect(name))['State']
             health=(s.get('Health') or s.get('Healthcheck') or {}).get('Status') or s.get('Status')
         except Exception:health='unknown'
-        result[name]=dict(unit=state,health=health)
+        result[name]=dict(unit=state,health=health,unit_configured=configured)
     return result
 
 def recent_calls():
@@ -188,9 +209,10 @@ class Monitor:
         def allowed():
             snap=get_snapshot() or {}
             return (target is not None and target==self.target==mobile.radio_target(snap)
+                    and mobile.port_available(target)
                     and (snap.get('monitor') or {}).get('call_busy') is False
                     and not snap.get('action') and abs(time.time()-(snap.get('ts') or 0))<15)
-        if not allowed() or not mobile.port_available(target):return
+        if not allowed():return
         busy,_=await asyncio.to_thread(recent_calls)
         if busy or not allowed():return
         path='/dev/'+target[1]

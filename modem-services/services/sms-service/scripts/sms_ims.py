@@ -267,6 +267,8 @@ def send_ims_sms(number, text, device, lock_file):
                 if time.monotonic() >= deadline:
                     raise RuntimeError("Un altro SMS è in invio; riprova dopo il completamento")
                 time.sleep(0.05)
+        from qmi_nodes import resolve
+        device = resolve(device)
         counter_file = Path(lock_file).with_suffix('.mr')
         try:
             first_reference = int(counter_file.read_text(encoding='ascii')) % 256
@@ -280,7 +282,7 @@ def send_ims_sms(number, text, device, lock_file):
             if index > 1:
                 time.sleep(1)
             try:
-                reference,cleanup_warnings = _send_part(pdu,device)
+                reference,cleanup_warnings = _send_part(pdu,resolve(device))
             except Exception as exc:
                 raise RuntimeError(f"Invio interrotto alla parte {index}/{len(pdus)}; "
                                    f"parti già accettate: {len(references)}. "

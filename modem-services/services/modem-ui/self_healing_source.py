@@ -470,3 +470,30 @@ async def snapshot(tail: int = 18) -> dict[str, Any]:
         "log": "\n".join(lines[-tail:]),
         "ts": time.time(),
     }
+
+_overview_lock=asyncio.Lock()
+_overview_at=0.0
+_overview_epoch=0
+_overview_value=None
+
+async def overview():
+    global _overview_at,_overview_value
+    async with _overview_lock:
+        if _overview_value is not None and time.monotonic()-_overview_at<3:
+            return _overview_value
+        epoch=_overview_epoch
+        data=await snapshot(12)
+        keys=('available','container_ok','overall','level','last_cycle_age_s',
+              'network_state','network_ok','watchdog_state','watchdog_ok',
+              'monitored_containers','critical_containers','critical_checks','ts')
+        result={k:data[k] for k in keys if k in data}
+        result['events']=data.get('events',[])[-6:]
+        if epoch==_overview_epoch and data.get('available') and data.get('container_ok'):
+            _overview_value=result
+            _overview_at=time.monotonic()
+        return result
+
+def invalidate_overview():
+    global _overview_value,_overview_epoch
+    _overview_value=None
+    _overview_epoch+=1

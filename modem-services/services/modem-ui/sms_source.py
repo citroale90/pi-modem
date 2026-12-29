@@ -3,11 +3,11 @@ from __future__ import annotations
 import asyncio, fcntl, json, os, re, sys, time
 from contextlib import contextmanager
 from sms_ims import build_pdus, normalize_number
+import mobile
 from pathlib import Path
 THREAD_DIR=Path(os.environ.get('SMS_THREAD_DIR','/sms/threads'))
 LOG_PATH=Path(os.environ.get('SMS_COLLECTOR_LOG','/sms/data/sms-collector.log'))
 HEARTBEAT=LOG_PATH.with_name('sms-collector.heartbeat')
-QMI_DEVICE=os.environ.get('SMS_QMI_DEVICE','/dev/cdc-wdm0')
 SEND_LOCK=asyncio.Lock()
 class SmsError(Exception): pass
 
@@ -114,7 +114,7 @@ def _append_out(number,text):
     with _archive_lock():
         with _thread_path(number).open('a', encoding='utf-8') as stream:
             stream.write(f'{ts} | OUT | {number} | {text}\n')
-async def send_sms(number:str,text:str):
+async def send_sms(number:str,text:str,get_snapshot):
     text=(text or '').strip()
     try:
         number=normalize_number(number)
@@ -122,10 +122,15 @@ async def send_sms(number:str,text:str):
     except ValueError as exc:
         raise SmsError(str(exc)) from exc
     async with SEND_LOCK:
+        snap = get_snapshot() or {}
+        target = mobile.radio_target(snap)
+        if (not mobile.port_available(target) or snap.get('action')
+                or abs(time.time() - (snap.get('ts') or 0)) > 30):
+            raise SmsError('Porta QMI non disponibile, nessun invio eseguito')
         # A separate process owns its GLib/QMI context; both senders share
         # the lock in the conversation directory. Never change radio modes.
         out=await _run(sys.executable,str(Path(__file__).with_name('sms_ims.py')),
-                       '--device',QMI_DEVICE,'--lock-file',str(THREAD_DIR/'.send.lock'),
+                       '--device','/dev/'+target[1],'--lock-file',str(THREAD_DIR/'.send.lock'),
                        '--number',number,'--text',text,'--send',timeout=parts*66+45)
         try:
             result=json.loads(out)

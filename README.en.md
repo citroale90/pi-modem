@@ -17,7 +17,7 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 **Android 1.9.1** · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
 
-**Dashboard 3.19.0** · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
+**Dashboard 3.20.0** · [Changes and upgrade](docs/en/GUIDE.md#dashboard-3200) · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
 
 [WAN status and traffic control](docs/en/GUIDE.md#wan-status-and-traffic-control) · The new example keeps download uncapped and adjusts upload only when latency rises under load.
 

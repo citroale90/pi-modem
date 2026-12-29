@@ -15,7 +15,7 @@ function qualitySINR(v){if(v==null)return 0;if(v>=20)return 100;if(v<=-5)return 
 function rsrpLabel(v){if(v==null)return'—';if(v>=-85)return'Eccellente';if(v>=-95)return'Buono';if(v>=-105)return'Discreto';if(v>=-115)return'Debole';return'Molto debole'}
 function sinrLabel(v){if(v==null)return'—';if(v>=20)return'Eccellente';if(v>=13)return'Buono';if(v>=5)return'Discreto';if(v>=0)return'Debole';return'Critico'}
 function draw(canvas,series,opts={}){
- if(!canvas)return;
+ if(!canvas||document.hidden)return;
  const r=canvas.getBoundingClientRect();
  // Un pannello nascosto misura zero: conserva il grafico finché torna visibile.
  if(!r.width||!r.height)return;
@@ -242,6 +242,7 @@ function radioSourceLabel(radio){
  return (radio.source==='qmi'?'QMI condiviso':'Modem')+' · '+(age<2?'appena aggiornata':age+' s fa')+(radio.stale?' · ultimo dato disponibile':'');
 }
 function renderModem(){
+ if(document.hidden||!['connection','overview'].includes(activeView))return;
  const m=state.modem||{},st=m.status||{},sig=m.signal||{},r=currentRadio(),connected=st.state==='connected';
  const hist=state.history||[],lte=r.lte,nr=r.nrSig,cell=r.cell,lc=cell.lte||{},nc=cell.nr5g||{};
  const tech=Array.isArray(st.access_tech)?st.access_tech.join(', '):(st.access_tech||'—');
@@ -250,7 +251,8 @@ function renderModem(){
  $('#netState').classList.toggle('on',connected);
  $('#ovModemSub').textContent=st.operator||'—';
  showBars(r);renderMonitor(m);
- showRadios(r);renderOutages(m);renderLinkEvents(m);renderManual(m);
+ if(activeView==='overview')showRadios(r);
+ else{renderOutages(m);renderLinkEvents(m);renderManual(m)}
  for(const [key,signal] of [['LTE',r.lte],['5G',r.nrSig]]){
   const meter=$('#meter'+key),arc=meter.querySelector('.arc');
   const v=signal.rsrp,valid=Number.isFinite(v)&&v>=-156&&v<=-31;
@@ -267,7 +269,7 @@ function renderModem(){
  }
  $('.meters').classList.toggle('longValue',$$('.meters .reading b').some(e=>e.textContent.length>5));
  $('#ovSignalSub').textContent=connected&&Number.isFinite(st.signal_quality)?'Qualità modem '+fmt(st.signal_quality,0)+'%':'';
- trendPlot();
+ if(activeView==='overview'){trendPlot();return}
  if($('#modemState')){$('#modemState').textContent=connected?'ONLINE':(st.state||'sconosciuto');badge($('#modemState'),connected?'good':'warn')}
  if($('#radioBadge')){$('#radioBadge').textContent=r.tech;badge($('#radioBadge'),connected?'good':'warn')}
  if($('#connRadioBadge')){$('#connRadioBadge').textContent=r.tech;badge($('#connRadioBadge'),connected?'good':'warn')}
@@ -330,6 +332,7 @@ function renderDocker(){
  const ss=state.services||[],{run,prob,ready,starting,detail}=serviceSummary(ss);
  $('#ovDocker').textContent=ss.length?ready+'/'+ss.length+(prob||starting?' pronti':' OK'):'N/D';
  $('#ovDockerSub').textContent=detail;
+ $('#ovDocker').closest('.summary')?.classList.toggle('alerting',Boolean(prob||starting));
  $('#dockerBar').innerHTML='<span style="width:'+(ss.length?ready/ss.length*100:0)+'%"></span>';
  const stats=state.stats||{},ram=Object.values(stats).reduce((a,x)=>a+(Number(x?.memory_bytes)||0),0);if($('#dockerRunning'))$('#dockerRunning').textContent=ss.length?run+'/'+ss.length:'—';if($('#dockerProblems'))$('#dockerProblems').textContent=ss.length?prob:'—'; cpuSummary(ss,stats);if($('#dockerRam'))$('#dockerRam').textContent=run&&ss.filter(x=>x.state==='running').every(x=>Number.isFinite(stats[x.name]?.memory_bytes))?bytes(ram):'—';
  const crit=ss.filter(s=>s.critical);
@@ -337,7 +340,7 @@ function renderDocker(){
    const tone=serviceIssue(s)?'bad':s.health==='starting'?'warn':'good';
    return `<div class="svc"><strong><span class="led ${tone}"></span>${esc(s.metadata?.title||s.name)}</strong><small>${esc(s.status||s.state)}</small><span>${esc(s.health||s.state)}</span></div>`;
  }).join('') || '<div class="sub">Nessun servizio critico disponibile</div>';
- renderDockerTable()}
+ if(activeView==='docker')renderDockerTable()}
 function renderDockerTable(){let rows=[...(state.services||[])],q=($('#dockerSearch')?.value||'').toLowerCase(),f=$('#dockerFilter')?.value||'all';rows=rows.filter(s=>!q||[s.name,s.metadata?.container,s.metadata?.title,s.metadata?.description,s.image].some(v=>String(v||'').toLowerCase().includes(q))).filter(s=>f==='all'||(f==='running'&&s.state==='running')||(f==='stopped'&&s.state!=='running')||(f==='monitored'&&(state.selfHealing?.monitored_containers||[]).includes(s.name))||(f==='autoheal'&&s.metadata?.autoheal)||(f==='problem'&&(serviceIssue(s))));const sortValue=(svc,key)=>{const st=state.stats[svc.name]||{};if(key==='name')return (svc.name||'').toLowerCase();if(key==='state')return serviceReady(svc)?0:svc.health==='unhealthy'?3:['dead','exited'].includes(svc.state)?2:1;if(key==='cpu')return cpuShare(st.cpu_percent)??-1;if(key==='ram')return Number(st.memory_bytes)||0;if(key==='network')return (Number(st.network_rx_bytes)||0)+(Number(st.network_tx_bytes)||0);return 0};rows.sort((a,b)=>{const av=sortValue(a,dockerSort.key),bv=sortValue(b,dockerSort.key);return typeof av==='string'?av.localeCompare(bv,undefined,{numeric:true,sensitivity:'base'})*dockerSort.dir:(av-bv)*dockerSort.dir});$('#dockerRows').innerHTML=rows.map(s=>{const st=state.stats[s.name]||{},ok=serviceReady(s);return `<tr><td><b>${esc(s.metadata?.title||s.name)}</b>${s.metadata?.title||s.metadata?.container&&s.metadata.container!==s.name?`<div class="sub">${esc(s.metadata?.container||s.name)}</div>`:''}<span class="service-roles">${roleBadges(s.name)}</span>${s.metadata?.description?`<div class="sub">${esc(s.metadata.description)}</div>`:''}<div class="sub">${esc(s.image||'')}</div></td><td><span class="led ${ok?'good':serviceIssue(s)?'bad':'warn'}"></span>${esc(({healthy:'Operativo',unhealthy:'Problema',starting:'In avvio',running:'Attivo',exited:'Fermo',missing:'Assente',restarting:'Riavvio'})[s.health||s.state]||s.health||s.state)}${s.state==='running'&&!s.health?'<div class="sub">Solo stato di esecuzione</div>':''}</td><td title="Quota della CPU totale del modem">${esc(cpuLabel(cpuShare(st.cpu_percent)))}</td><td>${bytes(st.memory_bytes)} <span class="sub">${fmt(st.memory_percent)}%</span></td><td>${st.network_measured===false?(s.network_mode==='host'?'<span class="sub" title="Il traffico usa la rete del Raspberry e non è misurabile separatamente per questo container">Rete del Raspberry</span>':'<span class="sub">Non misurato</span>'):`${bytes(st.network_rx_bytes)} / ${bytes(st.network_tx_bytes)}`}</td><td><div class="svc-actions"><button class="btn mini" data-detail="${esc(s.name)}">Dettagli</button><button class="btn mini" data-log="${esc(s.name)}">Log</button>${s.can_restart?`<button class="btn mini" aria-label="Riavvia ${esc(s.name)}" title="Riavvia" data-restart="${esc(s.name)}">↻</button>`:''}${s.can_start_stop&&s.state!=='running'?`<button class="btn mini good" aria-label="Avvia ${esc(s.name)}" title="Avvia" data-start="${esc(s.name)}">▶</button>`:''}${s.can_start_stop&&s.state==='running'?`<button class="btn mini danger" aria-label="Ferma ${esc(s.name)}" title="Ferma" data-stop="${esc(s.name)}">■</button>`:''}</div></td></tr>`}).join('')}
 function activityTime(timestamp) {
   if (!Number.isFinite(timestamp)) return '—';
@@ -788,7 +791,30 @@ const countryMap = (() => {
   };
 })();
 
-function renderSecurity(){renderSecurityActivity(state.security);countryMap(state.security);const s=state.security||{},ok=s.crowdsec_ok&&s.bouncer_ok;$('#ovSecurity').textContent=ok?'PROTETTO':'ATTENZIONE';$('#ovSecuritySub').textContent=`${fmt(s.alerts_24h,0)} alert · ${fmt(s.active_decisions,0)} decisioni`;renderMiniActivity($('#ovSecurityActivity'),s.activity_24h||[]);renderMiniActivity($('#overviewSecurityActivity'),s.activity_24h||[]);const peak=Math.max(0,...(s.activity_24h||[]).map(x=>Number(x.count||0)));$('#overviewSecurityPeak').textContent=`${fmt(s.alerts_24h,0)} alert · picco ${peak}/h`;$('#securityState').textContent=ok?'CrowdSec + firewall OK':'controllare';badge($('#securityState'),ok?'good':'bad');$('#secDecisions').textContent=fmt(s.active_decisions,0);$('#secAlerts').textContent=fmt(s.alerts_24h,0);$('#secPackets').textContent=s.firewall_metrics_available?fmt(s.dropped_packets,0):fmt(s.active_decisions,0);$('#secBytes').textContent=s.firewall_metrics_available?bytes(s.dropped_bytes):`${fmt(s.unique_blocked_values||s.active_decisions,0)} IP/reti`;$('#crowdState').textContent=s.crowdsec_ok?'ATTIVO':'KO';$('#crowdState').style.color=s.crowdsec_ok?'var(--green)':'var(--red)';$('#bouncerState').textContent=s.bouncer_ok?'ATTIVO':'KO';$('#bouncerState').style.color=s.bouncer_ok?'var(--green)':'var(--red)';$('#activeDecisions').textContent=fmt(s.active_decisions,0);$('#alerts24').textContent=(s.alert_limit_reached?'≥ ':'')+fmt(s.alerts_24h,0);$('#dropTotal').textContent=s.firewall_metrics_available?fmt(s.dropped_packets,0):fmt(s.active_decisions,0);const dropCard=$('#dropTotal')?.closest('.kpi')?.querySelector('.sub');if(dropCard)dropCard.textContent=s.firewall_metrics_available?`pacchetti bloccati · ${s.firewall_counter_source||'firewall'}`:'decisioni attive applicate dal bouncer';barRows($('#scenarioBars'),s.top_scenarios||[]);barRows($('#scenarioBarsFull'),s.top_scenarios||[],'count','scenario');const countries=(s.top_countries||[]).map(x=>({name:`${flag(x.name)} ${countryLabel(x.name)}`,count:x.count}));barRows($('#countryBars'),countries);barRows($('#asnBars'),s.top_asns||[],'count','asn_group');const ident=Number(s.country_identified||0),tot=Number(s.country_total||0),coverage=tot?Math.round(ident/tot*100):0;const countryCount=(s.country_alert_counts||s.top_countries||[]).length;
+function renderSecurity(){
+ if(activeView==='security'){renderSecurityActivity(state.security);countryMap(state.security)}
+ const s=state.security||{},firewall=enabled('firewall');
+ const ok=s.crowdsec_ok===true&&(!firewall||s.bouncer_ok===true);
+ const failed=s.crowdsec_ok===false||(firewall&&s.bouncer_ok===false);
+ $('#ovSecurity').textContent=ok?'Protetto':failed?'Attenzione':'N/D';
+ $('#ovSecurity').closest('.summary')?.classList.toggle('alerting',failed);
+ $('#ovSecuritySub').textContent=`${fmt(s.alerts_24h,0)} alert · ${fmt(s.active_decisions,0)} decisioni`;renderMiniActivity($('#ovSecurityActivity'),s.activity_24h||[]);
+ renderMiniActivity($('#overviewSecurityActivity'),s.activity_24h||[]);
+ const peak=Math.max(0,...(s.activity_24h||[]).map(x=>Number(x.count||0)));
+ $('#overviewSecurityPeak').textContent=`${fmt(s.alerts_24h,0)} alert · picco ${peak}/h`;
+ $('#securityState').textContent=ok?(firewall?'CrowdSec + firewall OK':'CrowdSec OK'):failed?'Controllare':'In attesa';
+ badge($('#securityState'),ok?'good':failed?'bad':'');
+ $('#secDecisions').textContent=fmt(s.active_decisions,0);
+ $('#secAlerts').textContent=fmt(s.alerts_24h,0);
+ $('#secPackets').textContent=s.firewall_metrics_available?fmt(s.dropped_packets,0):'—';
+ $('#secBytes').textContent=s.firewall_metrics_available?bytes(s.dropped_bytes):'—';
+ barRows($('#scenarioBars'),s.top_scenarios||[]);
+ if(activeView!=='security')return;
+ for(const [id,value] of [['#crowdState',s.crowdsec_ok],['#bouncerState',s.bouncer_ok]]){
+  $(id).textContent=value===true?'Attivo':value===false?'Errore':'N/D';
+  $(id).style.color=value===true?'var(--green)':value===false?'var(--red)':'var(--muted)';
+ }
+ $('#activeDecisions').textContent=fmt(s.active_decisions,0);$('#alerts24').textContent=(s.alert_limit_reached?'≥ ':'')+fmt(s.alerts_24h,0);$('#dropTotal').textContent=s.firewall_metrics_available?fmt(s.dropped_packets,0):fmt(s.active_decisions,0);const dropCard=$('#dropTotal')?.closest('.kpi')?.querySelector('.sub');if(dropCard)dropCard.textContent=s.firewall_metrics_available?`pacchetti bloccati · ${s.firewall_counter_source||'firewall'}`:'decisioni attive · drop non misurati';barRows($('#scenarioBarsFull'),s.top_scenarios||[],'count','scenario');const countries=(s.top_countries||[]).map(x=>({name:`${flag(x.name)} ${countryLabel(x.name)}`,count:x.count}));barRows($('#countryBars'),countries);barRows($('#asnBars'),s.top_asns||[],'count','asn_group');const ident=Number(s.country_identified||0),tot=Number(s.country_total||0),coverage=tot?Math.round(ident/tot*100):0;const countryCount=(s.country_alert_counts||s.top_countries||[]).length;
 $('#countryCoverage').textContent=tot?`${fmt(countryCount,0)} ${countryCount===1?'paese':'paesi'} · GeoIP ${fmt(ident,0)}/${fmt(tot,0)} alert (${coverage}%)${s.alert_limit_reached?' · campione più recente':''}`:'Nessun alert nelle ultime 24h';$('#uniqueSources').textContent=fmt(s.unique_sources_24h,0);$('#countryCount').textContent=fmt((s.top_countries||[]).length,0);$('#geoCoverage').textContent=tot?`${coverage}%`:'—';$('#firewallCounterSource').textContent=s.firewall_metrics_available?(s.firewall_counter_source||'disponibili'):'non esposti';barRows($('#originBars'),s.bouncer_origins||[],'active_decisions');renderActivity(s.activity_24h||[]);const errs=s.errors||[];$('#securityErrors').textContent=errs.length?`${errs.length} sorgente/i con errore`:'';$('#alertsRows').innerHTML=(s.recent_alerts||[]).map(a=>`<tr><td>${esc(localDate(a.created_at))}</td><td><b>${sourceCell(a.value,a.source_ip)}</b>${a.as?`<span class="source-note">${esc(a.as_number?`AS${a.as_number} · `:'')}${esc(a.as)}</span>`:''}</td><td><span class="country-name"><span class="flag">${flag(a.country)}</span>${esc(countryLabel(a.country))}</span></td><td>${esc(a.scenario||'—')}</td><td>${esc(a.decisions??'—')}</td></tr>`).join('')||'<tr><td colspan="5">Nessun alert recente</td></tr>'}
 
 function renderSystem(){const s=state.system||{};$('#ovHost').textContent=s.temperature_c!=null?`${fmt(s.temperature_c)} °C`:`Load ${fmt(s.load1)}`;$('#ovHostSub').textContent=`RAM ${fmt(s.memory_percent)}% · load ${fmt(s.load1)} · up ${Math.floor((s.uptime_seconds||0)/86400)}g`;$('#ramGauge span').style.width=Math.min(100,s.memory_percent||0)+'%'}
@@ -818,33 +844,110 @@ function renderNetwork(){
    ['↓ Ricevuti sulla WAN',bytes(wan?.rx_bytes)],['↑ Inviati sulla WAN',bytes(wan?.tx_bytes)]
  ].map(([k,v])=>`<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join('');
 }
+const dialMarks=[0,5,10,25,50,100,250,500,750,1000];
+function dialFraction(rate){
+ const i=dialMarks.findIndex(t=>t>=rate);
+ if(i<0)return 1;
+ if(i===0)return 0;
+ return (i-1+(rate-dialMarks[i-1])/(dialMarks[i]-dialMarks[i-1]))/(dialMarks.length-1);
+}
+function dialPoint(deg,radius){
+ const theta=deg*Math.PI/180;
+ return [180+radius*Math.sin(theta),160-radius*Math.cos(theta)];
+}
+function setupDial(){
+ const arc='M'+dialPoint(-128,133)+' A133 133 0 1 1 '+dialPoint(128,133);
+ $('#dialArc').setAttribute('d',arc);
+ let marks='<path d="'+arc+'" fill="none" stroke="#354d68" stroke-linecap="round" stroke-width="10"/>';
+ for(let i=0;i<=(dialMarks.length-1)*4;i++){
+  const angle=-128+i*256/((dialMarks.length-1)*4);
+  const [x,y]=dialPoint(angle,104);
+  marks+='<path d="M'+dialPoint(angle,124)+' L'+dialPoint(angle,i%4?120:115)+'" stroke="'+(i%4?'#546c89':'#afc3d9')+'" stroke-width="1.5"/>';
+  if(i%4===0)marks+='<text x="'+x+'" y="'+(y+4)+'">'+dialMarks[i/4]+'</text>';
+ }
+ $('#dialScale').innerHTML=marks;
+}
+setupDial();
+function plotRate(id,values){
+ const data=values||[],max=Math.max(...data,1);
+ $(id).setAttribute('d',data.map((v,i)=>(i?'L':'M')+i*220/Math.max(data.length-1,1)+' '+(32-30*v/max)).join(' '));
+}
+let startingTest=false,speedTimer=0,readingSpeed=false,missedSpeed=false;
+function renderMeter(s,last){
+ const busy=!!s.running, r=busy?s.live||{}:last;
+ const phase=busy?r.phase||'connecting':r.download_mbps!=null?'download':'idle';
+ const label={connecting:'Connessione',ping:'Ping',download:'Download',upload:'Upload',idle:'Pronto'}[phase];
+ const rate=r[phase+'_mbps'],ping=phase==='ping';
+ const amount=ping?r.ping_ms:rate;
+ $('.test-dial').dataset.mode=phase;
+ $('#dialPhase').textContent=label;
+ $('#dialValue').textContent=fmt(amount,amount>=1000?0:1);
+ $('#dialUnit').textContent=ping?'ms':'Mbps';
+ const fraction=dialFraction(rate||0);
+ $('.test-face').classList.toggle('testing',busy);
+ $('#dialArc').style.strokeDashoffset=String(100-100*fraction);
+ $('#dialTip').style.transform='rotate('+(-128+256*fraction)+'deg)';
+ $('#dialTip').style.opacity=Number.isFinite(rate)?1:0;
+ const err=s.status==='error';
+ $('#testState').textContent=busy?(missedSpeed?'Riconnessione…':label+(Number.isFinite(r.progress)?' · '+Math.round(r.progress*100)+'%':'')):err?'Prova fallita':s.available===false?'CLI non disponibile':r.timestamp?'Ultimo risultato':'Pronto';
+ $('#testState').classList.toggle('failed',err);
+ $('#speedDown').textContent=fmt(r.download_mbps);
+ $('#speedUp').textContent=fmt(r.upload_mbps);
+ $('#speedPing').textContent=measure(r.ping_ms,'ms');
+ $('#speedJitter').textContent=measure(r.jitter_ms,'ms');
+ $('#speedLoss').textContent=r.packet_loss>=0&&r.packet_loss<=100?measure(r.packet_loss,'%'):'—';
+ for(const [key,prefix] of [['download','down'],['upload','up']]){
+  const delay=r[key+'_latency_ms'];
+  $('#'+prefix+'Delay').textContent=Number.isFinite(delay)?'Latenza '+measure(delay,'ms'):'';
+  plotRate('#'+prefix+'Plot',r[key+'_samples']);
+  $('.test-rates [data-mode="'+key+'"]').classList.toggle('measuring',busy&&phase===key);
+ }
+ const profile=({active:'CAKE',bypass:'Senza CAKE',off:'CAKE disattivato',unavailable:'SQM non verificato'})[busy?s.sqm:r.sqm];
+ const meta=[profile,busy?fmt(s.elapsed||0,0)+' s':r.timestamp?'Ultimo test '+localDate(r.timestamp):'',r.isp,r.server?.name,r.server?.location].filter(Boolean).join(' · ');
+ $('#speedMeta').textContent=(err?(s.error||'Errore Ookla')+' · ':'')+(meta||(busy?'Selezione server':'Nessun test completato'));
+ $('#speedBtn').disabled=busy||startingTest||s.available===false;
+ $('#speedBtn').textContent=busy?'In corso…':'Avvia speedtest';
+}
+// Un solo polling veloce durante il test. Lo storico cambia solo a fine prova.
+function syncSpeed(value){
+ state.speed=value;
+ missedSpeed=false;
+ clearTimeout(speedTimer);
+ if(value.running&&!readingSpeed&&!document.hidden)speedTimer=setTimeout(readSpeed,350);
+}
+async function readSpeed(){
+ if(!state.speed?.running||readingSpeed||document.hidden)return;
+ clearTimeout(speedTimer);
+ readingSpeed=true;
+ try{
+  const result=await get('/api/speedtest');
+  if(!state.speed?.running || (result.started_at && result.started_at<state.speed.started_at))return;
+  lastRequests.delete('speed');
+  syncSpeed(result);
+  if(result.running){if(activeView==='connection')renderMeter(result)}
+  else{
+   renderSpeed();
+   const h=await get('/api/speedtest/history');
+   if(state.speed!==result)return;
+   lastRequests.delete('speedHistory');
+   state.speedHistory=h.results||[];renderSpeed();
+  }
+ }catch{
+  if(state.speed?.running){missedSpeed=true;if(activeView==='connection')renderMeter(state.speed)}
+ }finally{
+  readingSpeed=false;
+  if(state.speed?.running&&!document.hidden)speedTimer=setTimeout(readSpeed,missedSpeed?1600:350);
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)readSpeed()});
+
 function renderSpeed(){
  const s=state.speed||{};
  const history=[...(state.speedHistory||[])];
  const r=s.result||history[0]||{};
  window.renderInternet?.(r);
-
- if($('#speedPing'))$('#speedPing').textContent=fmt(r.ping_ms);
- if($('#speedDown'))$('#speedDown').textContent=fmt(r.download_mbps);
- if($('#speedUp'))$('#speedUp').textContent=fmt(r.upload_mbps);
- if($('#speedJitter'))$('#speedJitter').textContent=fmt(r.jitter_ms);
-
- let meta='';
- if(s.running){
-   meta=`Test in corso · ${fmt(s.elapsed,0)}s`;
- }else if(r.timestamp){
-   meta=`Ultimo test ${localDate(r.timestamp)} · ${r.isp||'ISP N/D'}${r.server?.name?' · '+r.server.name:''}`;
- }else{
-   meta='Nessun test completato';
- }
-
- if($('#speedMeta'))$('#speedMeta').textContent=meta;
-
- if($('#speedBtn')){
-   $('#speedBtn').disabled=!!s.running;
-   $('#speedBtn').textContent=s.running?'Speedtest in corso…':'Avvia speedtest';
- }
-
+ if(activeView==='connection')renderMeter(s,r);
+ else if(activeView!=='overview')return;
  if(activeView==='overview'){
   const series=history.filter(x=>Number.isFinite(Date.parse(x.timestamp)))
     .sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).slice(-20);
@@ -1081,7 +1184,7 @@ function renderProbeErrors(s){
 }
 
 function renderSelfHealing(){
- renderProbeErrors(state.selfHealing||{});
+ if(activeView==='diagnostics')renderProbeErrors(state.selfHealing||{});
  const s=state.selfHealing||{},ok=s.overall==='ok'&&s.container_ok;
  const services=state.services||[];
  const monitoredSet=new Set(s.monitored_containers||[]);
@@ -1134,6 +1237,8 @@ function renderSelfHealing(){
  }
 }
 function renderDiagnostics(){
+ if(activeView!=='diagnostics'||document.hidden)return;
+ renderUnits(state.modem?.monitor||{});
  window.renderLine?.();
  const s=state.security||{},sv=state.services||[],m=state.modem||{},sh=state.selfHealing;
  const {run,prob,starting}=serviceSummary(sv);
@@ -1158,12 +1263,20 @@ function renderDiagnostics(){
  const requirements=['modem','management','security','firewall','modem','sms','modem','recovery'];
  $('#healthChecks').innerHTML=checks.filter((x,i)=>enabled(requirements[i])).map(([n,ok,d])=>`<div class="svc"><div><strong><span class="led ${ok==null?'warn':ok?'good':'bad'}"></span>${esc(n)}</strong><small>${esc(d)}</small></div><b>${ok==null?'N/D':ok?'OK':'KO'}</b></div>`).join('');
  const ev=[];(s.recent_alerts||[]).slice(0,8).forEach(a=>ev.push({t:a.created_at,msg:`CrowdSec · ${a.scenario||'alert'} · ${a.value||''}`,c:'warn'}));sv.filter(serviceIssue).forEach(x=>ev.push({t:'ora',msg:`Containers · ${x.name}: ${x.state==='running'?x.health:x.state}`,c:'bad'}));(m.errors||[]).forEach(e=>ev.push({t:'ora',msg:`Modem · ${e}`,c:'bad'}));(s.errors||[]).forEach(e=>ev.push({t:'ora',msg:`Sicurezza · ${e}`,c:'warn'}));$('#diagEvents').innerHTML=ev.length?ev.map(e=>`<div class="event ${e.c}"><b>${esc(e.msg)}</b><br><small>${esc(e.t||'')}</small></div>`).join(''):'<div class="sub">Nessun evento recente nelle fonti disponibili.</div>'}
-function render(){renderModem();renderDocker();renderSecurity();renderSystem();renderNetwork();renderSpeed();renderSelfHealing();renderSMS();renderDiagnostics()}
+function render(){
+ if(document.hidden)return;
+ if(activeView==='overview'){renderModem();renderDocker();renderSecurity();renderSystem();renderNetwork();renderSpeed();renderSelfHealing()}
+ else if(activeView==='connection'){renderModem();renderNetwork();renderSystem();renderSpeed()}
+ else if(activeView==='security')renderSecurity();
+ else if(activeView==='diagnostics')renderDiagnostics();
+ else if(activeView==='docker')renderDocker();
+ else if(activeView==='sms')renderSMS();
+}
 let activeView='overview';
 const viewRefreshes=new Map();
 const lastRequests=new Map();
 async function settleMap(entries){
- entries=entries.filter(([key])=>enabled(moduleFor[key]));
+ entries=entries.filter(([key])=>enabled(moduleFor[key]) && !(key==='speed'&&(startingTest||state.speed?.running)));
  const request=Symbol();
  for(const [key] of entries)lastRequests.set(key,request);
  const results=await Promise.allSettled(entries.map(x=>get(x[1])));
@@ -1173,17 +1286,18 @@ async function settleMap(entries){
   if(result.status==='fulfilled'){apply(result.value);return}
   if(key==='services'){state.services=[];state.stats={}}
   else if(key==='stats')state.stats={};
-  else if(['selfHealing','security','speed','smsStatus'].includes(key))state[key]=null;
+  else if(key==='speed'&&state.speed?.running)missedSpeed=true;
+  else if(['selfHealing','security','speed','smsStatus','system','network'].includes(key))state[key]=null;
  })
 }
 async function refreshOverview(){await settleMap([
- ['history','/api/history',v=>mergeHistory(v.points||[])],['status','/api/status',updateModem],
+ historyRequest(),['status','/api/status',updateModem],
  ['services','/api/services',v=>state.services=v.services||[]],
  ['security','/api/security',v=>state.security=v],
  ['system','/api/system',v=>state.system=v],
  ['network','/api/network',v=>state.network=v],
- ['selfHealing','/api/self-healing?tail=12',v=>state.selfHealing=v],
- ['speed','/api/speedtest',v=>state.speed=v],
+ ['selfHealing','/api/self-healing?compact=true',v=>state.selfHealing=v],
+ ['speed','/api/speedtest',syncSpeed],
  ['speedHistory','/api/speedtest/history',v=>state.speedHistory=v.results||[]]
 ]);render()}
 function refreshView(view=activeView){
@@ -1194,15 +1308,38 @@ function refreshView(view=activeView){
 }
 async function refreshViewData(view){
  if(view==='overview')return await refreshOverview();
- if(view==='connection'){await settleMap([['history','/api/history',v=>mergeHistory(v.points||[])],['status','/api/status',updateModem],['network','/api/network',v=>state.network=v],['system','/api/system',v=>state.system=v],['speed','/api/speedtest',v=>state.speed=v],['speedHistory','/api/speedtest/history',v=>state.speedHistory=v.results||[]]]);renderModem();renderNetwork();renderSystem();renderSpeed();return}
- if(view==='docker'){await settleMap([['system','/api/system',v=>state.system=v],['selfHealing','/api/self-healing',v=>state.selfHealing=v],['services','/api/services',v=>state.services=v.services||[]],['stats','/api/services/stats',v=>state.stats=v.stats||{}],['docker','/api/docker',v=>state.docker=v]]);renderDocker();renderDiagnostics();return}
+ if(view==='connection'){await settleMap([historyRequest(),['status','/api/status',updateModem],['network','/api/network',v=>state.network=v],['system','/api/system',v=>state.system=v],['speed','/api/speedtest',syncSpeed],['speedHistory','/api/speedtest/history',v=>state.speedHistory=v.results||[]]]);renderModem();renderNetwork();renderSystem();renderSpeed();return}
+ if(view==='docker'){await settleMap([['system','/api/system',v=>state.system=v],['selfHealing','/api/self-healing?compact=true',v=>state.selfHealing=v],['services','/api/services',v=>state.services=v.services||[]],['stats','/api/services/stats',v=>state.stats=v.stats||{}],['docker','/api/docker',v=>state.docker=v]]);renderDocker();renderDiagnostics();return}
  if(view==='security'){await settleMap([['security','/api/security',v=>state.security=v]]);renderSecurity();sourceDirectory.refresh(state.security);renderDiagnostics();return}
  if(view==='sms'){await loadSmsThreads();return}
- if(view==='diagnostics'){await settleMap([['services','/api/services',v=>state.services=v.services||[]],['security','/api/security',v=>state.security=v],['smsStatus','/api/sms/status',v=>state.smsStatus=v],['speed','/api/speedtest',v=>state.speed=v],['selfHealing','/api/self-healing?tail=60',v=>state.selfHealing=v]]);renderSelfHealing();renderDiagnostics();return}
+ if(view==='diagnostics'){await settleMap([['status','/api/status',updateModem],['services','/api/services',v=>state.services=v.services||[]],['security','/api/security',v=>state.security=v],['smsStatus','/api/sms/status',v=>state.smsStatus=v],['speed','/api/speedtest',syncSpeed],['selfHealing','/api/self-healing?tail=60',v=>state.selfHealing=v]]);renderSelfHealing();renderDiagnostics();return}
 }
 async function refreshCore(){return refreshView(activeView)}
 let liveSocket=null,reconnectTimer=null,reconnectDelay=1000,lastLiveMessage=0;
+let historyCursor=null;
+function historyRequest(){
+ const before=state.modem;
+ const url='/api/history'+(historyCursor==null?'':'?since='+encodeURIComponent(historyCursor));
+ return ['history',url,h=>{
+  const points=h.points||[];
+  if(h.reset){
+   // Keep only a sample received via WebSocket during this request.
+   state.history=state.modem!==before&&state.modem?.point?[state.modem.point]:[];
+   historyCursor=null;
+  }
+  if(points.length){
+   historyCursor=points.at(-1).ts;
+   mergeHistory(points);
+  }
+ }];
+}
 function mergeHistory(points){
+ const limit=state.modem?.history_limit||720;
+ if(points.length===1&&Number.isFinite(points[0]?.ts)&&(!state.history.length||points[0].ts>state.history.at(-1).ts)){
+  state.history.push(points[0]);
+  if(state.history.length>limit)state.history.splice(0,state.history.length-limit);
+  return;
+ }
  const byTime=new Map();
  for(const p of [...state.history,...points])if(Number.isFinite(p?.ts))byTime.set(p.ts,p);
  state.history=[...byTime.values()].sort((a,b)=>a.ts-b.ts).slice(-(state.modem?.history_limit||720));
@@ -1259,7 +1396,7 @@ function connectWS(){
   lastLiveMessage=Date.now();
   if(!received){
    received=true;reconnectDelay=1000;liveStatus('live',true);
-   if(state.modem)get('/api/history').then(h=>{mergeHistory(h.points||[]);renderModem()}).catch(()=>{});
+   if(state.modem&&!viewRefreshes.has(activeView)&&['connection','overview'].includes(activeView))settleMap([historyRequest()]).then(renderModem).catch(()=>{});
   }
   updateModem(p.data);
  };
@@ -1321,16 +1458,16 @@ async function requestManual(action,label,success){
 }
 $('#reconnectBtn').onclick=()=>requestManual('reconnect','Riconnettere il modem?','Riconnessione completata');
 $('#resetBtn').onclick=()=>requestManual('reset','Eseguire il reset hardware del modem?','Reset completato');
-let startingTest=false;
 $('#speedBtn').onclick=async()=>{
  if(startingTest||state.speed?.running)return;
  const raw=$('#rawSpeed');
  startingTest=true;$('#speedBtn').disabled=true;
  try{
-  await post('/api/speedtest/start'+(PDM.sqm&&raw.checked&&!raw.disabled?'?raw=true':''));
-  toast('Speedtest avviato');state.speed={...(state.speed||{}),running:true};renderSpeed()
+  lastRequests.delete('speed');
+  const result=await post('/api/speedtest/start'+(PDM.sqm&&raw.checked&&!raw.disabled?'?raw=true':''));
+  lastRequests.delete('speed');syncSpeed(result);toast('Speedtest avviato')
  }catch(e){toast(e.message,true)}
- finally{raw.checked=false;startingTest=false;$('#speedBtn').disabled=!!state.speed?.running;window.updateSQM?.()}
+ finally{raw.checked=false;startingTest=false;renderSpeed();window.updateSQM?.()}
 };
 $('#smsSearch').addEventListener('input',()=>{const query=$('#smsSearch').value.trim(),version=++smsSearchVersion;clearTimeout(smsSearchTimer);if(!query){state.smsSearchResults=null;renderSMS();return}smsSearchTimer=setTimeout(async()=>{try{const r=await get(`/api/sms/search?q=${encodeURIComponent(query)}`);if(version!==smsSearchVersion)return;state.smsSearchResults=window.telephoneSmsMatches?.(r.results||[],query)||r.results||[];renderSMS()}catch{if(version===smsSearchVersion)toast('Ricerca SMS non disponibile. Riprova.',true)}},250)});
 $('#smsRefreshBtn').onclick=()=>loadSmsThreads();
@@ -1365,6 +1502,7 @@ function renderMonitor(m){
  const info=!PDM.live?'Demo · misure LTE e 5G simulate':v.measured?'5G misurato':v.nsa===true?'5G disponibile · nessuna misura':v.valid?'5G senza misure':'Misure non disponibili';
  const last=!v.measured&&v.last?' · ultima misura '+hour(v.last):'';
  $('#nrMini').textContent=info+last;
+ if(activeView==='overview'){renderUnits(v);return}
  $('#nrStatus').textContent=info+last+(v.traffic!=null?' · traffico '+fmt(v.traffic,2)+' Mbit/s':'');
  if(!PDM.mimo){
  const bands=$('#caBands');bands.replaceChildren();
@@ -1393,19 +1531,22 @@ function renderMonitor(m){
   item(events,hour(e.start)+' → '+(e.end?hour(e.end):v.valid?'in corso':'da verificare'),span((e.end||now)-e.start)+(e.gap?' · stima':'')+(e.peak!=null?' · picco '+fmt(e.peak,2)+' Mbit/s':''),e.end?'':'warning');
  }
  if(!events.childElementCount)events.textContent='Nessuna perdita di misure registrata';
+}
+function renderUnits(v){
  const units=$('#unitCheck'),mini=$('#unitMini');units.replaceChildren();
  mini.hidden=!enabled('security');
  if(mini.hidden)return;
  let ok=true;
  for(const [name,title] of [['crowdsec','CrowdSec'],['crowdsec-firewall-bouncer','Firewall CrowdSec']]){
    if(name!=='crowdsec'&&!enabled('firewall'))continue;
-   const u=v.units?.[name]||{},good=u.health==='healthy'||u.health==='running';
+   const u=v.units?.[name]||{},good=['healthy','running'].includes(u.health)&&(!u.unit_configured||u.unit==='active');
    ok=ok&&good;
    const row=document.createElement('div'),heading=document.createElement('strong'),status=document.createElement('span'),detail=document.createElement('small');
    row.className='unit-card';row.dataset.ok=String(good);
    heading.textContent=title;
    status.textContent=good?'Operativo':'Da verificare';
    detail.textContent=({healthy:'Servizio sano',unhealthy:'Servizio in errore',running:'Servizio avviato',exited:'Servizio fermo',starting:'Servizio in avvio'}[u.health]||'Stato sconosciuto');
+   if(u.unit_configured)detail.textContent+=' · systemd '+(u.unit==='unknown'?'da verificare':u.unit);
    row.append(heading,status,detail);units.append(row);
  }
  mini.textContent=ok?'CrowdSec · operativo':'CrowdSec · verifica in Diagnostica';

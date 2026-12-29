@@ -6,6 +6,7 @@ vincolate all'allow-list dei container dello stack.
 from __future__ import annotations
 
 import asyncio
+import time
 import service_catalog as catalog
 import http.client
 import json
@@ -172,7 +173,30 @@ def service_labels(labels: dict | None) -> dict:
     }
 
 
+_listing_lock=asyncio.Lock()
+_listing=None
+_listed_at=0.0
+_generation=0
+
+def invalidate_listing():
+    global _listing,_generation
+    _listing=None
+    _generation+=1
+
 async def list_services() -> dict:
+    """Riunisce le letture sovrapposte di elenco, statistiche e supervisione."""
+    global _listing,_listed_at
+    async with _listing_lock:
+        if _listing is not None and time.monotonic()-_listed_at<0.8:
+            return _listing
+        marker=_generation
+        result=await _read_services()
+        if result.get("available") and marker==_generation:
+            _listing=result
+            _listed_at=time.monotonic()
+        return result
+
+async def _read_services() -> dict:
     """Elenca esclusivamente i container appartenenti a modem-services."""
     try:
         resp = await _request("GET", "/containers/json?all=1")
@@ -384,21 +408,30 @@ async def all_stats() -> dict:
 
 async def start_container(name: str) -> dict:
     encoded = _safe_name(name, action="start")
-    await _request("POST", f"/containers/{encoded}/start", timeout=15)
+    try:
+        await _request("POST", f"/containers/{encoded}/start", timeout=15)
+    finally:
+        invalidate_listing()
     return {"ok": True, "container": name, "action": "start"}
 
 
 async def stop_container(name: str, timeout_s: int = 10) -> dict:
     encoded = _safe_name(name, action="stop")
     timeout_s = max(1, min(int(timeout_s), 30))
-    await _request("POST", f"/containers/{encoded}/stop?t={timeout_s}", timeout=timeout_s + 8)
+    try:
+        await _request("POST", f"/containers/{encoded}/stop?t={timeout_s}", timeout=timeout_s + 8)
+    finally:
+        invalidate_listing()
     return {"ok": True, "container": name, "action": "stop"}
 
 
 async def restart_container(name: str, timeout_s: int = 10) -> dict:
     encoded = _safe_name(name, action="restart")
     timeout_s = max(1, min(int(timeout_s), 30))
-    await _request("POST", f"/containers/{encoded}/restart?t={timeout_s}", timeout=timeout_s + 8)
+    try:
+        await _request("POST", f"/containers/{encoded}/restart?t={timeout_s}", timeout=timeout_s + 8)
+    finally:
+        invalidate_listing()
     return {"ok": True, "container": name, "action": "restart"}
 
 

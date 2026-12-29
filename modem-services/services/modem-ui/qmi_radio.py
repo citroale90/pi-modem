@@ -3,6 +3,7 @@
 No AT ownership, network/mode changes, persistent clients or location/GPS setup.
 """
 import asyncio
+import mobile
 import os
 import re
 import time
@@ -94,17 +95,24 @@ class QmiRadio:
                 self.next_poll = 0
                 self.last_good = None
                 self.error = None
-            if not re.fullmatch(r'cdc-wdm[0-9]+', port) or st.get('state') not in ('connected', 'registered', 'enabled'):
+            if not mobile.port_available(mobile.radio_target({'status': st})):
+                self.next_poll = 0
                 self.last_good = None
                 return {'cell': None, 'source': 'qmi', 'updated_at': None, 'stale': False, 'error': None}
             if time.monotonic() >= self.next_poll:
                 self.next_poll = time.monotonic() + 15
                 try:
                     location = await _query('/dev/' + port, '--nas-get-cell-location-info')
+                    if not mobile.port_available(identity):
+                        self.last_good = None
+                        raise OSError('QMI device changed')
                     try:
                         bands = await _query('/dev/' + port, '--nas-get-rf-band-info')
                     except (OSError, asyncio.TimeoutError):
                         bands = ''  # Keep useful cell fields if this optional query fails.
+                    if not mobile.port_available(identity):
+                        self.last_good = None
+                        raise OSError('QMI device changed')
                     cell = parse_radio(location, bands)
                     self.last_good = {'cell': cell, 'source': 'qmi', 'updated_at': time.time(), 'stale': False, 'error': None}
                     self.error = None

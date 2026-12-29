@@ -9,6 +9,7 @@ from http.client import HTTPException as HTTPClientError
 import urllib.request
 from link_events import LinkEvents
 from features import dashboard_features
+from ui_assets import Bundle
 import logging
 import os
 import time
@@ -53,7 +54,9 @@ class SmsSendRequest(BaseModel):
     number: str = Field(min_length=1, max_length=80)
     text: str = Field(min_length=1, max_length=1600)
 
-app = FastAPI(title="pi-modem admin", version="3.19.0", docs_url=None, redoc_url=None, openapi_url=None)
+static_dir = os.path.join(os.path.dirname(__file__), "static")
+assets = Bundle(static_dir) if os.path.isfile(os.path.join(static_dir, "index.html")) else None
+app = FastAPI(title="pi-modem admin", version="3.20.0", docs_url=None, redoc_url=None, openapi_url=None)
 service = ModemService(at_port=AT_PORT)
 ws_clients: set[WebSocket] = set()
 poll_task: asyncio.Task | None = None
@@ -119,12 +122,16 @@ async def security_headers(request: Request, call_next):
     # richieste cross-origin "simple". CORS non viene abilitato.
     if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.headers.get("x-modem-ui") != "1":
         return JSONResponse({"ok": False, "error": "richiesta azione non valida"}, status_code=403)
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    finally:
+        if request.method == 'POST' and path.startswith('/api/services/'):
+            self_healing_source.invalidate_overview()
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(self), speaker-selection=(self), geolocation=()"
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = assets.policy(request, response.status_code) if assets else "no-store"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; "
         "script-src 'self'; connect-src 'self' ws: wss:; "
@@ -247,7 +254,7 @@ def radio_day():
 
 @app.get("/api/line/diagnostics")
 async def line_diagnostics():
-    return await mobile.diagnostics()
+    return await mobile.diagnostics(lambda: service.last_snapshot if live and 'qmi' in profiles else None)
 
 
 @app.get("/api/line/state")
@@ -261,8 +268,14 @@ async def mobile_line(request: Request, wait: bool=False):
 
 
 @app.get("/api/history")
-async def api_history():
-    return {"points": list(service.history)}
+async def api_history(since: float | None = None):
+    points = list(service.history)
+    if since is None:
+        return {"points": points}
+    for i in range(len(points) - 1, -1, -1):
+        if points[i]["ts"] == since:
+            return {"points": points[i + 1:], "reset": False}
+    return {"points": points, "reset": True}
 
 
 @app.get("/api/network")
@@ -278,7 +291,9 @@ async def api_system():
 
 
 @app.get("/api/self-healing")
-async def api_self_healing(tail: int = 18):
+async def api_self_healing(tail: int = 18, compact: bool = False):
+    if compact:
+        return await self_healing_source.overview()
     return await self_healing_source.snapshot(tail)
 
 
@@ -400,7 +415,9 @@ def api_sms_log(tail: int = 100):
 @app.post("/api/sms/send")
 async def api_sms_send(req: SmsSendRequest):
     try:
-        return await sms_source.send_sms(req.number, req.text)
+        if not (live and 'qmi' in profiles):
+            raise sms_source.SmsError('Invio SMS non configurato')
+        return await sms_source.send_sms(req.number, req.text, lambda: service.last_snapshot)
     except sms_source.SmsError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -675,5 +692,7 @@ async def ws_endpoint(ws: WebSocket):
 
 
 # Montato per ultimo: non oscura /api, /healthz e /ws.
-if os.path.isdir("static"):
-    app.mount("/", StaticFiles(directory="static", html=True), name="static")
+if os.path.isdir(static_dir):
+    if assets:
+        assets.install(app)
+    app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")

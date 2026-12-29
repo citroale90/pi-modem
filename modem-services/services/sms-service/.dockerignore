@@ -3,3 +3,4 @@
 !scripts/
 !scripts/*.sh
 !scripts/sms_ims.py
+!scripts/qmi_nodes.py

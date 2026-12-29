@@ -65,10 +65,12 @@ class Catalog(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("docker"), "Compose CLI unavailable")
 class Compose(unittest.TestCase):
-    def render(self, sqm=False, **env):
+    def render(self, sqm=False, qmi=False, oidc=False, **env):
         # Use a clean environment and the tracked example, never the operator's .env.
         args = ["docker", "compose", "--env-file", ".env.example", "-f", "docker-compose.yml",
-                *(["-f", "compose.sqm.yml"] if sqm else []), "config", "--format", "json"]
+                *(["-f", "compose.sqm.yml"] if sqm else []),
+                *(["-f", "compose.qmi.yml"] if qmi else []),
+                *(["-f","compose.oidc.yml"] if oidc else []), "config", "--format", "json"]
         safe = {k: os.environ[k] for k in ("PATH", "HOME") if k in os.environ}
         return json.loads(sp.check_output(args, cwd=ROOT, env={**safe, **env}))["services"]
 
@@ -101,6 +103,38 @@ class Compose(unittest.TestCase):
             self.assertEqual(bool(bind.get("read_only")),name=="modem-ui")
             self.assertEqual(services[name]["labels"]["pdm.autoheal"],"true" if name=="self-healing" else "false")
         self.assertNotIn("PDM_RUSTDESK",services["self-healing"]["environment"])
+
+    def test_optional_startup_and_telemetry(self):
+        base=self.render(ROUTER="1", SELF_HEALING="1")
+        self.assertEqual(base["eth-server"]["environment"]["PDM_DHCP_RETRIES"],"0")
+        self.assertIn("--health",base["eth-server"]["healthcheck"]["test"])
+        services=self.render(oidc=True, NETBIRD="1", NETBIRD_DASHBOARD="",
+                             NETBIRD_PROXY="", NETBIRD_RELAY="", SELF_HEALING="1",
+                             DDNS="1", PDM_DDNS_STATUS="ddns_data", PDM_DDNS_OWNERS="@,gw",
+                             PDM_OIDC_ISSUER="https://id.example.org/")
+        self.assertIn("/etc/netbird/start-server.sh",services["netbird"]["entrypoint"])
+        self.assertEqual(services["netbird"]["command"][0],"--config")
+        healing=services["self-healing"]
+        self.assertEqual(healing["environment"]["PDM_DDNS_OWNERS"],"@,gw")
+        target=next(v for v in healing["volumes"] if v["target"]=="/run/ddns-status")
+        self.assertTrue(target["read_only"])
+        self.assertEqual(target["source"],"ddns_data")
+        self.assertFalse(any("ddns.json" in v["source"] for v in healing["volumes"]))
+
+    def test_optional_qmi(self):
+        base = self.render()["modem-ui"]
+        self.assertNotIn("MKNOD", base.get("cap_add", []))
+        services = self.render(qmi=True, SMS="1", PDM_WWAN="cell7")
+        for name in ("sms-service", "modem-ui"):
+            item = services[name]
+            self.assertIn("-IB", item["entrypoint"])
+            self.assertIn("ALL", item["cap_drop"])
+            self.assertEqual(set(item["cap_add"]), {"MKNOD", "SETPCAP"})
+            self.assertEqual(item["environment"]["WWAN_INTERFACE"], "cell7")
+            self.assertEqual(item["environment"]["SMS_QMI_DEVICE"], "auto")
+            self.assertFalse(any(v["target"].startswith("/dev") for v in item["volumes"]))
+            self.assertNotIn("privileged", item)
+        self.assertEqual(services["modem-ui"]["command"][0], "uvicorn")
 
     def test_optional_sqm(self):
         base = self.render(SELF_HEALING="1")["self-healing"]

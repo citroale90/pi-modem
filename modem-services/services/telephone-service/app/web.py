@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 
-WEB=Path('/app/web')
+WEB=Path(__file__).resolve().parents[1]/'web'
 IPC='/run/telephone-service/control.sock'
 ASSETS=('index.html','app.js','rtc.js','presentation.js','updates.js','style.css')
 

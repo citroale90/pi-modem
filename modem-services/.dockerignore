@@ -8,6 +8,7 @@
 !services/sms-service/
 !services/sms-service/scripts/
 !services/sms-service/scripts/sms_ims.py
+!services/sms-service/scripts/qmi_nodes.py
 **/__pycache__/
 **/.env*
 **/*.log

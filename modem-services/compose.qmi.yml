@@ -1,0 +1,23 @@
+# Optional Linux cdc-wdm hotplug via the existing host qmi-proxy.
+# Leave PDM_QMI empty. No /dev bind. The helper drops all capabilities before exec.
+x-proxy: &proxy
+  network_mode: host
+  cap_drop: [ALL]
+  cap_add: [MKNOD, SETPCAP]
+  security_opt: ["no-new-privileges:true"]
+  device_cgroup_rules: ["c 180:* m"]
+
+services:
+  modem-ui:
+    <<: *proxy
+    entrypoint: ["/usr/local/bin/python3", "-IB", "/app/qmi_nodes.py"]
+    environment:
+      PDM_HAS_QMI: "1"
+      SMS_QMI_DEVICE: auto
+
+  sms-service:
+    <<: *proxy
+    entrypoint: ["/usr/bin/python3", "-IB", "/usr/local/bin/qmi_nodes.py", "/entrypoint.sh"]
+    environment:
+      SMS_QMI_DEVICE: auto
+      WWAN_INTERFACE: ${PDM_WWAN:-wwan0}
