@@ -2,10 +2,12 @@
 'use strict';
 (() => {
   const fixtures = __SAMPLES__;
+  const startedAt = performance.now();
   const start = Math.floor(Date.now() / 1000);
   const period = 5;
   const limit = fixtures.points.length;
-  const tick = () => Math.floor((Date.now() / 1000 - start) / period);
+  // Anchor samples to the page clock, even across wall clock adjustments.
+  const tick = () => Math.floor((performance.now() - startedAt) / (period * 1000));
   const model = createDemo(start, fixtures);
   let timer;
 

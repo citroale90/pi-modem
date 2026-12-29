@@ -148,13 +148,21 @@ async function main() {
       await page.waitForFunction(()=>state.speed?.live?.phase==='upload');
       await page.waitForFunction(()=>!state.speed.running && state.speedHistory.length===13);
       console.log('OK simulated speed test, CAKE, service stop/start, source profile and filters, reliability, CPU, SMS and calls');
-      await page.waitForFunction(ts=>state.modem.ts>ts,initial);
-      assert.equal(await page.evaluate(()=>{
+      // At a five-second boundary the feed may have advanced while the
+      // dashboard is waiting for its next callback. Wait for the same cursor.
+      await page.waitForFunction(ts=>state.modem.ts>ts && state.history.at(-1)?.ts===
+        PDM.preview.read('/api/status').ts,initial);
+      const history=await page.evaluate(()=>{
         const h=state.history;
-        return h.length===720 && h.every((r,i)=>!i||r.ts>h[i-1].ts)
-          && PDM.preview.read('/api/history?since='+h.at(-1).ts).points.length===0
-          && PDM.preview.read('/api/history?since=0').reset;
-      }),true);
+        const read=PDM.preview.read;
+        const cursor=h.at(-1).ts;
+        const delta=read('/api/history?since='+h.at(-2).ts);
+        return {size:h.length, ordered:h.every((r,i)=>!i||r.ts>h[i-1].ts),
+          delta:delta.points[0]?.ts===cursor && !delta.reset,
+          reset:read('/api/history?since=0').reset};
+      });
+      assert.deepEqual(history,{size:720,ordered:true,delta:true,reset:true});
+      await page.waitForFunction(()=>PDM.preview.read('/api/history?since='+state.history.at(-1).ts).points.length===0);
       assert.equal(requests,initialRequests);
       await page.context().setOffline(false);
       await page.selectOption('#languageSelect','it');
