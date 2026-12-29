@@ -6,7 +6,9 @@ const fmt=(n,d=1)=>n==null?'—':Number(n).toLocaleString('it-IT',{maximumFracti
 const bytes=n=>{if(n==null)return'—';let v=Number(n),u=['B','KB','MB','GB','TB'],i=0;while(v>=1024&&i<u.length-1){v/=1024;i++}return `${v.toLocaleString('it-IT',{maximumFractionDigits:i?1:0})} ${u[i]}`};
 const ago=ts=>{if(!ts)return'—';const d=Math.max(0,Date.now()/1000-Number(ts));if(d<60)return`${Math.round(d)}s fa`;if(d<3600)return`${Math.round(d/60)}m fa`;if(d<86400)return`${Math.round(d/3600)}h fa`;return`${Math.round(d/86400)}g fa`};
 function toast(msg,bad=false){const t=$('#toast');t.textContent=msg;t.style.borderColor=bad?'#7a3841':'#35506d';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500)}
-async function get(url){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);try{const r=await fetch(url,{cache:'no-store',signal:controller.signal});if(!r.ok)throw new Error(`${r.status} ${r.statusText}`);return await r.json()}catch(e){if(e.name==='AbortError')throw new Error('Il servizio non risponde. Riprovo automaticamente.');throw e}finally{clearTimeout(timer)}}
+async function get(url){
+ if(PDM.preview)return PDM.preview.read(url);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);try{const r=await fetch(url,{cache:'no-store',signal:controller.signal});if(!r.ok)throw new Error(`${r.status} ${r.statusText}`);return await r.json()}catch(e){if(e.name==='AbortError')throw new Error('Il servizio non risponde. Riprovo automaticamente.');throw e}finally{clearTimeout(timer)}}
 async function post(url,body=null){const o={method:'POST',headers:{'x-modem-ui':'1'}};if(body!==null){o.headers['content-type']='application/json';o.body=JSON.stringify(body)}const r=await fetch(url,o);const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.detail||j.error||String(r.status));e.confirmUnavailable=r.status===412&&j.confirm_unavailable===true;throw e}return j}
 async function del(url){const r=await fetch(url,{method:'DELETE',headers:{'x-modem-ui':'1'}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||`${r.status}`);return j}
 function badge(el,status){el.className='badge '+(status==='good'?'good':status==='bad'?'bad':status==='warn'?'warn':'');}
@@ -1256,7 +1258,7 @@ function renderDiagnostics(){
   ['Self-Healing',!sh?.available||sh.overall==='pending'?null:sh.container_ok===true&&sh.overall==='ok',
    !sh?.available?'dati non disponibili':sh.overall==='ok'?'operativo · '+sh.level:sh.overall==='pending'?'in verifica':'da controllare']
  ];
- if(!PDM.live)checks.push(['Demo locale',!!modem,'Radio, rete e host simulati']);
+ if(!PDM.live)checks.push([PDM.preview?'Demo nel browser':'Demo locale',!!modem,'Radio, rete e host simulati']);
  for(const svc of sv.filter(x=>x.metadata?.diagnostic)){
   checks.push([svc.metadata.title||svc.name,checked(svc),'servizio '+(svc.health||svc.state)])
  }
@@ -1363,6 +1365,11 @@ function retryLive(){
  reconnectTimer=setTimeout(connectWS,wait);
 }
 function connectWS(){
+ if(PDM.preview){
+  liveStatus('Dati simulati',true);
+  PDM.preview.subscribe(updateModem);
+  return;
+ }
  if(navigator.onLine===false){liveStatus('offline');return}
  if(liveSocket)return;
  clearTimeout(reconnectTimer);
@@ -1403,6 +1410,7 @@ function connectWS(){
  ws.onclose=ws.onerror=drop;
 }
 window.addEventListener('offline',()=>{
+ if(PDM.preview)return;
  clearTimeout(reconnectTimer);
  if(liveSocket)liveSocket.onclose();
  liveStatus('offline');

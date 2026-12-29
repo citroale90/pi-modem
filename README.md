@@ -4,6 +4,10 @@
 
 Console per Raspberry Pi e **SIMCom SIM8200 M44A**. Riunisce stato LTE/5G, storico radio, SMS, telefonia WebRTC e supervisione dei container. Ogni installazione può scegliere i servizi da avviare e da visualizzare. Il client Android usa lo stesso server HTTPS del pannello.
 
+**[Apri la demo interattiva](https://citroale90.github.io/pi-modem/)** · [Installazione locale](#prova-il-pannello)
+
+Prova Panoramica, Connessione e Diagnostica dal browser. I dati sono simulati e si aggiornano ogni cinque secondi. La demo non contatta il modem e non esegue speedtest, chiamate o invii di SMS.
+
 <a href="docs/assets/overview.png">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
@@ -13,7 +17,7 @@ Console per Raspberry Pi e **SIMCom SIM8200 M44A**. Riunisce stato LTE/5G, stori
 
 [Installazione passo per passo](docs/it/GUIDA.md) · [Schermate](docs/it/GUIDA.md#schermate) · [Telefono](docs/assets/telephone.png) · [Mobile](docs/assets/mobile.png) · [App Android](docs/assets/android.png)
 
-La schermata mostra moduli facoltativi con dati di esempio. [Al primo avvio](docs/assets/demo.png) la demo mostra solo Panoramica, Connessione e Diagnostica.
+La schermata mostra moduli facoltativi con dati di esempio. [Schermata del primo avvio locale](docs/assets/demo.png).
 
 [Affidabilità e Watchdog Duo](modem-services/ops/README.md) · [Desktop](docs/assets/reliability.png) · [Mobile](docs/assets/reliability-mobile.png)
 
@@ -33,6 +37,8 @@ In questo montaggio il Raspberry Pi 5 si trova alla base della torre. I distanzi
 </p>
 
 ## Prova il pannello
+
+Per avviare la demo in locale segui questi passaggi.
 
 Servono Linux, Git e Docker con il plugin Compose recente. Il primo avvio scarica le dipendenze e compila il pannello nel container. Puoi provare la demo senza SIM. La configurazione è stata verificata con Docker Compose 5.8.1 su ARM64 tramite il socket compatibile di Podman.
 

@@ -4,6 +4,10 @@
 
 A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It combines LTE/5G measurements, radio history, SMS, WebRTC calls, optional service monitoring and an Android client. Voice relies on the modem’s USB layout, firmware, QMI, ADB and audio interfaces. Changing the APN or device path does not add support for another voice modem.
 
+**[Open the interactive demo](https://citroale90.github.io/pi-modem/)** · [Run locally](#try-it)
+
+Explore Overview, Connection and Diagnostics in your browser. The interface is in Italian. Simulated readings update every five seconds. The demo has no access to a modem and cannot run speed tests, place calls or send SMS.
+
 <a href="docs/assets/overview.png">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
@@ -32,7 +36,9 @@ In this build, the Raspberry Pi 5 sits at the base of the stack. Brass standoffs
 
 ## Try it
 
-Use Linux, Git and Docker with a recent Compose plugin. The [default demo](docs/assets/demo.png) builds inside a container and needs internet access on first use. Tested with Compose 5.8.1 on ARM64 using Podman’s compatible API.
+To run the demo locally, follow these steps.
+
+Use Linux, Git and Docker with a recent Compose plugin. The local demo ([screenshot](docs/assets/demo.png)) builds inside a container and needs internet access on first use. Tested with Compose 5.8.1 on ARM64 using Podman’s compatible API.
 
 Use Compose **5.8.1** to match CI. In testing, version 2.38.2 required credentials even for disabled services. Upgrade the plugin before configuring additional modules if this happens.
 
