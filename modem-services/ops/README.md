@@ -67,3 +67,81 @@ python3 -IB ops/update.py modem-ui --engine podman --apply
 Per Docker ometti `--engine podman`. Sono ammessi un servizio alla volta tra `modem-ui`, `autoheal` e `self-healing`. Il controllo verifica Compose, identità, hash di configurazione, stato iniziale, dispositivi e mount. Le porte pubblicate richiedono revisione manuale. Prima dell’applicazione verifica che non ci siano chiamate o manutenzioni in corso.
 
 L’applicazione ricostruisce solo l’immagine locale e conserva un tag di recupero. Al fallimento del controllo ripristina l’immagine precedente e verifica il servizio. La procedura non modifica i sorgenti, il file di ambiente o gli override. Il ripristino dell’immagine non annulla modifiche ai file montati o migrazioni dei dati. Conserva una copia separata delle personalizzazioni. Se il ripristino fallisce, verifica il registro locale e il tag indicato dal comando prima di ulteriori interventi.
+
+## Radio e latenza
+
+Nel pannello web, apri **Affidabilità → Radio e latenza**. Con SQM e servizio telefonico attivi, ogni campione con stato di chiamata verificato può contribuire alla mediana e al 95° percentile della latenza WAN. Il p95 compare da 20 misure valide per gruppo. Il confronto usa la risposta più rapida tra le sonde disponibili. Un’interruzione senza risposta resta nel calcolo della disponibilità.
+
+| Gruppo | Condizione |
+| --- | --- |
+| A riposo | Nessuna chiamata, download sotto 5 Mbps e upload sotto 1 Mbps |
+| Sotto carico | Nessuna chiamata, almeno 20 Mbps in download o 5 in upload |
+| Chiamata | Chiamata confermata, sotto entrambe le soglie di carico |
+| Chiamata sotto carico | Chiamata confermata e almeno una soglia di carico raggiunta |
+
+Il traffico intermedio fuori chiamata e i dati con stato telefonico ignoto restano fuori dai quattro gruppi. La tabella SQLite aggiuntiva conserva istante, stato booleano e RSRQ per 30 giorni. I dati precedenti conservano la loro validità per la disponibilità WAN. Per confrontare le antenne usa le medie RSRQ e SINR dello stesso profilo con campioni freschi, a parità di fascia oraria e carico. Sposta una sola antenna alla volta. Questi confronti lasciano invariati CAKE e bande.
+
+## Controlli locali
+
+Comandi da `modem-services`. Usa `PDM_REPORTS=./local/observe` nel file `.env` e ricrea i servizi interessati quando cambia il mount. La dashboard legge il riepilogo per sette minuti. Il processo di osservazione passiva resta separato dal controllo che accede al motore.
+
+```sh
+umask 077
+mkdir -p local/observe
+cp -n ops/assurance.example.json local/assurance.json
+```
+
+Modifica la [mappa di esempio](assurance.example.json) nella copia privata. Elimina le sezioni che non usi. `scan` legge il risultato di ClamAV e `delivery` legge la coda del [supervisore CrowdSec](../crowdsec/README.md). Per un’installazione ntfy esterna indica `docker` o `podman`, il nome del container e per ogni account dedicato i topic **finali**, dopo eventuali regole di instradamento. Non inserire password o token.
+
+Esegui `python3 -IB ops/check_access.py` come operatore autorizzato al motore. Verifica le regole esplicite di sola scrittura. Il controllo riutilizza un esito positivo per 15 minuti e salva solo stati, tempi e codici in `local/observe/assurance.json`. Se mancano permessi, rivedi prima la mappa. Solo `python3 -IB ops/check_access.py --grant-missing` aggiunge i diritti mancanti su topic esatti per account esistenti. Account amministrativi, regole extra e wildcard richiedono revisione manuale. Il comando non revoca permessi e non invia messaggi.
+
+Se usi il timer di sicurezza, ripeti `sh services/self-healing/security/install.sh` dopo avere aggiornato i file. Il controllo facoltativo viene eseguito dopo la supervisione. Rimuovi eventuali vecchi override duplicati di questo controllo. In alternativa pianifica il comando di sola lettura ogni due minuti. Per disattivarlo sposta la mappa fuori da `local/assurance.json` e sospendi eventuali esecuzioni separate.
+
+### Scansione facoltativa
+
+Lo stack [ClamAV e Ofelia](antivirus/compose.yaml) è separato. Avvia il primo collaudo con una directory di prova e un utente ordinario su Linux. Mantieni le tre variabili per i successivi comandi. Il primo avvio richiede accesso a Internet per le firme.
+
+```sh
+mkdir -p local/antivirus/results local/antivirus/schedule local/scan-example
+printf '%s\n' 'ClamAV sample' > local/scan-example/sample.txt
+export AV_SCAN_ROOT="$PWD/local/scan-example" AV_UID="$(id -u)" AV_GID="$(id -g)"
+docker compose -f ops/antivirus/compose.yaml config -q
+docker compose -f ops/antivirus/compose.yaml up -d --build
+docker compose -f ops/antivirus/compose.yaml ps
+touch local/antivirus/schedule/request
+```
+
+Attendi il caricamento delle firme e verifica `local/antivirus/results/status.json`. Il controllo di salute richiede PONG e firme giornaliere di età inferiore a sette giorni. Il test iniziale può già essere partito nella finestra di recupero. Tra due tentativi devono passare sei ore. Ofelia, senza rete o socket del motore, richiede una scansione il lunedì alle 03:00 UTC. Dopo otto giorni senza successo il recupero avviene tra le 01:00 e le 06:00 UTC. Un rilevamento richiede esame manuale. La scansione conserva i soli conteggi, tempi ed esiti, dura al massimo dieci ore e usa al massimo una CPU. Nessun file rilevato viene eliminato.
+
+Scegli una directory esplicita, leggibile e priva di socket amministrativi. Modifica `AV_SCAN_ROOT` e ripeti `up -d`. Il bind è in sola lettura, la scansione resta sul filesystem selezionato. Per la radice Linux esamina prima i mount sensibili e usa anche `-f ops/antivirus/host-root.yaml` dopo aver creato `local/antivirus/empty-run` vuota per mascherare `/run`. L’accesso alla radice espone file riservati allo scanner. Per rendere ripetibile la versione di Ofelia imposta `AV_SCHEDULER_IMAGE` a un digest verificato. Per fermare lo stack usa gli stessi file con `down` e conserva il volume delle firme.
+
+## Filtro dei socket
+
+Il [file aggiuntivo](../compose.guard.yml) abilita la gestione del pannello e sostituisce i bind sul motore con directory separate in sola lettura. Il servizio sul sistema ospitante conserva i privilegi del motore. I log consultabili e i metadati possono contenere dati sensibili. Limita l’accesso al pannello. Il filtro non isola servizi che possiedono già privilegi host.
+
+1. Usa Linux, Compose, awk, Python 3.11+ e Go 1.22 o successivo. Abilita l’avvio persistente delle unità utente. Aggiungi `compose.guard.yml` in fondo a `COMPOSE_FILE` in `.env`, per esempio `COMPOSE_FILE=docker-compose.yml:compose.guard.yml`. Mantieni gli altri file necessari. Con motore rootful imposta `PDM_GUARD_GID` al GID numerico del gruppo primario dell’operatore, preferibilmente dedicato. Con namespace utente verifica la mappatura. Il genitore privato resta 0700, le directory dei ruoli 0710 e i socket 0660.
+2. Genera la politica. Per Beszel esterno aggiungi `--beszel` e monta soltanto `local/guard/beszel-agent` in sola lettura, indicando al client il suo `engine.sock`. Questa opzione consente lettura di statistiche, log, processi e metadati di tutti i container.
+
+```sh
+umask 077
+mkdir -p local/guard
+chmod 700 local/guard
+docker compose config -q
+python3 -IB ops/guard/generate.py
+(cd ops/guard && go test ./... && go build -trimpath -o ../../local/guard/broker .)
+```
+
+3. Esamina `policy.next`. L’interfaccia eredita i servizi visibili, le azioni esplicitamente abilitate e i comandi diagnostici previsti. Il supervisore può riavviare solo i servizi riparabili con azioni abilitate. Autoheal può riavviare una sola volta per autorizzazione un ID osservato come non sano con etichetta `pdm.autoheal=true`. La politica scade per quell’ID dopo due minuti. Per la prima installazione adatta i percorsi e `PDM_ENGINE_SOCKET` nell’[unità utente](guard/pdm-guard.service). Il modello usa Podman rootful. Per Docker seleziona il socket Unix corretto.
+
+```sh
+mv local/guard/policy.next local/guard/policy.json
+mkdir -p ~/.config/systemd/user
+install -m 600 ops/guard/pdm-guard.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now pdm-guard.service
+systemctl --user status pdm-guard.service
+curl -fsS --max-time 4 --unix-socket local/guard/modem-ui/engine.sock http://localhost/_ping
+docker compose --dry-run up -d
+```
+
+4. Verifica la risposta `OK` e il piano. In manutenzione ricrea solo i servizi attivi coinvolti con `docker compose up -d --no-deps` seguito dai loro nomi. Verifica stato, log del filtro e diagnostica. Dopo modifiche a nomi, permessi, moduli o programmi diagnostici rigenera e confronta la politica, conserva la precedente e riavvia il filtro dopo la sostituzione. Per tornare indietro ripristina la politica precedente oppure ripristina la configurazione Compose salvata, ricrea i soli consumatori e disattiva il filtro dopo averli scollegati. Controlla i privilegi dei socket ripristinati.

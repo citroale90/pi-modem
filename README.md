@@ -8,6 +8,8 @@ Console per Raspberry Pi e **SIMCom SIM8200 M44A**. Riunisce stato LTE/5G, stori
 
 La demo si apre in inglese. Scegli **IT** accanto al tema per passare all’italiano. Esplora le otto sezioni, prova uno speedtest simulato, apri il dettaglio di una sorgente CrowdSec, ferma un container di esempio o rispondi a una chiamata simulata. Azioni e messaggi rimangono nella scheda. La demo non accede al modem, alla rete cellulare o al microfono. Ricaricando la pagina si azzera la simulazione. Il browser conserva lingua, tema e misure simulate delle antenne.
 
+[Apri Affidabilità](https://citroale90.github.io/pi-modem/it.html?lang=it&view=reliability) e confronta la latenza durante le chiamate con quella a riposo. In **Radio e latenza** passa da 24 ore a 7 giorni per vedere come cambia il p95 quando aumentano i campioni. **Watchdog Duo e servizi** mostra anche lo stato di ClamAV e dei permessi ntfy.
+
 <a href="docs/assets/overview.png">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
@@ -100,6 +102,8 @@ Il pannello e il supervisore ricevono la stessa selezione. Compose può ricrearl
 
 ## Personalizza un servizio una sola volta
 
+Per limitare l’accesso al motore puoi attivare il [filtro per servizio](modem-services/ops/README.md#filtro-dei-socket). Usa il catalogo esistente e socket Unix distinti. La configurazione di base resta invariata. Le istruzioni seguenti descrivono l’accesso diretto, che conferisce ampi privilegi.
+
 Per gestire i container dal pannello imposta `PDM_UI_SOCKET` sul socket del motore. Ad esempio `PDM_UI_SOCKET=/run/podman/podman.sock`. Configura `PDM_SOCKET` separatamente per il supervisore e Autoheal. Per cambiare nome a Termix usa `PDM_NAME_TERMIX=terminale` in `.env`. Compose, schermata e controlli useranno il nuovo nome. Le altre chiavi `PDM_NAME_*` sono elencate nella sezione `x-catalog` del Compose.
 
 Per personalizzare permessi, titoli o sonde copia [config/services.env](modem-services/config/services.env) in `local/services.env`, imposta `PDM_SERVICES_FILE=./local/services.env` e incrementa `PDM_CATALOG_REV` dopo ogni modifica. Il nome di un container gestito è definito da Compose. Per un servizio esterno aggiungi una riga come questa.
@@ -137,4 +141,6 @@ Per verificare le interfacce con dati simulati, installa Playwright e Chrome ed 
 
 ## Monitoraggio della sicurezza
 
-La guida [CrowdSec e self-healing](modem-services/crowdsec/README.md) descrive recupero automatico, aggiornamento delle regole, notifiche e rapporto in sola lettura. Su Android 1.8 apri **Impostazioni → Sicurezza**. Sul web apri **Sicurezza**.
+La guida [CrowdSec e self-healing](modem-services/crowdsec/README.md) descrive recupero automatico, aggiornamento delle regole, notifiche e rapporto in sola lettura. Su Android 1.9.2 apri **Impostazioni → Sicurezza**. Sul web apri **Sicurezza**.
+
+[Controlli locali, scansioni pianificate e consegna delle notifiche](modem-services/ops/README.md#controlli-locali) sono facoltativi. Le autorizzazioni e le destinazioni restano nella directory privata `local/`.

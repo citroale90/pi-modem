@@ -1646,7 +1646,7 @@ function renderUnits(v){
   waiting:'In attesa',healthy:'Regolare',verified:'Verificato',held:'In pausa',pending:'In verifica',
   veto:'Intervento inibito',esp_veto:'Intervento inibito',sent_unverified:'Da confermare',
   cooldown:'In pausa',quiet:'In attesa',blocked:'Bloccato',inhibited:'Inibito',observing:'Osservazione',
-  failed:'Errore',checking:'In verifica',ok:'Regolare',unverified:'Esito non verificato',
+  overdue:'Recupero in attesa',running:'In corso',failed:'Errore',checking:'In verifica',ok:'Regolare',unverified:'Esito non verificato',
   rollback:'Ripristino eseguito',rollback_failed:'Ripristino fallito'};
  const fmt=(n,unit='',digits=1)=>Number.isFinite(n)?n.toLocaleString('it-IT',{maximumFractionDigits:digits})+unit:'—';
  const stamp=(s,time=true)=>new Date(s*1000).toLocaleString('it-IT',time?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short'});
@@ -1657,7 +1657,7 @@ function renderUnits(v){
  };
  function status(node,label,v){
   row(node,label,labels[v]||'Dato assente',['armed','ok','verified','healthy'].includes(v)?'good':
-    ['failed','rollback_failed'].includes(v)?'bad':'quiet')
+    ['failed','overdue','rollback_failed'].includes(v)?'bad':'quiet')
  }
  function render(d){
   const pct=n=>n>99.99&&n<100?'>99,99%':n>0&&n<.01?'<0,01%':fmt(n,'%',2);
@@ -1689,7 +1689,11 @@ function renderUnits(v){
   }
   const duo=el('relDuo');duo.replaceChildren();
   status(duo,'Router',d.duo.router);status(duo,'Modem',d.duo.modem);
-  for(const [k,v] of Object.entries(d.checks))status(duo,({termix:'Termix',hbbs:'RustDesk · ID',hbbr:'RustDesk · relay',dns:'DNS locale'})[k],v);
+  for(const [k,v] of Object.entries(d.checks))status(duo,({termix:'Termix',hbbs:'RustDesk · ID',hbbr:'RustDesk · relay',dns:'DNS locale',scan:'Scansione ClamAV',acl:'Permessi ntfy'})[k],v);
+  const audit=d.assurance||{};
+  if(audit.success)row(duo,'Ultima scansione riuscita',stamp(audit.success));
+  if(audit.sent)row(duo,'Ultimo invio CrowdSec',stamp(audit.sent));
+  if(audit.pending)row(duo,'In coda dal',stamp(audit.pending)+(audit.error?' · '+(audit.error==='transport_or_config'?'Connessione o configurazione':audit.error.replace('http_','HTTP ')):''),'bad');
   duo.append(text('p',d.duo.age!=null?'Pi TV · '+duration(d.duo.age)+' fa'+(d.duo.locked?' · blocco attivo':''):'Conferma dal Pi TV assente o scaduta.'));
   const ev=el('relEvents');ev.replaceChildren();
   el('relTotal').textContent=d.events.length?'Ultimi '+d.events.length:'';
@@ -1706,6 +1710,19 @@ function renderUnits(v){
    radio.append(text('p','RSRP '+fmt(x.rsrp,' dBm')+' · SINR '+fmt(x.sinr,' dB')+' · massimo dei layer prevalenti '+fmt(x.layers)));
   }
   radio.append(text('p','Medie per profilo LTE consentito con download da 10 Mbps. Il traffico osservato dipende anche dalla domanda. I layer compaiono solo durante la diagnostica MIMO.'));
+  for(const x of d.signal_quality||[]){
+   const label=({b3:'B3',b7:'B7',multi:'Multi'})[x.profile];
+   if(label)row(radio,label+' · '+x.n+' misure','RSRQ '+fmt(x.rsrq,' dB')+' · SINR '+fmt(x.sinr,' dB'));
+  }
+  if(d.latency){
+   radio.append(text('p','Latenza WAN · mediana / p95 (p95 da 20 misure)'));
+   for(const [k,label] of Object.entries({idle:'A riposo',load:'Sotto carico',call:'Chiamata',call_load:'Chiamata sotto carico'})){
+    const x=d.latency[k];
+    if(!x)continue;
+    row(radio,label+' · '+x.n,x.n?fmt(x.p50,' ms')+(x.p95!=null?' / '+fmt(x.p95,' ms'):''):'—');
+   }
+   radio.append(text('p','Carico da 20 Mbps in download o 5 in upload. A riposo sotto 5 e 1 Mbps. Solo chiamate confermate.'));
+  }
  }
  let days=1,request=0,controller;
  async function refresh(){

@@ -32,6 +32,12 @@ jobs:
           python3 -B -m unittest discover -s services/self-healing/tests
           PYTHONPATH="$PWD/services/sms-service/scripts" python3 -B -m unittest discover -s services/modem-ui
           find services/self-healing/docker/scripts -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
+      - name: Local Unix socket policies
+        working-directory: modem-services/ops/guard
+        run: |
+          test -z "$(gofmt -l *.go)"
+          go test ./...
+          go vet ./...
       - name: Telephone and PCM with Linux peer credentials
         run: |
           pip install --only-binary=:all: --target "$RUNNER_TEMP/phone" -r services/telephone-service/requirements.txt

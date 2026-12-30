@@ -1,0 +1,9 @@
+{
+  "scan": true,
+  "delivery": true,
+  "ntfy": {
+    "engine": "podman",
+    "container": "example-ntfy",
+    "publishers": {"example-publisher": ["example-events"]}
+  }
+}

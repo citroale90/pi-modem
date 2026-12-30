@@ -101,7 +101,7 @@ function createDemo(start, fixtures) {
         network_ok:true,monitored_containers:names,events:log.slice(-4).reverse().map(line=>({level:'good',line})),probe_errors_available:true,
         probe_errors:[{check:'network-monitor',status:'recovered',observed_at:stamp(start-4360),reason:'DNS timeout',output:'DNS · OK'}],log:log.join('\n')};
       case '/api/security':return {...sec,ts:now};
-      case '/api/security/protection':return {available:true,at:now,checks:{api:true,appsec:true,web:true,filter:true,history:true,logs:true,chains:true,sets:true,routes:true,policy:true},
+      case '/api/security/protection':return {available:true,at:now,checks:{api:true,appsec:true,web:true,filter:true,history:true,logs:true,chains:true,sets:true,routes:true,policy:true,clients:true,enforcement:true,delivery:true,hub:true},
         sync:{web:now-7,filter:now-3},days:[120,40,234,98,156,88,sum(sources)],categories:{Crawl:126,'Brute force':sum(sources)-126},
         review:{Nextcloud:1},web:1,firewall:5,blocks:[{kind:'web',reason:'Crawl',expires:now+210}]};
       case '/api/security/sources':{
@@ -118,7 +118,11 @@ function createDemo(start, fixtures) {
         return {days,now,last:now-10,coverage:99.1,availability:99.95,count:days,mttr:45,
           bins:Array.from({length:24},(_,i)=>({n:100,up:i===16?99:100})),observed:now,
           power:{current:5000,temp:52,cores:[2400,2400,2400,2400],reset:0,flags:0},summary:{vmin:5.03,peak:64.2},
-          duo:{age:8,router:'armed',modem:'armed'},checks:{hbbs:'ok',hbbr:'ok',termix:'ok',dns:'ok'},
+          duo:{age:8,router:'armed',modem:'armed'},checks:{hbbs:'ok',hbbr:'ok',termix:'ok',dns:'ok',scan:'ok',acl:'ok'},
+          assurance:{success:now-104400,sent:now-1260},
+          signal_quality:[{profile:'multi',n:1920*days,rsrq:-9.2,sinr:19.8},{profile:'b7',n:824*days,rsrq:-11,sinr:15.2}],
+          latency:{idle:{n:1680*days,p50:22,p95:35},load:{n:77*days,p50:35,p95:59},
+            call:{n:23*days,p50:24,p95:39},call_load:{n:6*days,p50:37,p95:days===1?null:67}},
           events:Array.from({length:days},(_,i)=>({kind:'outage',t:start-4360-i*86400,end:start-4315-i*86400})),
           radio:[{profile:'b7',rtt:32.5,sinr:15,rsrp:-87,n:29*days,layers:3,rate:94},{profile:'multi',rtt:24,sinr:20,rsrp:-86,n:48*days,layers:4,rate:325}]};
       }

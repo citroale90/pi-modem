@@ -57,7 +57,15 @@ def telemetry(now):
                 probes[k] = entry['state']
     if type(h.get('dns')) is bool:
         probes['dns'] = 'ok' if h['dns'] else 'failed'
-    return dict(power=p,duo=duo,checks=probes,observed=h.get('t'))
+    a = read('assurance.json',now,420)
+    assurance = {k:num(a.get(k),1,now+5) for k in ('success','sent','pending')}
+    for k in ('scan','acl'):
+        if a.get(k) in ('ok','unknown','overdue','running','failed'):
+            probes[k] = a[k]
+    reason = a.get('error')
+    if reason in ('transport_or_config','http_401','http_403','http_429'):
+        assurance['error'] = reason
+    return dict(power=p,duo=duo,checks=probes,observed=h.get('t'),assurance=assurance)
 
 
 def sample(now, sqm, point, mimo, quality):
@@ -89,11 +97,17 @@ def sample(now, sqm, point, mimo, quality):
             power.get('uptime'),power.get('current'),power.get('reset'))
 
 
-def store(row):
+def store(row,sqm=None,point=None):
     with closing(sqlite3.connect(DB,timeout=1)) as db, db:
         db.execute('''CREATE TABLE IF NOT EXISTS samples(t INTEGER PRIMARY KEY, ok, rtt, dl, ul,
                     rsrp, sinr, layers, profile, flags, temp, volts, usb, uptime, ma, reset)''')
         db.execute('INSERT OR IGNORE INTO samples VALUES ('+','.join(['?']*len(row))+')',row)
+        if sqm is not None and point is not None and type(sqm.get('verified_call')) is bool:
+            db.execute('CREATE TABLE IF NOT EXISTS context(t INTEGER PRIMARY KEY,voice INTEGER,rsrq REAL)')
+            radio = 'nr' if num(point.get('nr_rsrp'),-180,0) is not None else 'lte'
+            rsrq = num(point.get(radio+'_rsrq'),-50,10) if num(point.get('ts'),row[0]-15,row[0]+2) is not None else None
+            db.execute('INSERT OR IGNORE INTO context VALUES(?,?,?)',(row[0],int(sqm['verified_call']),rsrq))
+            db.execute('DELETE FROM context WHERE t<? OR t>?',(row[0]-30*DAY,row[0]+STEP))
         db.execute('DELETE FROM samples WHERE t<? OR t>?',(row[0]-30*DAY,row[0]+STEP))
 
 
@@ -103,7 +117,7 @@ async def collect(point,mimo):
         sq = await sqm_client.request()
         q = await sqm_client.request('quality') if sq.get('ok') else {}
         def persist():
-            store(sample(int(time.time()),sq,point,mimo,q))
+            store(sample(int(time.time()),sq,point,mimo,q),sq,point)
         await asyncio.to_thread(persist)
     except Exception as exc:
         logging.warning('Reliability sample unavailable (%s)',type(exc).__name__)
@@ -191,5 +205,29 @@ def report(days,now=None):
                round(avg(dl),1) rate,max(layers) layers FROM samples
                WHERE dl>=10 AND profile IS NOT NULL AND t BETWEEN ? AND ?
                GROUP BY profile ORDER BY n DESC''',(start,now))]
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='context'").fetchone():
+                data['latency'] = latency(db,start,now)
+                data['signal_quality'] = [dict(x) for x in db.execute('''SELECT profile, count(*) n,
+                    round(avg(rsrq),1) rsrq,round(avg(sinr),1) sinr FROM samples JOIN context USING(t)
+                    WHERE t BETWEEN ? AND ? AND rsrq IS NOT NULL AND sinr IS NOT NULL AND profile IS NOT NULL
+                    GROUP BY profile ORDER BY n DESC''',(start,now))]
     data['events'] = sorted(events,key=lambda e:e['t'],reverse=True)[:32]
     return data
+
+
+def latency(db,start,now):
+    groups = {k:[] for k in ('idle','load','call','call_load')}
+    for v,dl,ul,rtt in db.execute('''SELECT voice,dl,ul,rtt FROM samples JOIN context USING(t)
+        WHERE t BETWEEN ? AND ? AND ok=1 AND rtt IS NOT NULL AND dl IS NOT NULL AND ul IS NOT NULL''',(start,now)):
+        load = dl>=20 or ul>=5
+        if v:
+            groups['call_load' if load else 'call'].append(rtt)
+        elif load:groups['load'].append(rtt)
+        elif dl<5 and ul<1:groups['idle'].append(rtt)
+    out={}
+    for key,vals in groups.items():
+        vals.sort()
+        n=len(vals)
+        out[key]=dict(n=n,p50=round(vals[(n-1)//2],1) if n else None,
+                      p95=round(vals[math.ceil(.95*n)-1],1) if n>=20 else None)
+    return out

@@ -1,0 +1,9 @@
+# Optional, for an explicitly selected host root with /run on Linux.
+services:
+  clamav:
+    volumes:
+      - type: bind
+        source: ../../local/antivirus/empty-run
+        target: /host_system/run
+        read_only: true
+        bind: {create_host_path: false}

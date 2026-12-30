@@ -83,3 +83,9 @@ Set the desired switches and rerun `plan`, `apply` and `check`. The timer runs r
 - Compatible successful events for Nextcloud previews, Mail, WebDAV, Immich, Home Assistant, NetBird, Vaultwarden and mail clients are hints for review only. They never grant an exemption and require sufficient metadata.
 
 Run `python3 -B -m unittest discover -s tests`, `python3 -B crowdsec/manage.py lab` and inspect `journalctl --user -u pdm-security.service -n 20`. The lab uses synthetic events.
+
+## Notification queue
+
+The supervisor stores counts in `local/crowdsec-state/monitor.json`. After a failed ntfy delivery the delivery check stays negative until success, with retry delays doubling from two to sixty minutes. Restarting the timer preserves the queue. Logs contain only the HTTP code or error category and retry delay. The digest retains up to 14 UTC dates and aggregates older counts.
+
+For HTTP 403, check the account and the final topic after routing. The [optional permission check](../ops/README.en.md#local-checks) uses the same private mapping for verification and explicit manual grants. Server acceptance does not prove delivery to a phone.

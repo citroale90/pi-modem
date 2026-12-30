@@ -92,3 +92,9 @@ In **Sicurezza** sul web e in **Impostazioni → Sicurezza** su Android 1.8 trov
 Gli indizi di traffico ordinario per Nextcloud Mail, anteprime, WebDAV, Immich, Home Assistant, NetBird, Vaultwarden e posta sono solo segnalazioni. Servono metadati compatibili e una serie coerente di risposte riuscite. Nessun dispositivo acquisisce privilegi da questi indizi. Il riconoscimento non garantisce l'assenza di falsi positivi.
 
 Per il collaudo usa `python3 -B -m unittest discover -s tests`, `python3 -B crowdsec/manage.py lab` e `journalctl --user -u pdm-security.service -n 20`. Il laboratorio usa dati sintetici. Nessuna prova deve esporre il pannello o l'API amministrativa a Internet.
+
+## Coda delle notifiche
+
+Il supervisore salva i conteggi in `local/crowdsec-state/monitor.json`. Se ntfy rifiuta l’invio, il controllo di consegna rimane negativo fino al successo e il ritardo raddoppia da 2 a 60 minuti. Riavviare il timer conserva la coda. Nei log compaiono solo il codice HTTP o una categoria di errore e il ritardo. Il riepilogo conserva fino a 14 date UTC e somma gli eventi precedenti.
+
+Con HTTP 403 verifica l’account e il topic effettivo dopo l’instradamento. Il [controllo facoltativo delle autorizzazioni](../ops/README.md#controlli-locali) usa la stessa mappa privata per la verifica e per l’eventuale concessione manuale. Un invio accettato dal server non garantisce la consegna al telefono.

@@ -47,6 +47,8 @@ PDM_ACTIONS=false
 PDM_HEAL_ACTIONS=false
 ```
 
+Per usare [socket separati](../../modem-services/ops/README.md#filtro-dei-socket) ometti il bind diretto `PDM_UI_SOCKET` e prepara il filtro prima di ricreare i servizi. Conserva gli altri file Compose già in uso.
+
 Il socket di gestione consente ampio accesso al sistema. Su Podman verifica il percorso effettivo e adatta sia `PDM_UI_SOCKET` sia `PDM_SOCKET`. Per la temperatura abilita `PDM_THERMAL=/sys/class/thermal`. Per tornare alla demo disattiva i servizi usati con `0` e rimuovi i percorsi facoltativi del pannello. Il volume radio della demo è separato da quello reale.
 
 ```sh
@@ -266,8 +268,14 @@ In **Avvisi → Diagnostica chiamate** trovi l’ultimo avviso in arrivo, l’ul
 
 ## Monitoraggio della sicurezza
 
-La guida [CrowdSec e self-healing](../../modem-services/crowdsec/README.md) descrive recupero automatico, aggiornamento delle regole, notifiche e rapporto in sola lettura. Su Android 1.8 apri **Impostazioni → Sicurezza**. Sul web apri **Sicurezza**.
+La guida [CrowdSec e self-healing](../../modem-services/crowdsec/README.md) descrive recupero automatico, aggiornamento delle regole, notifiche e rapporto in sola lettura. Su Android 1.9.2 apri **Impostazioni → Sicurezza**. Sul web apri **Sicurezza**.
 
 ## Affidabilità
 
 [Guida a sonde, registro locale, Watchdog Duo e ripristino degli aggiornamenti](../../modem-services/ops/README.md)
+
+Nel [pannello dimostrativo](https://citroale90.github.io/pi-modem/it.html?lang=it&view=reliability) apri **Radio e latenza**. Nelle 24 ore ci sono sei misure di chiamata sotto carico. Vedi la mediana di 37 ms. In sette giorni le misure sono 42 e compare anche il p95 di 67 ms. Questi valori sono simulati. Sul modem servono SQM attivo e uno stato telefonico verificato. Lo storico precedente rimane disponibile per il calcolo della disponibilità WAN.
+
+I [controlli locali](../../modem-services/ops/README.md#controlli-locali) leggono la data dell’ultima scansione, le autorizzazioni di pubblicazione e l’età degli invii in coda. Per il primo aggiornamento conserva una copia di configurazione e volumi, ricostruisci il pannello e aggiorna il timer se lo usi. Abilita le opzioni una per volta.
+
+[Desktop](../assets/reliability.png) · [Mobile](../assets/reliability-mobile.png)

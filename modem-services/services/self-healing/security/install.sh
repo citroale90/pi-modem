@@ -17,6 +17,7 @@ ConditionPathExists=$dir/local/crowdsec.yaml
 Type=oneshot
 WorkingDirectory=$dir
 ExecStart=/usr/bin/python3 -B $dir/crowdsec/manage.py supervise
+ExecStartPost=-/usr/bin/python3 -IB $dir/ops/check_access.py --if-configured
 TimeoutStartSec=15min
 UMask=0077
 UNIT

@@ -8,6 +8,8 @@ A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It com
 
 The browser demo opens in English. Use **EN / IT** beside the theme switch to change language. Explore all eight tabs, try a simulated speed test, inspect a CrowdSec source, stop a sample container or answer a simulated call. Actions and sample messages stay in this tab. The demo has no access to the modem, mobile network or microphone. Reload to reset the simulation. The language, theme and simulated antenna measurements stay in the browser.
 
+[Open Reliability](https://citroale90.github.io/pi-modem/?lang=en&view=reliability) to compare latency during calls with idle latency. In **Radio and latency**, switch from 24 hours to 7 days to see the p95 appear as the sample count grows. **Watchdog Duo and services** also shows ClamAV and ntfy permission checks.
+
 <a href="docs/assets/overview.png">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
@@ -17,7 +19,7 @@ The browser demo opens in English. Use **EN / IT** beside the theme switch to ch
 
 [Installation guide](docs/en/GUIDE.md) · [Screenshots](docs/en/GUIDE.md#screenshots) · [Web phone](docs/assets/telephone.png) · [Mobile](docs/assets/mobile.png) · [Android](docs/assets/android.png)
 
-[Reliability and Watchdog Duo](modem-services/ops/README.en.md) · [Desktop](docs/assets/reliability.png) · [Mobile](docs/assets/reliability-mobile.png)
+[Reliability and Watchdog Duo](modem-services/ops/README.en.md) · [Desktop](docs/assets/reliability-en.png) · [Mobile](docs/assets/reliability-mobile-en.png)
 
 **Android 1.9.2** · [Ringtone, proximity and diagnostics](docs/en/GUIDE.md#android-app-192) · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
 
@@ -94,6 +96,8 @@ The dashboard has no built-in authentication. Restrict it to a trusted LAN or VP
 
 ## Customize the service list
 
+To limit engine access, enable the optional [per-service socket filter](modem-services/ops/README.en.md#socket-filter). It uses the existing registry and separate Unix sockets. The base configuration stays unchanged. The following direct connection grants extensive privileges.
+
 Set `PDM_UI_SOCKET` to enable the container view. Rename managed containers in `.env`, for example `PDM_NAME_TERMIX=terminal`. The dashboard and supervisor share the names defined in `x-catalog`. To customize probes, permissions or labels, copy [the catalog](modem-services/config/services.env) to `local/services.env`, set `PDM_SERVICES_FILE=./local/services.env` and increment `PDM_CATALOG_REV` after edits. Keep the file readable and free of secrets. To observe an external service add a row like this one.
 
 ```dotenv
@@ -114,4 +118,6 @@ To test both interfaces with simulated data, install Playwright and Chrome and r
 
 ## Security monitoring
 
-See [CrowdSec and self-healing](modem-services/crowdsec/README.en.md) for optional automatic recovery, rule updates, alerts and the read-only dashboard in Android 1.8 and on the web.
+See [CrowdSec and self-healing](modem-services/crowdsec/README.en.md) for optional automatic recovery, rule updates, alerts and the read-only dashboard in Android 1.9.2 and on the web.
+
+[Local checks, scheduled scans and delivery monitoring](modem-services/ops/README.en.md#local-checks) are optional. Keep permissions and destinations in the private `local/` directory.

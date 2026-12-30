@@ -112,6 +112,8 @@ async function main() {
       await page.click('[data-start="caddy"]');
       await page.locator('[data-stop="caddy"]').waitFor();
       await view('security');
+      await page.locator('#protectBody .protect-tags span').filter({hasText:'Notifications · OK'}).waitFor({state:'attached'});
+      assert.equal(await page.locator('#protectBody .protect-tags span').count(),14);
       await page.locator('#sourceDirectoryRows [data-security-source]').first().click();
       await page.locator('#sourceTimeline li').first().waitFor();
       await page.click('#sourceTimelineMore');
@@ -121,8 +123,16 @@ async function main() {
       await page.selectOption('#sourceCountry','DE');
       await page.waitForFunction(()=>document.querySelectorAll('#sourceDirectoryRows [data-security-source]').length===1);
       await view('reliability');
+      await page.locator('details:has(#relRadio) summary').click();
+      await page.locator('#relDuo').filter({hasText:'Last CrowdSec delivery'}).waitFor();
+      assert.match(await page.locator('#relDuo').innerText(),/ClamAV scan[\s\S]*ntfy permissions/);
+      const radio=page.locator('#relRadio');
+      assert.match(await radio.innerText(),/RSRQ[\s\S]*WAN latency[\s\S]*Call under load · 6\s+37 ms/);
+      assert.doesNotMatch(await radio.innerText(),/67 ms|misure|chiamat/i);
       await page.click('[data-days="7"]');
       await page.waitForFunction(()=>document.querySelector('#relCount').textContent==='7');
+      assert.match(await radio.innerText(),/Call under load · 42\s+37 ms \/ 67 ms/);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
       await view('diagnostics');
       await page.locator('#core-3 progress').waitFor();
       await page.locator('#imsGrid').filter({hasText:'Available'}).waitFor();
@@ -173,12 +183,24 @@ async function main() {
       await page.setViewportSize({width:360,height:800});
       for(const tab of nav){
         await view(tab);
+        if(tab==='reliability'){
+          await page.locator('details:has(#relRadio) summary').click();
+          await page.locator('#relDuo').filter({hasText:'Ultima scansione riuscita'}).waitFor();
+          await page.click('[data-days="30"]');
+          await radio.filter({hasText:'Chiamata sotto carico · 180'}).waitFor();
+        }
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),'it '+tab);
       }
       await phone.locator('#incoming').filter({hasText:'Simula'}).waitFor();
       await page.selectOption('#languageSelect','en');
       await page.locator('html[lang=en] #telephone.active').waitFor();
       await phone.locator('#incoming').filter({hasText:'Simulate'}).waitFor();
+      for (const [file,lang] of [['it.html','it'],['','en']]){
+        const deep=new URL(file+'?lang='+lang+'&view=reliability',url);
+        await page.goto(deep.href,{timeout:30000});
+        await page.locator('html[lang='+lang+'] #reliability.active').waitFor();
+        await page.locator('#relDuo').filter({hasText:'ClamAV'}).waitFor();
+      }
       assert.deepEqual(errors,[]);
       console.log('OK',requests,'static requests, language preference, offline updates, no API or WebSocket');
     } finally { if(errors.length)console.error(errors.slice(0,6)); }

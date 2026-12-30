@@ -1,0 +1,15 @@
+[Unit]
+Description=Pi Modem | Per-service Podman access
+[Service]
+WorkingDirectory=%h/Docker/modem-services/local/guard
+Environment=PDM_ENGINE_SOCKET=/run/podman/podman.sock
+RestrictAddressFamilies=AF_UNIX
+ExecStart=%h/Docker/modem-services/local/guard/broker
+NoNewPrivileges=yes
+UMask=0077
+Restart=always
+RestartSec=2
+MemoryMax=128M
+TasksMax=80
+[Install]
+WantedBy=default.target

@@ -10,8 +10,9 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import urllib.error
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timezone
 
 import yaml
 from policy import SCENARIO, notification, require
@@ -470,12 +471,22 @@ def messages(stack, old, report, fresh, now):
         and old.get("day", now // 86400) != now // 86400
         and "days" in report
     ):
-        pending["Eventi di ieri (UTC)"] = report["days"][-2]
-    old["day"] = now // 86400
+        day = datetime.fromtimestamp((now // 86400 - 1) * 86400, timezone.utc).date()
+        pending[f"Eventi {day} UTC"] = report["days"][-2]
+    if "days" in report or not opts["daily_digest"]:
+        old["day"] = now // 86400
+    # Cap the digest size on long outages, retaining aggregate counts.
+    dated = sorted(k for k in pending if k.startswith("Eventi 20") and k.endswith(" UTC"))
+    for key in dated[:-14]:
+        pending["Eventi precedenti"] += pending.pop(key)
     if old["batch"] and now - old.get("sent", 0) >= 3600:
         pending["Eventi aggregati"] += old["batch"]
         old["batch"] = 0
-    if pending and now - old.get("sent", 0) >= 120:
+    if pending:
+        old.setdefault("pending_since", now)
+    if old.get("retry_at", 0) > now + 3600:
+        old["retry_at"] = now
+    if pending and now >= old.get("retry_at", 0) and now - old.get("sent", 0) >= 120:
         try:
             notify(
                 stack,
@@ -483,9 +494,19 @@ def messages(stack, old, report, fresh, now):
             )
             pending.clear()
             old["sent"] = now
-        except Exception:
-            report["checks"]["delivery"] = False
+            for key in ("pending_since", "delivery_failures", "retry_at", "delivery_error"):
+                old.pop(key, None)
+        except Exception as exc:
+            code = exc.code if isinstance(exc, urllib.error.HTTPError) else None
+            reason = f"http_{code}" if type(code) is int else "transport_or_config"
+            failures = min(old.get("delivery_failures", 0) + 1, 6)
+            retry = min(3600, 120 * 2 ** (failures - 1))
+            old.update(delivery_failures=failures, retry_at=now + retry, delivery_error=reason)
+            print("Notification deferred", reason, "retry_seconds", retry, flush=True)
     old["pending"] = dict(pending)
+    report["checks"]["delivery"] = not bool(old.get("delivery_error"))
+    report["delivery"] = dict(last_success=old.get("sent"), error=old.get("delivery_error"),
+                              retry_at=old.get("retry_at"), since=old.get("pending_since"))
 
 
 def publish(stack, report):

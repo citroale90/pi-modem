@@ -45,6 +45,8 @@ PDM_ACTIONS=false
 PDM_HEAL_ACTIONS=false
 ```
 
+For [separate sockets](../../modem-services/ops/README.en.md#socket-filter), omit the direct `PDM_UI_SOCKET` bind and set up the filter before recreating services. Keep the other Compose files already in use.
+
 Engine socket access grants extensive host privileges. With Podman set both `PDM_UI_SOCKET` and `PDM_SOCKET` to the correct socket. For temperature sensors set `PDM_THERMAL=/sys/class/thermal`. To return to the demo, set installed add-ons to `0` and remove optional dashboard paths. Live and demo radio history use separate volumes.
 
 ```sh
@@ -261,8 +263,14 @@ With the earpiece selected, bring the phone near your face. If the sensor report
 
 ## Security monitoring
 
-See [CrowdSec and self-healing](../../modem-services/crowdsec/README.en.md) for optional automatic recovery, rule updates, alerts and the read-only dashboard in Android 1.8 and on the web.
+See [CrowdSec and self-healing](../../modem-services/crowdsec/README.en.md) for optional automatic recovery, rule updates, alerts and the read-only dashboard in Android 1.9.2 and on the web.
 
 ## Reliability
 
 [Local probes, Watchdog Duo, history and selective updates](../../modem-services/ops/README.en.md)
+
+In the [interactive preview](https://citroale90.github.io/pi-modem/?lang=en&view=reliability), expand **Radio and latency**. The 24-hour view has six samples for calls under load, with a median of 37 ms. Switch to seven days to see 42 samples and a p95 of 67 ms. These figures are simulated. A live installation requires active SQM and a verified call state. Older samples still count towards WAN availability.
+
+[Local checks](../../modem-services/ops/README.en.md#local-checks) report scan freshness, publishing permissions and the age of queued deliveries. When upgrading, back up configuration and volumes, rebuild the panel and update the timer if installed. Enable optional features individually.
+
+[Desktop](../assets/reliability-en.png) · [Mobile](../assets/reliability-mobile-en.png)

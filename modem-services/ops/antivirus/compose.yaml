@@ -1,0 +1,39 @@
+name: pi-modem-scan
+services:
+  clamav:
+    build: .
+    image: localhost/pi-modem-scan:local
+    pull_policy: never
+    volumes:
+      - type: bind
+        source: ${AV_SCAN_ROOT:?Select a read-only scan directory}
+        target: /host_system
+        read_only: true
+        bind: {create_host_path: false}
+      - clamav_db:/var/lib/clamav
+      - ../../local/antivirus/results:/var/log/clamav
+      - ../../local/antivirus/schedule:/schedule
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cpus: 1.0
+  ofelia:
+    image: ${AV_SCHEDULER_IMAGE:-docker.io/mcuadros/ofelia:latest}
+    command: ["daemon","--config=/etc/ofelia.conf"]
+    healthcheck:
+      test: ["CMD-SHELL","grep -qsx 'ofelia' /proc/[0-9]*/comm"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    network_mode: none
+    user: "${AV_UID:?Set AV_UID}:${AV_GID:?Set AV_GID}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./ofelia.ini:/etc/ofelia.conf:ro
+      - ../../local/antivirus/schedule:/schedule
+    depends_on:
+      - clamav
+    restart: unless-stopped
+volumes:
+  clamav_db: {}

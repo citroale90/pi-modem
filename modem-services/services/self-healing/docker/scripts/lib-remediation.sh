@@ -190,8 +190,8 @@ remediate_level1() {
             # Un timeout porta non prova che NAT sia errato.
             if [ "${ALLOW_NAT_REAPPLY:-false}" = "true" ]; then
                 log "INFO" "[L1] ${check_name}: NAT reapply consentito dalla configurazione"
-                if docker ps --filter "name=eth-server" --format '{{.Names}}' | grep -qx eth-server; then
-                    docker exec eth-server /bin/iptables-rules.sh >>"${LOG_FILE}" 2>&1 || true
+                if docker ps --filter "name=${PDM_NAME_ETH_SERVER:-eth-server}" --format '{{.Names}}' | grep -Fxq -- "${PDM_NAME_ETH_SERVER:-eth-server}"; then
+                    docker exec "${PDM_NAME_ETH_SERVER:-eth-server}" /bin/iptables-rules.sh >>"${LOG_FILE}" 2>&1 || true
                 fi
             else
                 log "INFO" "[L1] ${check_name}: nessuna modifica NAT; attendo conferma"
@@ -201,7 +201,7 @@ remediate_level1() {
         nat_rule)
             if [ "${ALLOW_NAT_REAPPLY:-false}" = "true" ]; then
                 log "INFO" "[L1] ${check_name}: riapplico regole NAT"
-                docker exec eth-server /bin/iptables-rules.sh >>"${LOG_FILE}" 2>&1 || true
+                docker exec "${PDM_NAME_ETH_SERVER:-eth-server}" /bin/iptables-rules.sh >>"${LOG_FILE}" 2>&1 || true
             else
                 log "INFO" "[L1] ${check_name}: NAT reapply disabilitato; attendo conferma"
             fi

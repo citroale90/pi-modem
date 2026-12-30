@@ -1,0 +1,33 @@
+# Optional. Replace each existing target, including the disabled UI placeholder.
+services:
+  modem-ui:
+    group_add: ["${PDM_GUARD_GID:-0}"]
+    environment:
+      PDM_MANAGEMENT: "1"
+      DOCKER_SOCKET: /var/run/docker.sock/engine.sock
+    volumes:
+      - type: bind
+        source: ./local/guard/modem-ui
+        target: /var/run/docker.sock
+        read_only: true
+        bind: {create_host_path: false}
+  self-healing:
+    group_add: ["${PDM_GUARD_GID:-0}"]
+    environment:
+      DOCKER_HOST: unix:///var/run/docker.sock/engine.sock
+    volumes:
+      - type: bind
+        source: ./local/guard/self-healing
+        target: /var/run/docker.sock
+        read_only: true
+        bind: {create_host_path: false}
+  autoheal:
+    group_add: ["${PDM_GUARD_GID:-0}"]
+    environment:
+      DOCKER_SOCK: /var/run/docker.sock/engine.sock
+    volumes:
+      - type: bind
+        source: ./local/guard/autoheal
+        target: /var/run/docker.sock
+        read_only: true
+        bind: {create_host_path: false}
