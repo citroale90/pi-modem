@@ -196,6 +196,18 @@ SQM_DEGRADE=0
 - **Priorità**. I filtri IPv4 e IPv6 privilegiano piccoli pacchetti interattivi in uscita senza marcatura DSCP. I pacchetti oltre soglia proseguono nella classe ordinaria. Servono `flower`, `police` e `skbedit`. Se mancano verifica i log di self-healing o imposta `SQM_PRIORITY=0`. Adatta la porta SSH e la porta TCP locale del relay. Quest’ultima serve a riconoscere una sessione aperta. Non tutto il traffico HTTPS è una sessione remota.
 - **Misure**. Il pannello distingue il limite istantaneo dal traffico. Una prova senza CAKE sospende temporaneamente la gestione e consuma dati della SIM. Confronta velocità e latenza sotto carico sullo stesso server. Lo storico usa il volume `healing_state`.
 
+#### CAKE e storico
+
+In modalità `autorate`, la lettura delle chiavi testuali dell’istogramma come velocità poteva far tornare il servizio alle code standard sotto carico. La correzione usa il numero di osservazioni in ogni intervallo di velocità per calcolare il 95º percentile. Un singolo picco non può fissare il limite.
+
+Per ogni direzione contano solo gli intervalli orari del profilo radio corrente iniziati da meno di due ore, con almeno 12 campioni e senza il contrassegno di dati parziali. I picchi restano visibili nel pannello. Puoi conservare lo storico e le impostazioni esistenti.
+
+Da `modem-services` puoi riprodurre il problema con dati simulati ed eseguire le prove di regressione senza generare traffico.
+
+```sh
+python3 -B -m unittest discover -s services/self-healing/tests -p 'test_autorate*.py'
+```
+
 #### Aggiornamento e ripristino
 
 Conserva `.env`, gli override locali, il nome progetto e i volumi. Prima di aggiornare registra il commit corrente. Dopo aver verificato il piano, ricostruisci i servizi interessati in una finestra di manutenzione.
@@ -228,7 +240,17 @@ docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
   --entrypoint python3 localhost/pi-modem-recovery:local -IB /review/tests/isolated-sqm.py
 ```
 
-### App Android 1.9.1
+### App Android 1.9.2
+
+La versione 1.9.2 (codice 192) richiede Android 12 o successivi. Per distribuirla, [compila e firma l’APK](../../android/README.md#compilazione) con la chiave della versione installata, configura `PDM_APK` e ricrea `modem-ui`. GitHub contiene i sorgenti. L’APK viene scaricato dal server che hai configurato.
+
+Sul telefono apri **Avvisi → Controlla aggiornamenti** e conferma l’installazione. Se gli avvisi sono disattivati, puoi usare **Rubrica → Aggiornamenti**.
+
+**Avvisi → Prova suoneria · 8 secondi** usa lo stesso canale e lo stesso metodo di invio delle chiamate. Il servizio di ascolto mantiene la propria notifica silenziosa. Android gestisce volume, vibrazione e Non disturbare. Durante le fasce silenziose del Pi la prova resta sospesa.
+
+Con la capsula selezionata, avvicina il telefono al viso. Se il sensore rileva la vicinanza ma lo schermo resta acceso, dopo 350 ms l’app oscura la propria finestra e blocca i tocchi. Allontana il telefono o tieni premuta la protezione per rivedere i comandi. Il cambio di configurazione dello schermo riattiva il rilevamento. Senza eventi dal sensore la protezione alternativa non può intervenire.
+
+In **Avvisi → Diagnostica chiamate** trovi l’ultimo avviso in arrivo, l’ultima conversazione locale e l’ultima prova. I riepiloghi restano sul telefono e si sovrascrivono per tipo. Sono esclusi contatti, numeri e audio. «Notifica inviata» indica che l’app ha inoltrato la richiesta ad Android. Verifica il suono sul dispositivo.
 
 [Video delle transizioni](../assets/android-motion.mp4) · Anteprime della WebView in Chrome con contatti e messaggi di esempio.
 

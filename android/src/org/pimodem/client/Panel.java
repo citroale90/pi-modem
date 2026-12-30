@@ -20,17 +20,19 @@ public final class Panel extends Activity {
     private String home;
     private final Handler main=new Handler(Looper.getMainLooper());
     private AudioManager audio;
-    private PowerManager.WakeLock proximity;
+    private EarScreen earScreen;
+    private final AudioManager.OnCommunicationDeviceChangedListener routeChanged=d->{
+        if(this.local&&!isDestroyed())refreshProximity();
+    };
     private WebView web;
     private LinearLayout root;
     private TextView info;
     private Button route,alerts,retry;
-    private boolean ready,local,speaker,wasMic,resumed,audioSet,failed;
+    private boolean ready,local,wasMic,resumed,audioSet,failed;
     private AudioDeviceInfo preferred;
     private static final int LIVE_ID=61;
     private String lastControl="";
     private boolean manual;
-    private long renewed;
     private final Runnable rescan=()->{if(local)chooseRoute();};
     private final AudioDeviceCallback devicesChanged=new AudioDeviceCallback(){
         private void refresh(){
@@ -111,6 +113,12 @@ public final class Panel extends Activity {
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration c){
         super.onConfigurationChanged(c);
+        if(local){
+            earScreen.displayChanged();
+            refreshProximity();
+            main.removeCallbacks(rescan);
+            main.postDelayed(rescan,350);
+        }
         if(ready)web.evaluateJavascript("window.piPhone?.appearance()",null);
     }
     private long deadline,lastState,startedLocal;
@@ -174,13 +182,13 @@ public final class Panel extends Activity {
         NotificationManager nm=getSystemService(NotificationManager.class);
         NotificationChannel channel=nm.getNotificationChannel(Listener.CALL);
         boolean disabled=!nm.areNotificationsEnabled();
-        boolean silent=channel.getImportance()<NotificationManager.IMPORTANCE_DEFAULT||channel.getSound()==null;
+        boolean silent=channel==null||channel.getImportance()<NotificationManager.IMPORTANCE_DEFAULT||channel.getSound()==null;
         String sound=disabled?"Notifiche bloccate da Android":silent?"Canale silenzioso o disattivato":
             audio.getRingerMode()!=AudioManager.RINGER_MODE_NORMAL||audio.getStreamVolume(AudioManager.STREAM_RING)==0?
             "Telefono silenzioso o in vibrazione":nm.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL?
             "Verifica Non disturbare":"Suoneria configurata";
         if(on){
-            String[] options={"Prova suoneria · 8 secondi","Suoneria e vibrazione","Chiamate a schermo intero","Controlla aggiornamenti","Collegamento e SMS","Disattiva avvisi"};
+            String[] options={"Prova suoneria · 8 secondi","Suoneria e vibrazione","Chiamate a schermo intero","Controlla aggiornamenti","Collegamento e SMS","Diagnostica chiamate","Disattiva avvisi"};
             new AlertDialog.Builder(this).setTitle(sound+(Listener.quietNow()?" · Pi silenzioso":""))
               .setItems(options,(dialog,i)->{
                 if(i==0){if(disabled||silent)notificationSettings();else service("test");}
@@ -188,7 +196,9 @@ public final class Panel extends Activity {
                 if(i==2)fullScreen();
                 if(i==3)updateApp();
                 if(i==4)new AlertDialog.Builder(this).setTitle("Stato del Pi").setMessage(Alerts.diagnostic()).setPositiveButton("Chiudi",null).show();
-                if(i==5){
+                if(i==5)new AlertDialog.Builder(this).setTitle("Diagnostica chiamate")
+                    .setMessage(CallReport.read(this)).setPositiveButton("Chiudi",null).show();
+                if(i==6){
                     Listener.prefs(this).edit().putBoolean("enabled",false).remove("missed").apply();
                     stopService(new Intent(this,Listener.class));
                 }
@@ -207,7 +217,7 @@ public final class Panel extends Activity {
                 runOnUiThread(()->{
                     if(isDestroyed())return;
                     if(!server.active())return;
-                    if(ver.optInt("code")<=191){notice("Pi Modem 1.9.1 è aggiornato");return;}
+                    if(ver.optInt("code")<=192){notice("Pi Modem 1.9.2 è aggiornato");return;}
                     new AlertDialog.Builder(this).setTitle("Disponibile Pi Modem "+ver.optString("version"))
                        .setMessage("Apri il download privato del Pi e conferma l’aggiornamento in Android.")
                        .setPositiveButton("Scarica",(d,i)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(server.base+"/download/pi-modem.apk"))))
@@ -250,11 +260,6 @@ public final class Panel extends Activity {
         super.onCreate(b);
         server=Server.get(this);home=server.base+"/telefono/mobile.html";
         audio=getSystemService(AudioManager.class);
-        PowerManager pm=getSystemService(PowerManager.class);
-        if(pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)){
-            proximity=pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,"PiModem:ear");
-            proximity.setReferenceCounted(false);
-        }
         Listener.channels(this);
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(14,25,41));
@@ -276,7 +281,7 @@ public final class Panel extends Activity {
         w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);
         w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         w.setMediaPlaybackRequiresUserGesture(false);
-        w.setUserAgentString(w.getUserAgentString()+" PiModemAndroid/1.9.1");
+        w.setUserAgentString(w.getUserAgentString()+" PiModemAndroid/1.9.2");
         // Settings for the packaged app only. No contact or secret access.
         web.addJavascriptInterface(new Object(){
             @JavascriptInterface public long syncTime(){return Listener.prefs(Panel.this).getLong("lastSync",0);}
@@ -353,7 +358,9 @@ public final class Panel extends Activity {
         });
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
         getSystemService(NotificationManager.class).cancel(LIVE_ID);
+        earScreen=new EarScreen(this,main);
         audio.registerAudioDeviceCallback(devicesChanged,main);
+        audio.addOnCommunicationDeviceChangedListener(getMainExecutor(),routeChanged);
         try{getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(networks);}catch(RuntimeException ignored){}
         if(server.active()){take(getIntent());load();main.post(tick);}
         else{
@@ -457,28 +464,18 @@ public final class Panel extends Activity {
             if(!granted){pending="open";notice("Per rispondere abilita il microfono.");}
         }
     }
-    private void switchRoute(boolean loud){
-        int kind=loud?AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
-        if(!loud&&preferred!=null){
-            for(AudioDeviceInfo d:audio.getAvailableCommunicationDevices())
-                if(d.getId()==preferred.getId())kind=d.getType();
-        }
-        for(AudioDeviceInfo d:audio.getAvailableCommunicationDevices()){
-            if(d.getType()==kind&&audio.setCommunicationDevice(d)){
-                audioSet=true;speaker=loud;refreshProximity();return;
-            }
-        }
-        notice("Uscita audio non disponibile");
-    }
     private void refreshProximity(){
-        AudioDeviceInfo d=audio.getCommunicationDevice();
-        boolean ear=local&&d!=null&&d.getType()==AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
-        speaker=d!=null&&d.getType()==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
+        AudioDeviceInfo d=local?audio.getCommunicationDevice():null;
+        int kind=d==null?AudioDeviceInfo.TYPE_UNKNOWN:d.getType();
+        boolean ear=kind==AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+        boolean speaker=kind==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
         route.setText(speaker?"Vivavoce ▾":ear?"Auricolare ▾":"Audio ▾");
-        if(proximity!=null){
-            if(ear&&(!proximity.isHeld()||SystemClock.elapsedRealtime()-renewed>20*60*1000L)){proximity.acquire(30*60*1000L);renewed=SystemClock.elapsedRealtime();}
-            else if(!ear&&proximity.isHeld())proximity.release();
-        }
+        // Some ROMs take time to report a newly selected device. Only use
+        // our acknowledged earpiece selection while the route is unknown.
+        boolean pendingEar=d==null&&audioSet&&preferred!=null&&
+            preferred.getType()==AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+        earScreen.update(local,resumed,ear||pendingEar,ear?"Capsula":pendingEar?"Capsula richiesta":
+            speaker?"Vivavoce":d==null?"Da confermare":"Cuffie o dispositivo esterno");
     }
     private void setLocal(boolean on){
         if(local==on){
@@ -518,6 +515,7 @@ public final class Panel extends Activity {
     @Override public void onResume(){
         super.onResume();resumed=true;
         if(!server.active())return;
+        if(local)refreshProximity();
         main.removeCallbacks(tick);main.post(tick);Book.update(this,false);
         SharedPreferences p=Listener.prefs(this);
         if(p.getBoolean("enabled",false)&&!Listener.running()){
@@ -528,7 +526,7 @@ public final class Panel extends Activity {
             p.edit().putBoolean("asked",true).apply();settings();
         }
     }
-    @Override public void onPause(){resumed=false;super.onPause();}
+    @Override public void onPause(){resumed=false;if(local)refreshProximity();super.onPause();}
     private void back(){
         if(!ready){moveTaskToBack(true);return;}
         web.evaluateJavascript("window.piPhone?.back()===true",v->{
@@ -537,6 +535,7 @@ public final class Panel extends Activity {
     }
     @Override public void onBackPressed(){back();}
     @Override public void onDestroy(){
+        audio.removeOnCommunicationDeviceChangedListener(routeChanged);
         audio.unregisterAudioDeviceCallback(devicesChanged);
         try{getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(networks);}catch(IllegalArgumentException ignored){}
         main.removeCallbacksAndMessages(null);setLocal(false);

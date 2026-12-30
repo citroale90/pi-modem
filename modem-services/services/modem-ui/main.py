@@ -244,7 +244,7 @@ def android_app():
         raise HTTPException(404, "APK non installato")
     return FileResponse(apk,
                         media_type="application/vnd.android.package-archive",
-                        filename="Pi-Modem-1.9.1.apk")
+                        filename="Pi-Modem-1.9.2.apk")
 
 
 @app.get("/api/radio/day")
@@ -376,7 +376,7 @@ def sms_alerts(request: Request):
 
 @app.get("/api/android/version")
 def android_version():
-    return {"version":"1.9.1","code":191}
+    return {"version":"1.9.2","code":192}
 
 @app.get("/api/sms/unread")
 def unread_total():

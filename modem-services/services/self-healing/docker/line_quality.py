@@ -44,7 +44,7 @@ def add(hist,value):
     hist['max']=max(hist.get('max',0),value)
     hist['n']=hist.get('n',0)+1
 
-def summary(hist):
+def summary(hist,*,exclude_peak=False):
     if not hist:return dict(n=0)
     out=dict(n=hist['n'],peak=hist['max'])
     seen=0
@@ -52,7 +52,11 @@ def summary(hist):
         seen+=hist[str(i)]
         for pct in (50,95,99):
             key='p'+str(pct)
-            if key not in out and seen*100>=pct*hist['n']:
+            # Autorate caps the rank at the second-highest sample. Reports
+            # retain the usual percentiles and the original exact peak.
+            rank=(pct*hist['n']+99)//100
+            if exclude_peak:rank=min(rank,max(1,hist['n']-1))
+            if key not in out and seen>=rank:
                 out[key]=round(min(hist['max'],0 if i==0 else .01*1.02**(i-1)),1)
     return out
 

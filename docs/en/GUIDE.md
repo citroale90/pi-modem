@@ -1,6 +1,6 @@
 # Install pi-modem
 
-[Project](../../README.en.md) · [Android](../../android/README.md) · [Italiano](../it/GUIDA.md)
+[Project](../../README.en.md) · [Android](../../android/README.en.md) · [Italiano](../it/GUIDA.md)
 
 ## 1. Start the dashboard
 
@@ -54,7 +54,7 @@ docker compose up -d
 docker compose ps
 ```
 
-Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure private HTTPS](../../android/README.md) for Android and other clients. The dashboard listens on port 8900. The proxy also forwards `/telefono/`. Match `PDM_HOST` to the DNS name configured on the phone.
+Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure private HTTPS](../../android/README.en.md) for Android and other clients. The dashboard listens on port 8900. The proxy also forwards `/telefono/`. Match `PDM_HOST` to the DNS name configured on the phone.
 
 ## Dashboard 3.20.0
 
@@ -191,6 +191,18 @@ SQM_DEGRADE=0
 - **Priority**. Small interactive IPv4 and IPv6 packets with no DSCP marking can receive higher priority on egress. Excess traffic continues in the regular class. Check the self-healing logs for missing `flower`, `police` or `skbedit` support or disable filters with `SQM_PRIORITY=0`. Set the SSH and local TCP relay ports to match the deployment. The relay port identifies an open session without treating every HTTPS connection as remote access.
 - **Measurements**. The dashboard shows current limits and actual traffic separately. A raw speed test temporarily suspends CAKE and consumes mobile data. Compare throughput and loaded latency on the same server. History lives in the `healing_state` volume.
 
+#### CAKE and rate history
+
+Under load, `autorate` could revert to standard queues when it treated text histogram keys as speeds. The fix weights each speed range by its sample count to estimate the 95th percentile. A single spike cannot set the cap.
+
+Each direction uses hourly buckets for the current radio profile that started less than two hours ago, contain at least 12 samples and are free of the partial-data flag. The dashboard still displays the original peaks. Keep the existing history and settings.
+
+From `modem-services`, replay the failure with synthetic samples and run the regression tests without generating network traffic.
+
+```sh
+python3 -B -m unittest discover -s services/self-healing/tests -p 'test_autorate*.py'
+```
+
 #### Updating and reverting
 
 Keep `.env`, local overrides, the project name and volumes. Record the current commit before updating. Review the plan before rebuilding affected services during a maintenance window.
@@ -223,7 +235,17 @@ docker run --rm --pull=never --network=none --read-only --cap-add=NET_ADMIN \
   --entrypoint python3 localhost/pi-modem-recovery:local -IB /review/tests/isolated-sqm.py
 ```
 
-### Android app 1.9.1
+### Android app 1.9.2
+
+Version 1.9.2 (code 192) requires Android 12 or later. To distribute it, [build and sign the APK](../../android/README.en.md#build-and-install) with the key from the installed version, set `PDM_APK` and recreate `modem-ui`. GitHub hosts the source code. The app downloads its update from your configured server.
+
+On the phone, open **Avvisi → Controlla aggiornamenti** and confirm installation. If alerts are disabled, use **Rubrica → Aggiornamenti**. Menu labels in the app are in Italian.
+
+**Avvisi → Prova suoneria · 8 secondi** uses the same notification channel and delivery method as incoming calls. The listening service keeps its own silent notification. Android controls volume, vibration and Do Not Disturb. The test respects the Pi’s quiet hours.
+
+With the earpiece selected, bring the phone near your face. If the sensor reports proximity while the display stays on, the app darkens its own window and blocks touches after 350 ms. Move the phone away or long-press the shield to restore controls. The app rechecks the sensor after display configuration changes. The fallback needs proximity events.
+
+**Avvisi → Diagnostica chiamate** shows the last incoming alert, local call and ringtone test. Each summary replaces the previous one of its kind on the device. It excludes contacts, phone numbers and audio. “Notifica inviata” means the app submitted the request to Android. Check actual playback on the phone.
 
 [Motion preview](../assets/android-motion.mp4) · WebView previews rendered in Chrome with sample contacts and messages.
 

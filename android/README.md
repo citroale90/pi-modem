@@ -1,8 +1,20 @@
 # Pi Modem per Android
 
+[English](README.en.md) · [Guida del server](../docs/it/GUIDA.md)
+
 Il client include la schermata mobile, audio WebRTC, comandi chiamata, rubrica, avvisi in primo piano e SMS. Il servizio di ascolto e la WebView usano l’unico host HTTPS configurato. La WebView limita le richieste ai percorsi previsti su quell’origine.
 
-## Interfaccia 1.9.1
+## Chiamate nella versione 1.9.2
+
+La versione 1.9.2 usa il codice 192. Per aggiornare un telefono apri **Avvisi → Controlla aggiornamenti** e conferma l’installazione. Se gli avvisi sono disattivati, usa **Rubrica → Aggiornamenti**. Prepara prima il pacchetto sul tuo server seguendo la [procedura di compilazione](#compilazione).
+
+**Avvisi → Prova suoneria · 8 secondi** usa lo stesso canale e lo stesso metodo di invio delle chiamate. Il servizio di ascolto mantiene la propria notifica silenziosa. Android gestisce volume, vibrazione e Non disturbare. Durante le fasce silenziose del Pi la prova resta sospesa.
+
+Con la capsula selezionata, avvicina il telefono al viso. Se il sensore rileva la vicinanza ma lo schermo resta acceso, dopo 350 ms l’app oscura la propria finestra e blocca i tocchi. Allontana il telefono o tieni premuta la protezione per rivedere i comandi. Il cambio di configurazione dello schermo riattiva il rilevamento. Senza eventi dal sensore la protezione alternativa non può intervenire.
+
+In **Avvisi → Diagnostica chiamate** trovi l’ultimo avviso in arrivo, l’ultima conversazione locale e l’ultima prova. I riepiloghi restano sul telefono e si sovrascrivono per tipo. Sono esclusi contatti, numeri e audio. «Notifica inviata» indica che l’app ha inoltrato la richiesta ad Android. Verifica il suono sul dispositivo.
+
+## Interfaccia
 
 Apri **Impostazioni → Affidabilità** per vedere la disponibilità WAN, i dati di alimentazione e gli stati di Watchdog Duo nelle ultime 24 ore, 7 o 30 giorni. È una vista in sola lettura. Richiede il [servizio aggiornato](../modem-services/ops/README.md).
 
@@ -58,7 +70,14 @@ Lo script legge `PDM_HOST`, `PDM_PREFIX`, `PDM_STUN_PORT` e `TZ` come assegnazio
 
 L’APK per Android 12 o successivi viene scritto in `android/Pi-Modem.apk`. Alla prima esecuzione viene generata una firma in `private-signing/`, personalizzabile con `PI_MODEM_KEYS`. Proteggi e salva separatamente chiave e password per poter firmare gli aggiornamenti. L’identificatore `org.pimodem.client` permette un’installazione separata. Il progetto non contiene APK o chiavi di produzione.
 
-Per rendere disponibile il download sul tuo server, dopo la compilazione imposta `PDM_APK=../android/Pi-Modem.apk` nel file `modem-services/.env`. Da `modem-services` esegui `docker compose config -q` e `docker compose up -d`. Per sostituire un APK già montato usa `docker compose up -d --force-recreate --no-deps modem-ui`. Per gli aggiornamenti allinea codice e versione nel manifesto Android e in `/api/android/version`.
+Per rendere disponibile il download sul tuo server, dopo la compilazione imposta `PDM_APK=../android/Pi-Modem.apk` nel file `modem-services/.env`. Copia il pacchetto nel percorso indicato se compili su un altro computer. Da `modem-services` esegui i comandi seguenti a linea libera. Il pannello resterà brevemente indisponibile.
+
+```sh
+docker compose config -q
+docker compose up -d --build --force-recreate --no-deps modem-ui
+```
+
+Controlla che `GET /api/android/version` riporti `1.9.2` e `192`. Scarica `/download/pi-modem.apk` dal tuo server e confronta il suo SHA-256 con quello del pacchetto compilato. L’endpoint della versione indica la versione prevista dal pannello anche se il pacchetto manca. Senza APK montato il download restituisce HTTP 404.
 
 ## Prova
 

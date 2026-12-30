@@ -1,7 +1,7 @@
 """Pi modem: gestione indipendente delle code. Nessun comando radio o di routing."""
 import asyncio, collections, contextlib, fcntl, ipaddress, json, os, re, secrets
 import http.client
-from line_quality import Quality, interactive
+from line_quality import Quality, interactive, summary
 import struct
 import signal, socket, statistics, subprocess, sys, time
 from pathlib import Path
@@ -298,8 +298,13 @@ class AutoRate:
         # povere di campioni. Un picco isolato non deve diventare la capacità.
         refs=[]
         for (start,profile),row in tuple(quality.rows.items()):
-            v=row[key]
-            if profile==quality.profile and 0<=epoch-start<7200 and len(v)>=12:
+            if profile!=quality.profile or not 0<=epoch-start<7200 or row.get('partial'):
+                continue
+            v=row.get(key)
+            if isinstance(v,dict) and v.get('n',0)>=12:
+                # The keys are logarithmic bin identifiers, not rates.
+                refs.append(summary(v,exclude_peak=True)['p95'])
+            elif isinstance(v,list) and len(v)>=12:  # pre-histogram snapshots
                 refs.append(sorted(v)[min(len(v)-2,int(.95*len(v)))])
         return max(refs,default=0)
 

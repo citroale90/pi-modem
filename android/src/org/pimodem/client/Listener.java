@@ -19,7 +19,7 @@ public final class Listener extends Service {
         return !ringing.isEmpty()||running&&!"".equals(phaseNow)&&!"idle".equals(phaseNow);
     }
     static final String CALL="calls-v1", SILENT="quiet-v1", MONITOR="listen-v1", MISSED="missed-v1";
-    static final int SERVICE_ID=51, RING_ID=52, MISSED_ID=53, TEST_ID=RING_ID;
+    static final int SERVICE_ID=51, RING_ID=52, MISSED_ID=53;
     private static volatile String phaseNow="";
     private static volatile long lastContact, lastIdle;
     private static volatile boolean quietNow, testing;
@@ -36,7 +36,7 @@ public final class Listener extends Service {
     static boolean quietNow(){return quietNow;}
     private synchronized void cancelTest(){
         timer.removeCallbacks(expireTest);
-        if(testing){testing=false;manager.cancel(TEST_ID);}
+        if(testing){testing=false;manager.cancel(RING_ID);}
     }
     private synchronized void testRing(){
         if(testing){cancelTest();return;}
@@ -44,14 +44,44 @@ public final class Listener extends Service {
             android.widget.Toast.makeText(this,quietNow?"Fascia silenziosa o squillo disattivato sul Pi":"Attendi che il modem sia collegato e libero",android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        PendingIntent stop=PendingIntent.getService(this,5,new Intent(this,Listener.class).setAction("endTest"),PendingIntent.FLAG_IMMUTABLE);
-        Notification n=note(CALL,"Prova suoneria · 8 secondi")
-            .setContentText("Prova locale, nessuna chiamata in corso")
-            .setCategory(Notification.CATEGORY_CALL).setTimeoutAfter(8000)
-            .addAction(new Notification.Action.Builder(null,"Ferma",stop).build()).build();
-        n.flags|=Notification.FLAG_INSISTENT;
-        testing=true;timer.postDelayed(expireTest,8000);
-        manager.notify(TEST_ID,n);
+        if(postRing(null,false)){
+            testing=true;
+            timer.postDelayed(expireTest,8000);
+        }
+    }
+    // Keep the silent FGS on its own ID. Test and real alerts always use
+    // the same notification, channel and delivery API. Android owns the audio.
+    private boolean postRing(String key,boolean quiet){
+        boolean test=key==null;
+        String channel=quiet?SILENT:CALL;
+        boolean fullscreen=false;
+        try{
+            Notification.Builder b=note(channel,test?"Prova suoneria · 8 secondi":"Chiamata sul Pi")
+                .setCategory(Notification.CATEGORY_CALL).setOngoing(true)
+                .setTimeoutAfter(test?8000:65000);
+            if(test){
+                PendingIntent stop=PendingIntent.getService(this,5,new Intent(this,Listener.class).setAction("endTest"),PendingIntent.FLAG_IMMUTABLE);
+                b.setContentText("Prova locale, nessuna chiamata in corso")
+                 .addAction(new Notification.Action.Builder(null,"Ferma",stop).build());
+            }else{
+                b.setContentIntent(action("open",key)).setContentText("Chiamata in arrivo")
+                 .addAction(new Notification.Action.Builder(null,"Rifiuta",action("hangup",key)).build())
+                 .addAction(new Notification.Action.Builder(null,"Rispondi",action("answer",key)).build());
+                if(!quiet&&(Build.VERSION.SDK_INT<34||manager.canUseFullScreenIntent())){
+                    Intent page=new Intent(this,Incoming.class).putExtra("scope",server.scope).putExtra("key",key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    b.setFullScreenIntent(PendingIntent.getActivity(this,key.hashCode(),page,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT),true);
+                    fullscreen=true;
+                }
+            }
+            Notification n=b.build();
+            if(!quiet)n.flags|=Notification.FLAG_INSISTENT;
+            manager.notify(RING_ID,n);
+        }catch(IllegalArgumentException|SecurityException ex){
+            CallReport.ring(this,test,channel,false,false);
+            return false;
+        }
+        CallReport.ring(this,test,channel,true,fullscreen);
+        return true;
     }
     private static volatile String status="Avvisi disattivati";
     private static volatile String handled="";
@@ -75,7 +105,6 @@ public final class Listener extends Service {
         }
     };
     private String lastStatus="";
-    private volatile int foregroundType;
     private boolean silent;
     private int missed=-1;
 
@@ -119,15 +148,13 @@ public final class Listener extends Service {
     private void update(String s){
         status=s;
         if(!lastStatus.equals(s)&&!stopping){
-            lastStatus=s;
-            if(ringing.isEmpty())manager.notify(SERVICE_ID,monitor());
+            if(ringing.isEmpty()&&!testing){lastStatus=s;manager.notify(SERVICE_ID,monitor());}
         }
     }
     private synchronized void clearRing(){
         timer.removeCallbacks(expireRing);
         if(ringing.isEmpty())return;
         ringing="";
-        if(!stopping)startForeground(SERVICE_ID,monitor(),foregroundType);
         manager.cancel(RING_ID);
     }
     private final IncomingFilter filter=new IncomingFilter();
@@ -145,39 +172,22 @@ public final class Listener extends Service {
             timer.removeCallbacks(expireTest);
             testing=false;
         }else if(quiet||!"idle".equals(phase))cancelTest();
-        update("Avvisi attivi · "+("active".equals(phase)?"In conversazione":quiet?"Squillo disattivato sul Pi":Alerts.failed()?"SMS non aggiornati":"Modem collegato"));
+        String nextStatus="Avvisi attivi · "+("active".equals(phase)?"In conversazione":quiet?"Squillo disattivato sul Pi":Alerts.failed()?"SMS non aggiornati":"Modem collegato");
         if(alert){
             if(!key.equals(ringing)||quiet!=silent){
                 clearRing();
-                Person caller=new Person.Builder().setName("Chiamata sul Pi").setImportant(true).build();
-                Notification.Builder incoming=note(quiet?SILENT:CALL,"Chiamata in arrivo")
-                 .setCategory(Notification.CATEGORY_CALL).setOngoing(true)
-                 .setTimeoutAfter(65000).setContentIntent(action("open",key))
-                 .setStyle(Notification.CallStyle.forIncomingCall(caller,action("hangup",key),action("answer",key)))
-                 ;
-                if(!quiet&&(Build.VERSION.SDK_INT<34||manager.canUseFullScreenIntent())){
-                    Intent page=new Intent(this,Incoming.class).putExtra("scope",server.scope).putExtra("key",key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    incoming.setFullScreenIntent(PendingIntent.getActivity(this,key.hashCode(),page,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT),true);
-                }
-                Notification n=incoming.build();
                 ringing=key;silent=quiet;
-                if(!quiet)n.flags|=Notification.FLAG_INSISTENT;
-                try{
-                    startForeground(RING_ID,n,foregroundType);
-                }catch(IllegalArgumentException ex){
-                    Notification basic=note(quiet?SILENT:CALL,"Chiamata in arrivo").setTimeoutAfter(65000)
-                        .setCategory(Notification.CATEGORY_CALL).setOngoing(true)
-                        .setContentIntent(action("open",key))
-                        .addAction(new Notification.Action.Builder(null,"Rifiuta",action("hangup",key)).build())
-                        .addAction(new Notification.Action.Builder(null,"Rispondi",action("answer",key)).build()).build();
-                    if(!quiet)basic.flags|=Notification.FLAG_INSISTENT;
-                    startForeground(RING_ID,basic,foregroundType);
+                if(!postRing(key,quiet)){
+                    ringing="";
+                    manager.cancel(RING_ID);
+                    return;
                 }
             }
             // Independent watchdog also covers a stalled HTTPS read.
             timer.removeCallbacks(expireRing);
             timer.postDelayed(expireRing,5000);
         }else clearRing();
+        update(nextStatus);
         int count=data.optInt("missed",0);
         org.json.JSONArray events=data.optJSONArray("missed_events");
         String previous=prefs(this).getString("lastMissedId","");
@@ -277,9 +287,8 @@ public final class Listener extends Service {
         if("mic".equals(op))type|=ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
         if(!running)status="Collegamento al modem…";
         if(!ringing.isEmpty()&&"start".equals(op))return START_STICKY;
-        foregroundType=type;
         try{startForeground(SERVICE_ID,monitor(),type);}
-        catch(SecurityException ex){foregroundType=Build.VERSION.SDK_INT>=34?ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE:0;startForeground(SERVICE_ID,monitor(),foregroundType);}
+        catch(SecurityException ex){int fallback=Build.VERSION.SDK_INT>=34?ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE:0;startForeground(SERVICE_ID,monitor(),fallback);}
         if(!running){
             running=true;
             getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(networks);

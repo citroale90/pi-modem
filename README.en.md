@@ -1,6 +1,6 @@
 # pi-modem
 
-[Italian guide and service reference](README.md) · [Android](android/README.md) · [GPL v3](LICENSE)
+[Italian guide and service reference](README.md) · [Android](android/README.en.md) · [GPL v3](LICENSE)
 
 A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It combines LTE/5G measurements, radio history, SMS, WebRTC calls, optional service monitoring and an Android client. Voice relies on the modem’s USB layout, firmware, QMI, ADB and audio interfaces. Changing the APN or device path does not add support for another voice modem.
 
@@ -19,11 +19,11 @@ The browser demo opens in English. Use **EN / IT** beside the theme switch to ch
 
 [Reliability and Watchdog Duo](modem-services/ops/README.en.md) · [Desktop](docs/assets/reliability.png) · [Mobile](docs/assets/reliability-mobile.png)
 
-**Android 1.9.1** · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
+**Android 1.9.2** · [Ringtone, proximity and diagnostics](docs/en/GUIDE.md#android-app-192) · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
 
 **Dashboard 3.20.0** · [Changes and upgrade](docs/en/GUIDE.md#dashboard-3200) · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
 
-[WAN status and traffic control](docs/en/GUIDE.md#wan-status-and-traffic-control) · The new example keeps download uncapped and adjusts upload only when latency rises under load.
+[WAN status and traffic control](docs/en/GUIDE.md#wan-status-and-traffic-control) · The example uses CAKE to adjust upload only. The [autorate fix](docs/en/GUIDE.md#cake-and-rate-history) keeps shaping active as the rate history grows.
 
 ## Hardware setup
 

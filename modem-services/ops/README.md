@@ -2,7 +2,7 @@
 
 [Schermata desktop](../../docs/assets/reliability.png) · [Schermata mobile](../../docs/assets/reliability-mobile.png) · [English](README.en.md)
 
-Le schermate usano dati simulati. La vista web è disponibile con il profilo di gestione. Nell’app Android 1.9.1 si apre dalle impostazioni. La panoramica resta dedicata ai valori in tempo reale.
+Le schermate usano dati simulati. La vista web è disponibile con il profilo di gestione. Nell’app Android 1.9.2 si apre dalle impostazioni. La panoramica resta dedicata ai valori in tempo reale.
 
 ## Come leggere la vista
 
