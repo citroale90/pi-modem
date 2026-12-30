@@ -172,3 +172,27 @@ func TestLocalEngine(t *testing.T) {
 		t.Fatal("read-only role")
 	}
 }
+
+func TestEngineSummary(t *testing.T) {
+	for _, role := range []string{"modem-ui", "self-healing", "beszel-agent", "autoheal"} {
+		g := Guard{role: role}
+		req := httptest.NewRequest("GET", "/info", nil)
+		if g.allow(req, "/info") != (role != "autoheal") {
+			t.Fatal("engine summary policy", role)
+		}
+		if role == "autoheal" {
+			continue
+		}
+		r := httptest.NewRecorder()
+		r.WriteString(`{"ContainersRunning":2,"NCPU":4,"RegistryConfig":{"IndexConfigs":"omitted"},"HttpProxy":"omitted","DockerRootDir":"omitted"}`)
+		rsp := r.Result()
+		rsp.Request = req
+		if e := g.filter(rsp); e != nil {
+			t.Fatal(e)
+		}
+		b, _ := io.ReadAll(rsp.Body)
+		if string(b) != `{"ContainersRunning":2,"NCPU":4}` {
+			t.Fatal("unexpected engine summary")
+		}
+	}
+}

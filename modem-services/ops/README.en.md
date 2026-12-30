@@ -53,11 +53,20 @@ mkdir -p local/observe
 cp -n ops/assurance.example.json local/assurance.json
 ```
 
+On Linux check that the panel can read reports and the supervisor can write them. For rootful containers running as UID 0 without remapping and an operator-owned directory with mode 0700, use `setfacl -m u:0:rwx local/observe` if needed. With user namespaces use the mapped host UID. The dashboard mount stays read-only. Keep the parent `local/` and private mapping restricted.
+
 Edit the private copy of the [example mapping](assurance.example.json). Omit unused sections. Set `scan` to read ClamAV status and `delivery` to check the [CrowdSec supervisor](../crowdsec/README.en.md) queue. For an external ntfy installation, specify `docker` or `podman`, the container name and the **final** topics after routing for each dedicated account. Keep passwords and tokens out of this file.
 
 Run `python3 -IB ops/check_access.py` as the engine operator. It checks explicit write-only permissions, caches successful checks for 15 minutes and writes only status, timestamps and codes to `local/observe/assurance.json`. Review the mapping before correcting missing permissions. Only `python3 -IB ops/check_access.py --grant-missing` grants missing write-only access for existing accounts on exact topics. Admins, extra rules and wildcard topics require manual review. This command never revokes rights or sends messages.
 
 If using the security timer, rerun `sh services/self-healing/security/install.sh` after updating the files. The optional check runs after supervision. Retire any duplicate overrides for this check. Alternatively schedule the read-only command every two minutes. To disable it, move the mapping away from `local/assurance.json` and stop any separate schedule.
+
+After the first check, verify the enabled services.
+
+```sh
+docker compose exec -T modem-ui test -r /run/pdm-report/assurance.json
+docker compose exec -T self-healing test -w /run/pdm-report
+```
 
 ### Optional scan
 

@@ -105,7 +105,7 @@ func (g *Guard) command(name string, cmd []string) ([]string, bool) {
 }
 func (g *Guard) allow(r *http.Request, path string) bool {
 	get := r.Method == "GET" || r.Method == "HEAD"
-	if get && (path == "/_ping" || path == "/version" || path == "/info" && g.role == "self-healing") {
+	if get && (path == "/_ping" || path == "/version" || path == "/info" && g.role != "autoheal") {
 		return true
 	}
 	if get && g.role == "beszel-agent" && imageInfo.MatchString(path) {
@@ -179,7 +179,7 @@ func (g *Guard) filter(r *http.Response) error {
 	exec := strings.HasSuffix(p, "/exec")
 	inspect := endpoint.MatchString(p) && strings.HasSuffix(p, "/json")
 	image := g.role == "beszel-agent" && imageInfo.MatchString(p)
-	if !(list || exec || inspect || image) {
+	if !(list || exec || inspect || image || p == "/info") {
 		return nil
 	}
 	b, e := io.ReadAll(io.LimitReader(r.Body, 8<<20))
@@ -230,7 +230,16 @@ func (g *Guard) filter(r *http.Response) error {
 		if e = json.Unmarshal(b, &row); e != nil {
 			return e
 		}
-		if image {
+		if p == "/info" {
+			// Fields read by docker_summary. Omit proxy URLs, registry data and local paths.
+			safe := map[string]any{}
+			for _, k := range []string{"Containers", "ContainersRunning", "ContainersPaused", "ContainersStopped", "Images", "NCPU", "MemTotal", "Name"} {
+				if v, ok := row[k]; ok {
+					safe[k] = v
+				}
+			}
+			row = safe
+		} else if image {
 			safe := map[string]any{}
 			for _, k := range []string{"Id", "ID", "RepoTags", "RepoDigests", "Created", "Size", "Os", "Architecture"} {
 				if v, ok := row[k]; ok {

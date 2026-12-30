@@ -91,11 +91,20 @@ mkdir -p local/observe
 cp -n ops/assurance.example.json local/assurance.json
 ```
 
+Su Linux verifica che il pannello possa leggere i rapporti e che il supervisore possa scriverli. Con motore rootful senza rimappatura, container con UID 0 e directory dell’operatore in modalità 0700, concedi l’accesso mirato con `setfacl -m u:0:rwx local/observe` se necessario. Con rimappatura usa l’UID effettivo sull’host. Il mount del pannello resta in sola lettura. Non estendere i permessi alla directory `local/` o alla mappa privata.
+
 Modifica la [mappa di esempio](assurance.example.json) nella copia privata. Elimina le sezioni che non usi. `scan` legge il risultato di ClamAV e `delivery` legge la coda del [supervisore CrowdSec](../crowdsec/README.md). Per un’installazione ntfy esterna indica `docker` o `podman`, il nome del container e per ogni account dedicato i topic **finali**, dopo eventuali regole di instradamento. Non inserire password o token.
 
 Esegui `python3 -IB ops/check_access.py` come operatore autorizzato al motore. Verifica le regole esplicite di sola scrittura. Il controllo riutilizza un esito positivo per 15 minuti e salva solo stati, tempi e codici in `local/observe/assurance.json`. Se mancano permessi, rivedi prima la mappa. Solo `python3 -IB ops/check_access.py --grant-missing` aggiunge i diritti mancanti su topic esatti per account esistenti. Account amministrativi, regole extra e wildcard richiedono revisione manuale. Il comando non revoca permessi e non invia messaggi.
 
 Se usi il timer di sicurezza, ripeti `sh services/self-healing/security/install.sh` dopo avere aggiornato i file. Il controllo facoltativo viene eseguito dopo la supervisione. Rimuovi eventuali vecchi override duplicati di questo controllo. In alternativa pianifica il comando di sola lettura ogni due minuti. Per disattivarlo sposta la mappa fuori da `local/assurance.json` e sospendi eventuali esecuzioni separate.
+
+Dopo il primo controllo esegui le verifiche per i servizi abilitati.
+
+```sh
+docker compose exec -T modem-ui test -r /run/pdm-report/assurance.json
+docker compose exec -T self-healing test -w /run/pdm-report
+```
 
 ### Scansione facoltativa
 
