@@ -91,7 +91,6 @@ class Tests(unittest.TestCase):
   with patch.object(s,'cmd',return_value='another filter'),patch.object(s.subprocess,'run') as run:
    s.prioritize('wwan0')
    run.assert_not_called()
-if __name__=='__main__':unittest.main()
 
 class Downlink(unittest.TestCase):
  def test_does_not_ratchet_down_or_pin_forever(self):
@@ -99,3 +98,66 @@ class Downlink(unittest.TestCase):
    values=seq(0,[([160,1],90)]*4+[([140,1],120)]*32)
    self.assertEqual(values[2:32], [150]*30)
    self.assertEqual(values[32:], [None,None,None,132])
+
+
+class CapacityDrop(unittest.TestCase):
+ def setUp(self):
+  env=patch.dict(os.environ, {'SQM_DELAY_MS':'25','SQM_HOLD_SECONDS':'2','SQM_RETAIN_PCT':'94'},clear=True)
+  env.start()
+  self.addCleanup(env.stop)
+  self.reg=s.AutoRate(0,s.Adaptive())
+  self.t=0
+  self.assertEqual(self.feed([160]*3),150)
+
+ def feed(self,speeds,delay=160,up=1,step=1):
+  for speed in speeds:
+   rate=self.reg.update(self.t,[speed,up],delay)
+   self.t+=step
+  return rate
+
+ def test_recent_peak_once_then_release(self):
+  self.assertEqual(self.feed([78,81,79]),150)
+  self.assertEqual(self.feed([80]),76)
+  self.assertTrue(self.reg.rebased)
+  self.assertEqual(self.feed([50]*10),76)
+  self.assertIsNone(self.feed([0,0]))
+  self.assertFalse(self.reg.rebased)
+
+ def test_no_downshift_on_acks_or_mixed_load(self):
+  self.assertEqual(self.feed([87]*10,up=20),150)
+  self.assertFalse(self.reg.rebased)
+  self.assertIsNone(self.feed([2]*3,up=30))
+
+ def test_no_downshift_on_ramp_mild_delay_or_own_cap(self):
+  self.assertEqual(self.feed([40,65,58,77,105,87]),150)
+  self.assertEqual(self.feed([70]*6,delay=75),150)
+  self.assertEqual(self.feed([145]*7),150)
+  self.assertFalse(self.reg.rebased)
+
+ def test_missing_probe_breaks_streak(self):
+  self.feed([78]*3)
+  self.feed([78],delay=None)
+  self.assertEqual(self.feed([78]*3),150)
+  self.assertFalse(self.reg.rebased)
+  self.assertIsNone(self.feed([78]*3,delay=None))
+
+ def test_samples_must_span_three_seconds(self):
+  self.assertEqual(self.feed([80]*9,step=.25),150)
+  self.assertFalse(self.reg.rebased)
+
+ def test_historical_peak_cannot_pin_the_cap(self):
+  from types import SimpleNamespace
+  q=SimpleNamespace(profile='b7',rows={(int(s.time.time()),'b7'):{'down':[160]*16}})
+  x=s.AutoRate(0,s.Adaptive())
+  rates=[x.update(t,[60,1],130,True,q) for t in range(13)]
+  self.assertEqual(rates[2:6],[150]*4)
+  self.assertEqual(rates[6:],[56]*7)
+  self.assertTrue(x.rebased)
+
+ def test_no_rebase_on_upload(self):
+  x=s.AutoRate(1,s.Adaptive())
+  for i,speed in enumerate([80]*3+[40]*8):
+   x.update(i,[1,speed],190)
+  self.assertFalse(x.rebased)
+
+if __name__=='__main__':unittest.main()

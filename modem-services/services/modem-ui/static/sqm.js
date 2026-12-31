@@ -35,7 +35,8 @@
    d.mode==='bypass'?'Riattivazione a fine prova o entro '+d.remaining+' s.':
    d.mode==='error'?'Controllo della rete in corso. Nuovo tentativo automatico.':
    !d.ok?'Il controllo SQM non risponde.':d.mode==='off'?'La linea usa le code di sistema.':'In attesa dell’interfaccia cellulare.';
-  text('Note',note);
+  const adjusted=on&&d.down_rebased&&!free&&!d.missing;
+  text('Note',adjusted?'Limite ricalcolato sul download recente. '+note:note);
   showQuality(d,a);
  }
  async function refresh(){

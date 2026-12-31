@@ -281,6 +281,7 @@ class AutoRate:
     def __init__(self,index,policy):
         self.i=index
         self.minimum=policy.bounds[index][0]
+        self.up_min=policy.bounds[1][0]
         self.hold=policy.hold
         self.retain=policy.retain
         self.step=policy.step
@@ -293,6 +294,8 @@ class AutoRate:
         self.bad=self.good=self.absent=self.idle=0
         self.changed=self.tick_at=None
         self.peak_at_start=None
+        self.slower=collections.deque(maxlen=4)
+        self.rebased=False
 
     def learned(self,quality,epoch):
         if not quality or quality.profile not in ('b3','multi','b7','auto'):return 0
@@ -318,6 +321,16 @@ class AutoRate:
         speed,other=loads[self.i],loads[1-self.i]
         # Evita di attribuire agli ACK il ritardo provocato dall'altra direzione.
         loaded=speed>=max(self.minimum*.65,other*.12,2)
+        # Downlink only. A stale peak can leave CAKE above the actual link
+        # rate. Require both probes, a quiet reverse path and room below
+        # the applied cap. Never infer a new peak from our own shaping.
+        if (self.i==0 and self.rate and not self.rebased and loaded
+                and delay is not None and delay>self.target*3
+                and other<max(2, self.up_min*.65, speed*.12)
+                and self.minimum<speed<=self.rate*.85):
+            self.slower.append((now,speed))
+        else:
+            self.slower.clear()
         if not loaded:
             self.bad=self.good=0
             self.idle+=1
@@ -346,10 +359,20 @@ class AutoRate:
             reference=max(v)
             # All'avvio del trasferimento usa anche lo storico. Dopo 12 s
             # prevale la capacità effettiva, anche se la cella è peggiorata.
-            if now-self.samples[0][0]<12:
+            if not self.rebased and now-self.samples[0][0]<12:
                 reference=max(reference,self.learned(quality,int(time.time())))
             fraction=min(.15,max(.05,self.step*(1.5 if delay>target*4 else 1 if delay>target*2 else .5)))
+            # Once per cap, accept a stable lower plateau. Discard only the
+            # old reference. Keep the configured floor, hold and release rules.
             anchor=self.rate or reference
+            if len(self.slower)==4 and now-self.slower[0][0]>=3:
+                recent=[value for _,value in self.slower]
+                if max(recent)<=min(recent)*1.20:
+                    self.samples.clear()
+                    self.samples.extend(self.slower)
+                    v=recent
+                    self.peak_at_start=anchor=reference=max(recent)
+                    self.rebased=True
             # A sustained queue must not repeatedly lower its own reference
             # while the same transfer is still capped.
             if self.i==0:
@@ -609,6 +632,7 @@ class Manager:
             self.state['queues']=stats(self.dev,rates[0] is not None)
         self.effective=rates
         self.trace.append([int(time.time()),*loads,*rates,self.policy.excess,direction,min(pings) if all(pings) else None])
+        self.state['down_rebased']=self.profile=='autorate' and self.regulators[0].rebased
         self.state.update(shadow_down=shadow,direction=direction,remote=self.remote,ping=pings,base=self.policy.baseline,delay=self.policy.excess,
                           rates=list(rates),missing=self.policy.misses)
 

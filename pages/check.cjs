@@ -80,6 +80,7 @@ async function main() {
                 .getAttribute('aria-label').includes(label),metric==='snr'?'SINR':'RSRP');
             }
           } else if (tab==='connection') {
+            await page.locator('#sqmNote').filter({hasText:'Limit adjusted to recent download speed.'}).waitFor();
             await page.locator('#sessionPanel').filter({hasText:'Session quality'}).waitFor();
             await page.locator('#bandChoice').filter({hasText:'Adaptive band selection'}).waitFor();
             assert.equal(await page.locator('#bandScores .q-hour').count(),3);
@@ -183,6 +184,7 @@ async function main() {
       await view('connection');
       await page.click('#sqmSwitch');
       await page.waitForFunction(()=>document.querySelector('#sqmSwitch').getAttribute('aria-checked')==='false');
+      assert.doesNotMatch(await page.locator('#sqmNote').textContent(),/Limit adjusted/);
       await page.click('#sqmSwitch');
       await page.waitForFunction(()=>document.querySelector('#sqmSwitch').getAttribute('aria-checked')==='true');
       await page.click('#speedBtn');
@@ -209,6 +211,7 @@ async function main() {
       await page.context().setOffline(false);
       await page.selectOption('#languageSelect','it');
       await page.locator('html[lang=it] #connection.active').waitFor();
+      await page.locator('#sqmNote').filter({hasText:'Limite ricalcolato sul download recente.'}).waitFor();
       await page.locator('#sessionPanel').filter({hasText:'Qualità della sessione'}).waitFor();
       await page.locator('#bandChoice').filter({hasText:'Scelta adattiva delle bande'}).waitFor();
       assert.match(await page.locator('#bandPolicy').textContent(),/giorno 3\/7.*09:00–10:00 e 21:00–22:00.*Una coppia ogni 24 ore dal/);

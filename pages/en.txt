@@ -666,6 +666,7 @@ Test manuali validi=Valid manual tests
 Relay inattivo=Idle relay
 Prossima prova possibile=Next possible test
 Download dinamico=Dynamic download
+Limite ricalcolato sul download recente.=Limit adjusted to recent download speed.
 In attesa di misure con download da 10 Mbps.=Waiting for measurements at 10 Mbps or higher.
 misure complete=complete readings
 Scarto mediano=Median spread

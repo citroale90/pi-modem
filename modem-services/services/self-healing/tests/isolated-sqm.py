@@ -31,6 +31,17 @@ async def test(dl,ul):
   v=m.state['rates']
   assert (v[0] is not None)==(dl=='autorate' and ds>5),v
   assert (v[1] is not None)==(ul=='autorate' and us>5),v
+ if dl=='autorate':
+  # Drive the actual IFB through a simulated drop. No WAN traffic.
+  from unittest.mock import patch
+  started=s.clock()
+  with patch.object(s,'clock',side_effect=lambda:stamp):
+   for j,ds in enumerate([160]*3+[80]*4):
+    stamp=started+j
+    m.prev=(stamp-1,[-ds*125000,-125000]);m.probe_at=0
+    await m.tick();verify()
+   assert m.control('status')['down_rebased']
+   assert m.state['rates']==[75,None],m.state['rates']
  token=m.control('pause')['token']; assert m.state['mode']=='bypass'
  m.control('resume '+token);await m.tick();verify()
  m.stop('off')

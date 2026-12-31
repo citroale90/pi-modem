@@ -4,6 +4,8 @@
 
 A container-based Raspberry Pi dashboard for the **SIMCom SIM8200 M44A**. It combines LTE/5G measurements, radio history, SMS, WebRTC calls, optional service monitoring and an Android client. Voice relies on the modem’s USB layout, firmware, QMI, ADB and audio interfaces. Changing the APN or device path does not add support for another voice modem.
 
+**[RT kernel `7.3.10wifi-rt`](hardware/kernel/README.md#english)** · [Full source, image and modules](https://github.com/citroale90/pi-modem/releases/tag/kernel-7.3.10wifi-rt) for Raspberry Pi 5.
+
 **[Open the interactive demo](https://citroale90.github.io/pi-modem/)** · [Run locally](#try-it)
 
 The browser demo opens in English. Use **EN / IT** beside the theme switch to change language. Explore all eight tabs, try a simulated speed test, inspect a CrowdSec source, stop a sample container or answer a simulated call. Actions and sample messages stay in this tab. The demo has no access to the modem, mobile network or microphone. Reload to reset the simulation. The language, theme and simulated antenna measurements stay in the browser.

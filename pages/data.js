@@ -164,9 +164,10 @@ function createDemo(start, fixtures) {
       case '/api/speedtest':return speed();
       case '/api/speedtest/history':speed();return {results:tests};
       case '/api/sqm/off':case '/api/sqm/on':cake=p.endsWith('/on');return {ok:true,enabled:cake};
-      case '/api/sqm':return {ok:true,enabled:cake,master:true,iface:'wwan0',mode:bypass&&speed().running?'bypass':cake?'active':'off',remaining:10,rates:[350,62],target:30,delay:1.6,
-        traffic:[round(4+wave(tick)),.7],ping:[30.7,25],base:[28.9,17.7],down_mode:'autorate',up_mode:'autorate',queues:[{drops:1},{drops:2}],
-        trace:Array.from({length:90},(_,i)=>[now-90+i,150+wave(i)*88,32+wave(i+4)*11,350+wave(i)*12,62+wave(i)*4,8+i%6,i%8<4?'dl':'ul',14+i%17])};
+      case '/api/sqm':return {ok:true,enabled:cake,master:true,iface:'wwan0',mode:bypass&&speed().running?'bypass':cake?'active':'off',remaining:10,rates:[90,null],down_rebased:true,target:25,delay:19,
+        traffic:[round(88+wave(tick)),1.2],ping:[48,43],base:[29,21],down_mode:'autorate',up_mode:'autorate',queues:[{drops:1},{drops:2}],
+        trace:Array.from({length:60},(_,i)=>[now-59+i,(i<53?168:i<57?94:88)+wave(i),1.2,
+          i<57?158:90,null,i<53?32:i<57?120:19,'dl',i<53?53:i<57?141:43])};
       case '/api/sqm/quality':return {ok:true,active:cake,enabled:cake,observed:now,preferred:'adaptive',trials:'pair',manual_count:6,hold:'slot',profile:'multi',reason:'adaptive',
         comparison:{days:{b7:4,multi:5,b3:3},profiles:{
           b7:{rate:90,upload:28,rtt:145,score:56.66},

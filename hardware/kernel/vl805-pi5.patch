@@ -1,0 +1,19 @@
+diff --git a/drivers/usb/host/xhci-pci.c b/drivers/usb/host/xhci-pci.c
+index d834b2e2b..8f25d99fd 100644
+--- a/drivers/usb/host/xhci-pci.c
++++ b/drivers/usb/host/xhci-pci.c
+@@ -459,13 +459,13 @@ static void xhci_pci_quirks(struct device *dev, struct xhci_hcd *xhci)
+ 		xhci->quirks |= XHCI_BROKEN_STREAMS;
+ 
+ 	if (pdev->vendor == PCI_VENDOR_ID_VIA && pdev->device == PCI_DEVICE_ID_VIA_VL805) {
++		/* Pi 5 PCIe DMA starts at 64 GiB. Keep the 40-bit VL805 limit. */
+ 		xhci->dma_mask_bits = 40;
+ 		xhci->quirks |= XHCI_LPM_SUPPORT;
+ 		xhci->quirks |= XHCI_TRB_OVERFETCH;
+ 		xhci->quirks |= XHCI_VLI_SS_BULK_OUT_BUG;
+ 		if (xhci_vl805_get_fw_version(pdev) < VL805_FW_VER_0138C0)
+ 			xhci->quirks |= XHCI_VLI_HUB_TT_QUIRK;
+-		xhci->dma_mask_bits = 36;
+ 	}
+ 
+ 	if (pdev->vendor == PCI_VENDOR_ID_ASMEDIA &&

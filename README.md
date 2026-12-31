@@ -4,6 +4,8 @@
 
 Console per Raspberry Pi e **SIMCom SIM8200 M44A**. Riunisce stato LTE/5G, storico radio, SMS, telefonia WebRTC e supervisione dei container. Ogni installazione può scegliere i servizi da avviare e da visualizzare. Il client Android usa lo stesso server HTTPS del pannello.
 
+**[Kernel RT `7.3.10wifi-rt`](hardware/kernel/README.md#italiano)** · [Sorgenti completi, immagine e moduli](https://github.com/citroale90/pi-modem/releases/tag/kernel-7.3.10wifi-rt) per Raspberry Pi 5.
+
 **[Apri la demo interattiva](https://citroale90.github.io/pi-modem/)** · [Installazione locale](#prova-il-pannello)
 
 La demo si apre in inglese. Scegli **IT** accanto al tema per passare all’italiano. Esplora le otto sezioni, prova uno speedtest simulato, apri il dettaglio di una sorgente CrowdSec, ferma un container di esempio o rispondi a una chiamata simulata. Azioni e messaggi rimangono nella scheda. La demo non accede al modem, alla rete cellulare o al microfono. Ricaricando la pagina si azzera la simulazione. Il browser conserva lingua, tema e misure simulate delle antenne.

@@ -2,6 +2,8 @@
 
 [Progetto e servizi](../../README.md) · [Android](../../android/README.md) · [English](../en/GUIDE.md)
 
+**[Kernel RT `7.3.10wifi-rt`](../../hardware/kernel/README.md#italiano)** · [Sorgenti completi, immagine e moduli](https://github.com/citroale90/pi-modem/releases/tag/kernel-7.3.10wifi-rt) per Raspberry Pi 5. Il kernel è facoltativo per la demo.
+
 ## 1. Avvia la demo
 
 Usa Linux a 64 bit, Git e Docker con Compose recente. Verifica prima `docker info` e `docker compose version`. La compilazione richiede accesso a Internet. Sulla macchina host puoi avviare il progetto senza installare Python o script di gestione.
@@ -222,6 +224,9 @@ Per una [settimana di apprendimento](../../modem-services/ops/README.md#settiman
 
 - **full** lascia libera la direzione scelta anche durante le chiamate. CAKE continua a separare i flussi in uscita. In download non viene creata la IFB.
 - **autorate** parte senza tetto e agisce separatamente sulle due direzioni. Occorrono traffico significativo, almeno tre campioni e due misure consecutive di ritardo oltre soglia su entrambe le sonde. Per chiamate e sessioni interattive rilevate la soglia scende del 10%. Il riferimento usa il picco degli ultimi 20 secondi e, nei primi 12, anche i dati orari recenti dello stesso profilo radio, se disponibili. Il 94% si riferisce al valore osservato nella finestra. Non garantisce una velocità minima sulla rete mobile. Il limite viene rimosso dopo due campioni scarichi o tre misure incomplete sotto carico. La riconnessione e la fine di una prova senza CAKE azzerano la regolazione.
+
+  Se la capacità scende durante un download già regolato, il vecchio picco può lasciare il limite sopra la banda disponibile. Il servizio ricalcola il limite una sola volta per intervento dopo quattro misure consecutive in almeno tre secondi. Il ritardo aggiuntivo deve superare tre volte la soglia su entrambe le sonde, con upload leggero e velocità oltre il minimo ma al massimo all’85% del limite. Il massimo delle quattro velocità può superare il minimo al più del 20%. Il nuovo riferimento è il massimo recente, con lo stesso margine configurato. La schermata Connessione indica quando è in uso. Nessun test automatico aggiuntivo o cambio di banda.
+
 - **adaptive** usa i parametri `MIN`, `BASE`, `MAX`. **responsive** è disponibile solo per il download. I valori predefiniti del Compose per installazioni prive delle due chiavi di modalità restano `responsive` in download e `full` in upload. Per mantenere entrambe le direzioni libere imposta le due modalità su `full`.
 - **Priorità**. I filtri IPv4 e IPv6 privilegiano piccoli pacchetti interattivi in uscita senza marcatura DSCP. I pacchetti oltre soglia proseguono nella classe ordinaria. Servono `flower`, `police` e `skbedit`. Se mancano verifica i log di self-healing o imposta `SQM_PRIORITY=0`. Adatta la porta SSH e la porta TCP locale del relay. Quest’ultima serve a riconoscere una sessione aperta. Non tutto il traffico HTTPS è una sessione remota.
 - **Misure**. Il pannello distingue il limite istantaneo dal traffico. Una prova senza CAKE sospende temporaneamente la gestione e consuma dati della SIM. Confronta velocità e latenza sotto carico sullo stesso server. Lo storico usa il volume `healing_state`.

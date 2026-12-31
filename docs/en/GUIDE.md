@@ -2,6 +2,8 @@
 
 [Project](../../README.en.md) · [Android](../../android/README.en.md) · [Italiano](../it/GUIDA.md)
 
+**[RT kernel `7.3.10wifi-rt`](../../hardware/kernel/README.md#english)** · [Full source, image and modules](https://github.com/citroale90/pi-modem/releases/tag/kernel-7.3.10wifi-rt) for Raspberry Pi 5.The demo does not require this kernel.
+
 ## 1. Start the dashboard
 
 Use a 64-bit Linux host with Git, Docker and a recent Compose plugin. Check `docker info` and `docker compose version`. The first build needs internet access. You can run this project without installing Python or a helper on the host.
@@ -217,6 +219,9 @@ For an optional [training week](../../modem-services/ops/README.en.md#training-w
 
 - **full** leaves the selected direction uncapped even during calls. Egress CAKE still isolates flows. Download in this mode needs no IFB.
 - **autorate** starts uncapped. Each direction requires significant traffic, at least three samples and two consecutive delay readings above target on both probes. Calls and detected interactive sessions lower the target by 10%. The reference uses the peak of the last 20 seconds. During the first 12 seconds it also considers recent hourly observations for the same radio profile when available. The 94% setting applies to the observed reference. Mobile throughput can still fall below this value. Two idle samples or three incomplete measurements under load remove the cap. A reconnect or a return from a raw speed test resets the controller.
+
+  When capacity falls during a shaped download, the old peak may leave the limit above the available rate. Once per intervention, the controller can use a lower peak after four consecutive readings spanning at least three seconds. Both probes must exceed three times the configured extra delay. Upload must be light and download must stay above the minimum and at or below 85% of the current limit. The highest of the four speeds must be within 20% of the lowest. The controller applies the configured margin to that recent peak. Connection shows when this adjustment is in use. No additional speed tests or band changes are required.
+
 - **adaptive** uses `MIN`, `BASE` and `MAX`. **responsive** is download-only. Existing installations with no mode keys keep the Compose defaults of `responsive` download and `full` upload. Set both to `full` to avoid shaping in both directions.
 - **Priority**. Small interactive IPv4 and IPv6 packets with no DSCP marking can receive higher priority on egress. Excess traffic continues in the regular class. Check the self-healing logs for missing `flower`, `police` or `skbedit` support or disable filters with `SQM_PRIORITY=0`. Set the SSH and local TCP relay ports to match the deployment. The relay port identifies an open session without treating every HTTPS connection as remote access.
 - **Measurements**. The dashboard shows current limits and actual traffic separately. A raw speed test temporarily suspends CAKE and consumes mobile data. Compare throughput and loaded latency on the same server. History lives in the `healing_state` volume.
