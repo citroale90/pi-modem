@@ -11,9 +11,9 @@ RULE = Path(__file__).resolve().parents[1] / "ops" / "35-pdm-podman.conf"
 DAEMON = shutil.which("rsyslogd") or shutil.which("rsyslogd", path="/usr/sbin:/sbin")
 
 
-@unittest.skipUnless(DAEMON, "optional rsyslogd unavailable")
 class PodmanFilter(unittest.TestCase):
     def test_only_successful_checks_are_filtered(self):
+        self.assertIsNotNone(DAEMON, "This standalone check requires rsyslogd")
         ok = "container health_status (health_status=healthy, health_failing_streak=0)"
         drop = [f"<{pri}>podman: {ok} priority-{pri}" for pri in (13, 14, 15)]
         keep = [
@@ -67,3 +67,7 @@ class PodmanFilter(unittest.TestCase):
             self.assertEqual(len(lines), len(keep) + 1)
             for event in keep:
                 self.assertTrue(any(line.endswith(event.split(">", 1)[1]) for line in lines), event)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

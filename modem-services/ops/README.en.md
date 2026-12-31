@@ -154,10 +154,10 @@ The [optional filter](35-pdm-podman.conf) matches Podman `container health_statu
 
 1. Check that the journal retains the events long enough and syslog receives a second copy. Inspect recent results with `journalctl -t podman PODMAN_EVENT=health_status --since '10 minutes ago'`.
 2. Review rule ordering. For matching events, `stop` skips **all** later actions. Place the rule after security destinations and before the general syslog copy only if no subsequent destination needs those events.
-3. From `modem-services`, run the private socket test. Confirm it passed without skipping. Back up any existing configuration you plan to replace.
+3. From `modem-services`, run the private socket test. If the host limits rsyslog access to temporary files, use the isolated test in the [workflow](../../.github/workflows/ci.yml) and keep host protections enabled. Back up any existing configuration you plan to replace.
 
 ```sh
-python3 -B -m unittest discover -s tests -p test_rsyslog.py -v
+python3 -IB tests/check_rsyslog.py
 sudo install -m 0644 ops/35-pdm-podman.conf /etc/rsyslog.d/35-pdm-podman.conf
 sudo rsyslogd -N1 && sudo systemctl restart rsyslog.service
 ```

@@ -192,10 +192,10 @@ Il [filtro facoltativo](35-pdm-podman.conf) riguarda solo gli eventi `container 
 
 1. Verifica che il journal conservi gli eventi per il tempo necessario e che syslog ne riceva una seconda copia. Per consultare lo storico usa `journalctl -t podman PODMAN_EVENT=health_status --since '10 minutes ago'`.
 2. Controlla l’ordine delle regole. `stop` interrompe **tutte** le azioni successive per gli eventi selezionati. Installa il filtro dopo le destinazioni di sicurezza e prima della copia generale di syslog solo se nessuna destinazione successiva richiede quegli eventi.
-3. Dalla cartella `modem-services` esegui il test su socket privato. Verifica che sia passato e non risulti saltato. Conserva una copia di ogni configurazione da sostituire.
+3. Dalla cartella `modem-services` esegui il test su socket privato. Se il sistema limita l’accesso di rsyslog ai file temporanei, usa la prova isolata del [workflow](../../.github/workflows/ci.yml) mantenendo le protezioni dell’host. Conserva una copia di ogni configurazione da sostituire.
 
 ```sh
-python3 -B -m unittest discover -s tests -p test_rsyslog.py -v
+python3 -IB tests/check_rsyslog.py
 sudo install -m 0644 ops/35-pdm-podman.conf /etc/rsyslog.d/35-pdm-podman.conf
 sudo rsyslogd -N1 && sudo systemctl restart rsyslog.service
 ```
