@@ -3,6 +3,15 @@ function createDemo(start, fixtures) {
   const en = document.documentElement.lang === 'en';
   const t = (a,b) => en ? a : b;
   const stamp = seconds => new Date(seconds*1000).toISOString();
+  // Simulated day three of a local training week.
+  const day = offset => {
+    const d=new Date(start*1000);
+    d.setDate(d.getDate()+offset);
+    return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+  };
+  const slot = new Date(start*1000);
+  if(slot.getHours()>=21)slot.setDate(slot.getDate()+1);
+  slot.setHours(slot.getHours()<9||slot.getHours()>=21?9:21,0,0,0);
   const clock = seconds => new Date(seconds*1000).toLocaleTimeString(en?'en-GB':'it-IT',{hour:'2-digit',minute:'2-digit'});
   const round = value => Math.round(value*10)/10;
   const wave = n => Math.sin(n/4)+.5*Math.cos(n/9);
@@ -158,12 +167,14 @@ function createDemo(start, fixtures) {
       case '/api/sqm':return {ok:true,enabled:cake,master:true,iface:'wwan0',mode:bypass&&speed().running?'bypass':cake?'active':'off',remaining:10,rates:[350,62],target:30,delay:1.6,
         traffic:[round(4+wave(tick)),.7],ping:[30.7,25],base:[28.9,17.7],down_mode:'autorate',up_mode:'autorate',queues:[{drops:1},{drops:2}],
         trace:Array.from({length:90},(_,i)=>[now-90+i,150+wave(i)*88,32+wave(i+4)*11,350+wave(i)*12,62+wave(i)*4,8+i%6,i%8<4?'dl':'ul',14+i%17])};
-      case '/api/sqm/quality':return {ok:true,active:cake,enabled:cake,observed:now,preferred:'adaptive',trials:'pair',manual_count:6,hold:'gain',profile:'multi',reason:'adaptive',
+      case '/api/sqm/quality':return {ok:true,active:cake,enabled:cake,observed:now,preferred:'adaptive',trials:'pair',manual_count:6,hold:'slot',profile:'multi',reason:'adaptive',
         comparison:{days:{b7:4,multi:5,b3:3},profiles:{
           b7:{rate:90,upload:28,rtt:145,score:56.66},
           multi:{rate:134,upload:56,rtt:75,score:95.48},
           b3:{rate:146,upload:31,rtt:202,score:77.18}}},
-        adaptive:{phase:'idle',why:'kept',at:start-2480,previous:'b7',target:'multi',points:{b7:59.70,multi:100}},
+        adaptive:{learn_day:3,learn_from:day(-2),learn_until:day(5),next_test:slot.getTime()/1000,
+          next_local:slot.toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit'})+' '+clock(slot.getTime()/1000),
+          phase:'idle',why:'kept',at:start-2480,previous:'b7',target:'multi',points:{b7:59.70,multi:100}},
         session:{state:'normal',snr:16,idle:24,peak:142,reference:164,baseline:22,windows:0},
         last_degraded:start-4400,
         cells:[

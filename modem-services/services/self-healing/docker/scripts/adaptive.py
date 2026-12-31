@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, '/opt')
-from line_quality import ADAPTIVE_STATE, BANDS, ROOT, better, decision, score, write
+from line_quality import ADAPTIVE_STATE, BANDS, ROOT, better, decision, score, trial_plan, write
 
 DAY = 86400
 
@@ -77,9 +77,10 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
     def record(row):
         samples = [v for v in s.get('samples',[]) if 0 <= now-v['t'] <= 7*DAY]
         samples.append(dict(row,profile=current,t=s['at']))
-        s['samples'] = samples[-16:]
+        s['samples'] = samples[-32:]  # Two pairs per day over the seven-day history.
 
     def finish(why):
+        s.pop('slot_end', None)
         s.update(phase='idle',why=why,at=now)
 
     def rollback():
@@ -93,6 +94,14 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
             if stage == 'probe':
                 return rollback()
             finish('incomplete')
+
+    # A busy line may have delayed the next cycle. Never move or start the
+    # second test after the slot. A pending return keeps its normal priority.
+    deadline = s.get('slot_end')
+    if deadline and phase in ('baseline','outbound') and now >= deadline - 60:
+        if phase == 'baseline' or current == old:
+            return finish('incomplete')
+        return rollback()
 
     # The approved QMI transitions have no direct B3 -> multi operation.
     # B7 is an intermediate step, subject to the same guards and settling time.
@@ -116,6 +125,9 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
     if phase == 'idle':
         if now - q['changed'] < 900 or now - s.get('at',0) < 3600:
             return
+        plan = trial_plan(s, now, tests == 'pair')
+        if plan.get('phase') == 'invalid':
+            return
         recent = [t for t in s.get('moves',[]) if 0 <= now-t < DAY]
         if len(recent) >= 2:
             return
@@ -127,19 +139,30 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
             points = score(known)
             if better(points,current) != candidate:
                 return
+            s.pop('slot_end', None)
             s.update(previous=current,target=candidate,phase='outbound',at=now,why='history',
                      points=points,base=known[current],paired=False,moved=now,moves=recent+[now])
             return candidate
 
-        # No blind permanent promotion. Rotate only among profiles missing data.
-        if tests == 'off' or now - s.get('tested',0) < DAY:
+        if tests not in ('active','pair') or (tests == 'active' and current in known):
             return
-        missing = [p for p in BANDS if p!=current and (p not in known or current not in known)]
-        if not missing:
+        if 'next_test' in plan:
             return
-        if tests == 'active' and current in known:
-            return
-        target = min(missing, key=lambda p:s.get('tried',{}).get(p,0))
+        # During training, favour the least observed alternative for this hour.
+        # Afterwards, only fill holes in the ordinary hourly history.
+        tried = s.get('tried', {})
+        if 'slot_end' in plan:
+            days = comp.get('days', {})
+            target = min((p for p in BANDS if p != current),
+                         key=lambda p: (days.get(p, 0), tried.get(p, 0)))
+            s['slot_end'] = plan['slot_end']
+        else:
+            missing = [p for p in BANDS if p!=current and (p not in known or current not in known)]
+            if not missing:
+                return
+            target = min(missing, key=lambda p: tried.get(p, 0))
+            s.pop('slot_end', None)
+        s['prior_test'] = s.get('tested', 0)
         s.update(previous=current,target=target,paired=tests=='pair',tested=now,moves=recent,
                  points={},base=None)
         return probe('baseline',0)

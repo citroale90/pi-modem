@@ -1,5 +1,7 @@
 """Radio and CLI are simulated. No real device, sockets or network required."""
 import json
+import os
+from datetime import datetime
 import sys
 import time
 import unittest
@@ -52,6 +54,119 @@ class Profiles(unittest.TestCase):
         self.assertEqual(self.tick('b7'),'multi')
         self.assertIsNone(self.tick('multi'))
         self.assertEqual(self.tests,[0,13])
+
+    def slot(self, day, hour, minute=0):
+        return int(datetime(2025, 2, day, hour, minute).timestamp())
+
+    def at(self, day, hour, minute=0, **changes):
+        now = self.slot(day, hour, minute)
+        self.q['changed'] = now-3600
+        return self.tick('b7',dt=now-self.now,**changes)
+
+    @patch.dict(os.environ, SQM_LEARN_FROM='2025-02-01')
+    def test_week_restart_rotation_and_expiry(self):
+        # Yesterday's ordinary pair already tried multiband. Keep its budget.
+        self.s = dict(v=1, tested=self.slot(1,0)-3*3600, moves=[self.slot(1,0)-3*3600+120],
+                      tried={'multi':self.slot(1,0)-3*3600+120})
+        attempts=[self.s['tested']]
+        targets={9:set(),21:set()}
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            for day in range(1,8):
+                for hour in (9,21):
+                    chosen=False
+                    for minute in range(45):
+                        self.q['comparison']=quality.adaptive_history({},self.slot(day,hour,minute),
+                                                                     'b7', self.s.get('samples',[]))
+                        self.assertIsNone(self.at(day,hour,minute))
+                        if self.s.get('phase')=='baseline':
+                            chosen=True
+                            break
+                    self.assertTrue(chosen,(day,hour))
+                    attempts.append(self.now)
+                    self.assertGreaterEqual(attempts[-1]-attempts[-2],8*3600)
+                    self.assertLessEqual(sum(t>self.now-a.DAY for t in attempts),2)
+                    quality.write(root/quality.ADAPTIVE_STATE,self.s)
+                    self.s=quality.decision(root)
+                    self.data=result('b7',self.now,dl=130)
+                    target=self.tick('b7',dt=120)
+                    if len(attempts)==2:
+                        self.assertEqual(target,'b3')
+                    targets[hour].add(target)
+                    self.assertIsNone(self.tick(target,dt=240))
+                    self.data=result(target,self.now,dl=60)
+                    self.assertEqual(self.tick(target,dt=120),'b7')
+                    self.assertIsNone(self.tick('b7',dt=240))
+                    self.assertEqual(self.s['why'],'restored')
+                    self.assertIsNone(self.tick('b7',dt=60))
+            self.assertEqual(self.tests,[0,13]*14)
+            self.assertEqual(targets,{9:{'multi','b3'},21:{'multi','b3'}})
+            self.assertEqual(len(self.s['samples']),28)
+            quality.write(root/quality.ADAPTIVE_STATE,self.s)
+            self.s=quality.decision(root)
+            self.assertEqual(len(self.s['samples']),28)
+        last=attempts[-1]
+        self.q['comparison']={'profiles':{}}
+        self.assertIsNone(self.at(8,9))
+        self.assertNotIn('learn_day',quality.trial_plan(self.s,self.now,True))
+        self.assertIsNone(self.tick('b7',dt=last+a.DAY-1-self.now))
+        self.assertEqual(len(self.tests),28)
+        self.assertIsNone(self.tick('b7',dt=1))
+        self.assertEqual(len(self.tests),29)
+
+    @patch.dict(os.environ, SQM_LEARN_FROM='2025-02-01')
+    def test_week_busy_skips_and_aborted_attempt_is_reserved(self):
+        for hour,minute,reason in [(8,59,{}),(9,0,dict(call=True)),(9,12,dict(remote=True)),
+                                  (9,30,dict(quiet=False)),(9,45,{}),(10,0,{}),(18,0,{})]:
+            self.assertIsNone(self.at(1,hour,minute,**reason))
+        self.assertFalse(self.tests)
+        self.at(1,21)
+        self.assertIsNone(self.tick('b7'))
+        self.assertEqual(self.s['why'],'incomplete')
+        self.assertIsNone(self.at(2,8,59))
+        self.assertEqual(self.tests,[0])
+        self.at(2,9)
+        self.assertEqual(self.tests,[0,0])
+
+    @patch.dict(os.environ, SQM_LEARN_FROM='2025-02-01')
+    def test_week_late_probe_waits_for_safe_rollback(self):
+        self.at(1,9,40)
+        self.data=result('b7',self.now)
+        self.assertEqual(self.tick('b7',dt=120),'multi')
+        self.assertIsNone(self.tick('multi',dt=1080,remote=True))
+        self.assertEqual(self.tick('multi',dt=60),'b7')
+        self.assertEqual(self.tests,[0])
+
+    @patch.dict(os.environ, SQM_LEARN_FROM='2025-02-01')
+    def test_week_budgets_and_opt_in(self):
+        now=self.slot(1,9)
+        plan=lambda s: quality.trial_plan(s,now,True)
+        self.assertEqual(plan({'tested':now-7*3600})['next_test'],self.slot(1,21))
+        self.assertEqual(plan({'tested':now-12*3600,'prior_test':now-a.DAY+600})['next_test'],now+600)
+        self.assertEqual(plan({'moves':[now-a.DAY+1500,now-4800]})['next_test'],now+1500)
+        self.assertEqual(plan({'tested':now+60})['phase'],'invalid')
+        self.assertEqual(quality.trial_plan({},now,False),{})
+        with patch.dict(os.environ,SQM_LEARN_FROM='invalid'):
+            self.assertEqual(plan({'tested':now-3600}),{'next_test':now+23*3600})
+        self.mode='off'
+        self.at(1,9)
+        self.assertFalse(self.tests)
+
+    @patch.dict(os.environ, SQM_TRIALS='pair', SQM_LEARN_FROM='2025-02-01')
+    def test_week_panel_and_no_extension_after_restart(self):
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            state=dict(v=1,tested=self.slot(1,0)-3*3600,tried={'multi':self.slot(1,0)-2*3600})
+            quality.write(root/quality.ADAPTIVE_STATE,state)
+            def view(t):
+                with patch.object(quality.time,'time',return_value=t):
+                    return quality.decision_view(root)
+            before=view(self.slot(1,0)-3600)
+            self.assertEqual((before['learn_day'],before['next_local']),(0,'01/02 09:00'))
+            self.assertEqual(view(self.slot(1,9))['slot_end'],self.slot(1,10))
+            self.assertEqual(view(self.slot(7,15))['learn_until'],'2025-02-08')
+            self.assertNotIn('learn_day',view(self.slot(8,0)))
+            self.assertEqual(quality.decision(root),state)
 
     def test_scoring_and_strict_threshold(self):
         points=quality.score(dict(b3=metric(100,50,100),b7=metric(50,25,200)))

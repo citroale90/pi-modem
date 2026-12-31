@@ -84,7 +84,7 @@ async function main() {
             await page.locator('#bandChoice').filter({hasText:'Adaptive band selection'}).waitFor();
             assert.equal(await page.locator('#bandScores .q-hour').count(),3);
             assert.match(await page.locator('#bandReason').innerText(),/Improvement confirmed/);
-            assert.match(await page.locator('#bandPolicy').textContent(),/Paired test/);
+            assert.match(await page.locator('#bandPolicy').textContent(),/Paired test.*Training · day 3\/7.*09:00–10:00 and 21:00–22:00.*One pair per 24 hours from.*Next possible test/);
             await page.waitForFunction(()=>document.querySelector('#testCells').textContent.includes('NR-ARFCN'));
             assert.match(await page.locator('#bandPair').innerText(),/B7 .*B1 .*B3 .*B7/);
             for(const summary of await page.locator('#sessionPanel summary').all()){
@@ -211,6 +211,7 @@ async function main() {
       await page.locator('html[lang=it] #connection.active').waitFor();
       await page.locator('#sessionPanel').filter({hasText:'Qualità della sessione'}).waitFor();
       await page.locator('#bandChoice').filter({hasText:'Scelta adattiva delle bande'}).waitFor();
+      assert.match(await page.locator('#bandPolicy').textContent(),/giorno 3\/7.*09:00–10:00 e 21:00–22:00.*Una coppia ogni 24 ore dal/);
       await page.locator('#liveText').filter({hasText:'Dati simulati'}).waitFor();
       await page.goto(url.href);
       await page.locator('html[lang=it] #overview.active').waitFor();

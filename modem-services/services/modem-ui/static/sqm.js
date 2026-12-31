@@ -116,12 +116,18 @@
    stale:'Misure non aggiornate',ddns:'DDNS non sincronizzato',busy:'Operazione in corso',
    traffic:'Attesa di 30 secondi a linea libera',check:'Verifica delle condizioni radio',
    cooldown:'Attesa di stabilizzazione',budget:'Limite giornaliero dei cambi',daily:'Prova giornaliera già prenotata',
-   history:'Storico insufficiente',gain:'Vantaggio insufficiente'};
+   slot:'Attesa della prossima fascia',history:'Storico insufficiente',gain:'Vantaggio insufficiente'};
   const hold=reasons[q.hold]||(!q.enabled?'Solo monitoraggio':q.call?'Chiamata in corso':q.remote?'Sessione interattiva':'');
-  label('bandPolicy',[( {pair:'Prova a coppie',active:'Solo profilo attivo',off:'Solo storico'} )[q.trials],
+  const date=s=>s.split('-').reverse().join('/');
+  const week=state.learn_until ? [
+   state.learn_day?'Apprendimento · giorno '+state.learn_day+'/7':'Apprendimento dal '+date(state.learn_from),
+   '09:00–10:00 e 21:00–22:00',
+   'Una coppia ogni 24 ore dal '+date(state.learn_until)
+  ]:[];
+  label('bandPolicy',[( {pair:'Prova a coppie',active:'Solo profilo attivo',off:'Solo storico'} )[q.trials],...week,
    q.manual_count!=null?'Test manuali validi · '+q.manual_count:'',
    q.remote_reason==='keepalive'?'Relay inattivo':'',
-   state.next_test&&q.trials!=='off'?'Prossima prova possibile · '+tick(state.next_test):''].filter(Boolean).join(' · '));
+   state.next_test&&q.trials!=='off'?'Prossima prova possibile · '+(state.next_local||tick(state.next_test)):''].filter(Boolean).join(' · '));
   const why=notes[state.why]||(Object.keys(c.profiles||{}).length<2?'Raccolta dei dati':'Profilo mantenuto');
   label('bandReason',[why,state.at?tick(state.at):'',hold].filter(Boolean).join(' · '));
   const pair=[state.previous,state.target].filter(p=>names[p]&&Number.isFinite(state.points?.[p]));

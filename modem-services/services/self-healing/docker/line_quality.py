@@ -1,5 +1,6 @@
 """Statistiche passive SQM. Nessun indirizzo o contenuto dei flussi su disco."""
 from collections import deque
+from datetime import date, datetime, time as time_of_day, timedelta
 from pathlib import Path
 import json, math, os, time, statistics, subprocess, re, ipaddress
 
@@ -208,6 +209,60 @@ def decision(root):
         return {'phase':'invalid'}
 
 
+def trial_plan(state, now, paired):
+    """Use local civil hours for the slots and elapsed seconds for the budgets."""
+    last = state.get('tested', 0)
+    prior = state.get('prior_test', 0)
+    if not all(type(t) is int and 0 <= t <= now for t in (last, prior)) or prior > last:
+        return {'phase': 'invalid'}
+    daily = last + 86400
+    normal = {'next_test': daily} if daily > now else {}
+    start = os.getenv('SQM_LEARN_FROM', '') if paired else ''
+    if not start:
+        return normal
+    try:
+        first = date.fromisoformat(start)
+        until = first + timedelta(days=7)
+        if first.isoformat() != start:
+            return normal
+    except (ValueError, OverflowError):
+        return normal
+    today = date.fromtimestamp(now)
+    if today >= until:
+        return normal
+
+    # An absolute start date survives restarts. An unsuccessful attempt also
+    # consumes its reservation. Count the last attempt before the week began.
+    plan = dict(learn_from=start, learn_until=until.isoformat(),
+                learn_day=max(0, (today-first).days+1))
+    if today < first and date.fromtimestamp(max(daily, now)) < first:
+        return {**plan, **normal}
+    ready = max(now, last + 8*3600, prior + 86400)
+    moves = state.get('moves', [])
+    if not isinstance(moves, list) or not all(type(t) is int and 0 <= t <= now for t in moves):
+        return {'phase': 'invalid'}
+    if len(moves) >= 2:
+        ready = max(ready, sorted(moves)[-2] + 86400)
+    for offset in range(7):
+        day = first + timedelta(days=offset)
+        if day < today:
+            continue
+        for hour in (9, 21):
+            opening = int(datetime.combine(day, time_of_day(hour)).timestamp())
+            closing = opening + 3600
+            # Leave 15 minutes for switching, settling and the second reading.
+            when = max(opening, ready)
+            if when >= closing - 900:
+                continue
+            if when > now:
+                plan['next_test'] = when
+            else:
+                plan['slot_end'] = closing
+            return plan
+    plan['next_test'] = max(daily, int(datetime.combine(until, time_of_day()).timestamp()))
+    return plan
+
+
 def decision_view(root):
     state = decision(root)
     out = {k:state[k] for k in ('phase','why')
@@ -220,8 +275,9 @@ def decision_view(root):
     if type(state.get('at')) is int:
         out['at'] = state['at']
     now=int(time.time())
-    if type(state.get('tested')) is int and now<state['tested']+86400:
-        out['next_test']=state['tested']+86400
+    out.update(trial_plan(state, now, os.getenv('SQM_TRIALS') == 'pair'))
+    if 'next_test' in out:
+        out['next_local'] = time.strftime('%d/%m %H:%M', time.localtime(out['next_test']))
     if isinstance(state.get('moves'),list):
         out['moves_today']=sum(type(t) is int and 0<=now-t<86400 for t in state['moves'])
     return out

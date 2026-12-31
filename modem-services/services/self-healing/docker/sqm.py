@@ -440,6 +440,8 @@ class Manager:
         if now-q['changed']<900 or now-state.get('at',0)<3600:return 'cooldown'
         if state.get('moves_today',0)>=2:return 'budget'
         if q['comparison'].get('suggested'):return 'check'
+        if state.get('learn_day'):
+            return 'slot' if state.get('next_test',0)>now else 'check'
         if len(q['comparison']['profiles'])<2:
             return 'daily' if state.get('next_test',0)>now else 'history'
         return 'gain'
