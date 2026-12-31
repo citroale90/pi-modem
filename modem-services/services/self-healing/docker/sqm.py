@@ -290,6 +290,7 @@ class AutoRate:
         self.samples=collections.deque(maxlen=32)
         self.bad=self.good=self.absent=self.idle=0
         self.changed=self.tick_at=None
+        self.peak_at_start=None
 
     def learned(self,quality,epoch):
         if not quality or quality.profile not in ('b3','multi','b7','auto'):return 0
@@ -347,9 +348,19 @@ class AutoRate:
                 reference=max(reference,self.learned(quality,int(time.time())))
             fraction=min(.15,max(.05,self.step*(1.5 if delay>target*4 else 1 if delay>target*2 else .5)))
             anchor=self.rate or reference
+            # A sustained queue must not repeatedly lower its own reference
+            # while the same transfer is still capped.
+            if self.i==0:
+                self.peak_at_start=max(self.peak_at_start or 0,max(v))
+                reference=max(reference,self.peak_at_start)
             floor=max(self.minimum,round(reference*self.retain))
             candidate=max(floor,round(anchor*(1-fraction)))
-            if self.rate is not None:candidate=min(candidate,self.rate)
+            if self.rate is not None:
+                candidate=min(candidate,self.rate)
+                # Re-evaluate without a cap if the cell capacity has changed.
+                if self.i==0 and candidate==self.rate and elapsed>=30:
+                    self.reset()
+                    return None
             if reference>self.minimum and candidate!=self.rate:
                 self.rate=candidate
                 self.changed=now
@@ -515,7 +526,9 @@ class Manager:
         rates=[max(b[0],round(v*(1-self.margin/100))) if self.call else v
                for b,v in zip(self.policy.bounds,self.policy.rates)]
         # In modalità libera si evita il passaggio su IFB. Nessuna eccezione durante le chiamate.
+        shadow=None
         if self.profile=='full':
+            shadow=self.regulators[0].update(now,loads,self.policy.excess,self.call or self.remote,self.quality)
             rates[0]=None
             self.policy.rates[0]=self.policy.bounds[0][1]
             self.policy.count[0]=0
@@ -551,7 +564,7 @@ class Manager:
             self.state['queues']=stats(self.dev,rates[0] is not None)
         self.effective=rates
         self.trace.append([int(time.time()),*loads,*rates,self.policy.excess,direction,min(pings) if all(pings) else None])
-        self.state.update(direction=direction,remote=self.remote,ping=pings,base=self.policy.baseline,delay=self.policy.excess,
+        self.state.update(shadow_down=shadow,direction=direction,remote=self.remote,ping=pings,base=self.policy.baseline,delay=self.policy.excess,
                           rates=list(rates),missing=self.policy.misses)
 
     async def run(self):

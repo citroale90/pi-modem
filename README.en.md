@@ -23,7 +23,7 @@ The browser demo opens in English. Use **EN / IT** beside the theme switch to ch
 
 **Android 1.9.2** · [Ringtone, proximity and diagnostics](docs/en/GUIDE.md#android-app-192) · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
 
-**Dashboard 3.20.0** · [Changes and upgrade](docs/en/GUIDE.md#dashboard-3200) · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
+**Dashboard 3.21.0** · [Changes and upgrade](docs/en/GUIDE.md#dashboard-3210) · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
 
 [WAN status and traffic control](docs/en/GUIDE.md#wan-status-and-traffic-control) · The example uses CAKE to adjust upload only. The [autorate fix](docs/en/GUIDE.md#cake-and-rate-history) keeps shaping active as the rate history grows.
 

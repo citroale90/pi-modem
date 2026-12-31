@@ -450,6 +450,8 @@ def messages(stack, old, report, fresh, now):
         return
     pending = Counter(old.get("pending", {}))
     faults = {k for k, n in old["failures"].items() if n >= opts["confirmations"]}
+    if report["checks"].get("hub") is False:
+        faults.add("hub")
     previous = set(old.get("faults", []))
     if report.get("attempt"):
         pending[
@@ -524,6 +526,56 @@ mv -f "$f" security-report.json""",
     )
 
 
+# Elapsed intervals from the failed attempt. Legacy states keep their daily slot.
+HUB_RETRY = (900, 3600)
+
+
+def hub_due(old):
+    if old.get("hub_hold") or old.get("hub_running"):
+        return None
+    return old.get("hub_retry") or old["hub"] + 86400
+
+
+def refresh_hub(stack, state, old, now):
+    from hub_update import upgrade
+
+    old.update(hub=now, hub_running=True)
+    old.pop("hub_retry", None)
+    old.pop("hub_hold", None)
+    save(state / "monitor.json", old)
+    try:
+        upgrade(stack, state)
+    except Exception as exc:
+        stage = getattr(exc, "hub_stage", "unknown")
+        restore = getattr(exc, "hub_restore", "unknown")
+        transient = isinstance(exc, (TimeoutError, subprocess.TimeoutExpired, ConnectionError)) or getattr(exc,"temporary",False) is True
+        count = old.get("hub_attempts", 0) + 1
+        reason = "temporary" if transient else "check" if stage in ("preflight", "validate", "verify") else "operation"
+        old.update(hub_ok=False, hub_attempts=count, hub_stage=stage,
+                   hub_restore=restore, hub_error=reason)
+        if restore not in ("untouched", "verified") or stage in ("validate","verify","reload","commit") or (stage=="preflight" and not transient):
+            old["hub_hold"] = True
+        elif transient and count <= len(HUB_RETRY):
+            old["hub_retry"] = int(time.time()) + HUB_RETRY[count - 1]
+        print("Hub failed", stage, reason, restore, "attempt", count, flush=True)
+    else:
+        old.update(hub_ok=True, hub_success=int(time.time()), hub_attempts=0)
+        for k in ("hub_stage", "hub_restore", "hub_error"):
+            old.pop(k, None)
+    old.pop("hub_running", None)
+    save(state / "monitor.json", old)
+
+
+def hub_status(old, report):
+    if "hub_ok" not in old:
+        return
+    report["checks"]["hub"] = old["hub_ok"]
+    report["hub"] = dict(at=old["hub"], success=old.get("hub_success"),
+                         attempts=old.get("hub_attempts"), next=hub_due(old),
+                         hold=bool(old.get("hub_hold")), stage=old.get("hub_stage"),
+                         error=old.get("hub_error"), restore=old.get("hub_restore"))
+
+
 def main(stack, state, action):
     if action == "pin-routes":
         stack.guards()
@@ -539,11 +591,15 @@ def main(stack, state, action):
     if action == "observe":
         print(json.dumps(report, indent=2))
         return
-    if action == "update-hub":
-        from hub_update import upgrade
-
+    manual = action == "update-hub"
+    if manual:
+        require(not (state/"maintenance").exists(), "maintenance active")
         require(all(report["checks"].values()), "preflight failed")
-        upgrade(stack, state)
+        refresh_hub(stack, state, old, now)
+        report, _ = sample(stack, state, old, int(time.time()))
+        hub_status(old, report)
+        publish(stack, report)
+        require(old["hub_ok"], "hub update failed, check local status")
         return
     if (state / "maintenance").exists():
         print("Maintenance active")
@@ -582,28 +638,22 @@ def main(stack, state, action):
             if k != "appsec" or stack.web["require_appsec"]
         ):
             old["blocked"].remove(r)
-    if (
-        opts["hub_updates"]
-        and not role
-        and all(report["checks"].values())
-        and now - old.get("hub", now) >= 86400
-    ):
-        from hub_update import upgrade
-
-        old["hub"] = now
-        save(watch, old)
-        try:
-            upgrade(stack, state)
-            old["hub_ok"] = True
-        except Exception:
-            old["hub_ok"] = False
-            print("Hub update failed, check rollback")
-        report, progress = sample(stack, state, old, int(time.time()))
     old.setdefault("hub", now)
-    if opts["hub_updates"] and "hub_ok" in old:
-        report["checks"]["hub"] = old["hub_ok"]
-        if not old["hub_ok"]:
-            old["failures"]["hub"] = opts["confirmations"]
+    if opts["hub_updates"]:
+        if old.pop("hub_running", False):
+            old.update(hub_hold=True, hub_ok=False, hub_stage="interrupted",
+                       hub_error="operation", hub_restore="unknown")
+        if "hub_success" not in old and (state / "hub.json").is_file():
+            old["hub_success"] = load(state / "hub.json").get("at")
+        due = hub_due(old)
+        if due is not None and now >= due and not role and all(report["checks"].values()):
+            if "hub_retry" not in old:
+                old["hub_attempts"] = 0
+            refresh_hub(stack, state, old, now)
+            report, progress = sample(stack, state, old, int(time.time()))
+        hub_status(old, report)
+        if old.get("hub_ok") is False:
+            old["failures"]["hub"] = old.get("hub_attempts", 1)
     fresh = progress.pop("fresh", {})
     old.update(progress)
     messages(stack, old, report, fresh, now)

@@ -92,3 +92,10 @@ class Tests(unittest.TestCase):
    s.prioritize('wwan0')
    run.assert_not_called()
 if __name__=='__main__':unittest.main()
+
+class Downlink(unittest.TestCase):
+ def test_does_not_ratchet_down_or_pin_forever(self):
+  with patch.dict(os.environ, {'SQM_DELAY_MS':'25','SQM_HOLD_SECONDS':'2','SQM_RETAIN_PCT':'94'},clear=True):
+   values=seq(0,[([160,1],90)]*4+[([140,1],120)]*32)
+   self.assertEqual(values[2:32], [150]*30)
+   self.assertEqual(values[32:], [None,None,None,132])

@@ -135,7 +135,28 @@ def _safe_name(name: str, *, action: str | None = None) -> str:
     return urllib.parse.quote(catalog.container(name), safe="")
 
 
+_summary_lock = asyncio.Lock()
+_summary_at = 0.0
+_summary = None
+_stats_lock = asyncio.Lock()
+_stats_at = 0.0
+_stats = None
+_failure_at = None
+
+
 async def docker_summary() -> dict:
+    global _summary, _summary_at
+    async with _summary_lock:
+        if _summary is not None and time.monotonic()-_summary_at < 3:
+            return _summary
+        generation = _generation
+        result = await _read_summary()
+        if generation == _generation:
+            _summary, _summary_at = result, time.monotonic()
+        return result
+
+
+async def _read_summary() -> dict:
     try:
         version, info = await asyncio.gather(
             _request("GET", "/version"),
@@ -179,22 +200,34 @@ _listed_at=0.0
 _generation=0
 
 def invalidate_listing():
-    global _listing,_generation
+    global _listing,_generation,_stats,_summary,_failure_at
+    _stats=_summary=_failure_at=None
     _listing=None
     _generation+=1
 
 async def list_services() -> dict:
-    """Riunisce le letture sovrapposte di elenco, statistiche e supervisione."""
-    global _listing,_listed_at
+    """Single flight for the panel and monitoring. Never act on cached failures."""
+    global _listing, _listed_at, _failure_at
+    requested = time.monotonic()
     async with _listing_lock:
-        if _listing is not None and time.monotonic()-_listed_at<0.8:
+        now = time.monotonic()
+        if _listing is not None and now-_listed_at < 0.8:
             return _listing
-        marker=_generation
-        result=await _read_services()
-        if result.get("available") and marker==_generation:
-            _listing=result
-            _listed_at=time.monotonic()
+        marker = _generation
+        if _failure_at is not None and requested <= _failure_at:
+            result = dict(available=False, error="Engine unavailable", services=[])
+        else:
+            result = await _read_services()
+            if marker == _generation:
+                if result.get("available"):
+                    _failure_at = None
+                    _listing, _listed_at = result, time.monotonic()
+                else:
+                    _failure_at = time.monotonic()
+        if not result.get("available") and _listing is not None:
+            result = dict(result, last_ok_age=int(time.monotonic()-_listed_at))
         return result
+
 
 async def _read_services() -> dict:
     """Elenca esclusivamente i container appartenenti a modem-services."""
@@ -389,11 +422,23 @@ async def container_stats(name: str) -> dict:
 
 
 async def all_stats() -> dict:
+    global _stats, _stats_at
+    async with _stats_lock:
+        if _stats is not None and time.monotonic()-_stats_at < 3:
+            return _stats
+        generation = _generation
+        result = await _read_stats()
+        if generation == _generation:
+            _stats, _stats_at = result, time.monotonic()
+        return result
+
+
+async def _read_stats() -> dict:
     listing = await list_services()
     if not listing.get("available"):
         return {"available": False, "stats": {}, "error": listing.get("error")}
     running = [s["name"] for s in listing["services"] if s.get("state") == "running"]
-    semaphore = asyncio.Semaphore(6)
+    semaphore = asyncio.Semaphore(4)
 
     async def one(name: str):
         async with semaphore:

@@ -225,3 +225,16 @@ class Static(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(
                 one.url("/app.js"), ui_assets.Bundle(base).url("/app.js")
             )
+
+class EngineBackpressure(unittest.IsolatedAsyncioTestCase):
+    async def test_parallel_failure_one_read_retry_afterwards(self):
+        docker.invalidate_listing()
+        async def fail():
+            await asyncio.sleep(.01)
+            return {'available':False,'services':[]}
+        with patch.object(docker,'_read_services',AsyncMock(side_effect=fail)) as f:
+            values=await asyncio.gather(*(docker.list_services() for _ in range(6)))
+            self.assertTrue(all(not v['available'] for v in values))
+            self.assertEqual(f.await_count,1)
+            await docker.list_services()
+            self.assertEqual(f.await_count,2)

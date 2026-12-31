@@ -37,6 +37,19 @@ def read(path):
             checks=checks,
             sync=select(data["sync"], ("web", "filter")),
         )
+        hub = data.get("hub")
+        if "hub" in checks and type(hub) is dict:
+            safe = {k:v for k in ("at","success","next","attempts")
+                    if type(v:=hub.get(k)) is int and 0 <= v < 2**40}
+            safe["hold"] = hub.get("hold") is True
+            for key, allowed in (
+                ("stage", "preflight snapshot index preview upgrade validate reload verify commit interrupted unknown"),
+                ("error", "temporary check operation"),
+                ("restore", "untouched verified unknown failed"),
+            ):
+                if hub.get(key) in allowed.split():
+                    safe[key]=hub[key]
+            result["hub"]=safe
         if checks.get("history"):
             days = [number(x) for x in data["days"]]
             if len(days) != 7:

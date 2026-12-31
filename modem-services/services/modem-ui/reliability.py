@@ -48,6 +48,16 @@ def telemetry(now):
         if age <= 95:
             duo = {k:src[k] for k in ('router','modem') if src.get(k) in STATES}
             duo.update(age=age,locked=src.get('locked') is True)
+    resource = h.get('resources')
+    metrics = {}
+    if isinstance(resource,dict):
+        for k in ('available','swap_used','swap_total','zram','oom','swap_io','psi','scan_min','scan_oom','scan_io','scan_psi','scan_seconds','export'):
+            value = num(resource.get(k),0,now+5 if k=='export' else 2**45)
+            if value is not None:
+                metrics[k] = value
+    proof = read('restore.json',now,31*DAY)
+    if type(proof.get('ok')) is bool:
+        metrics.update(restore_at=proof['t'],restore_ok=proof['ok'])
     svc = read('checks.json',now,360).get('checks')
     probes = {}
     if isinstance(svc,dict):
@@ -65,7 +75,7 @@ def telemetry(now):
     reason = a.get('error')
     if reason in ('transport_or_config','http_401','http_403','http_429'):
         assurance['error'] = reason
-    return dict(power=p,duo=duo,checks=probes,observed=h.get('t'),assurance=assurance)
+    return dict(power=p,duo=duo,resources=metrics,checks=probes,observed=h.get('t'),assurance=assurance)
 
 
 def sample(now, sqm, point, mimo, quality):
@@ -216,18 +226,21 @@ def report(days,now=None):
 
 
 def latency(db,start,now):
-    groups = {k:[] for k in ('idle','load','call','call_load')}
+    groups = {k:[] for k in ('idle','load','call','call_load','download','upload','both')}
     for v,dl,ul,rtt in db.execute('''SELECT voice,dl,ul,rtt FROM samples JOIN context USING(t)
         WHERE t BETWEEN ? AND ? AND ok=1 AND rtt IS NOT NULL AND dl IS NOT NULL AND ul IS NOT NULL''',(start,now)):
         load = dl>=20 or ul>=5
         if v:
             groups['call_load' if load else 'call'].append(rtt)
-        elif load:groups['load'].append(rtt)
+        elif load:
+            groups['load'].append(rtt)
+            direction='both' if dl>=20 and ul>=5 else 'download' if dl>=20 else 'upload'
+            groups[direction].append(rtt)
         elif dl<5 and ul<1:groups['idle'].append(rtt)
     out={}
     for key,vals in groups.items():
         vals.sort()
         n=len(vals)
-        out[key]=dict(n=n,p50=round(vals[(n-1)//2],1) if n else None,
+        out[key]=dict(n=n,slow=sum(v>100 for v in vals),p50=round(vals[(n-1)//2],1) if n else None,
                       p95=round(vals[math.ceil(.95*n)-1],1) if n>=20 else None)
     return out

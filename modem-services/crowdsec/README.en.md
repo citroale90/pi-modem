@@ -82,6 +82,8 @@ Set the desired switches and rerun `plan`, `apply` and `check`. The timer runs r
 - **Security** on the web and **Settings → Security** in Android 1.8 show sync times, local blocks, up to 20 expiry times, categories and seven UTC days of retained alerts. The report expires after six minutes. `GET /api/security/protection` is read-only and excludes addresses, hosts, paths and request bodies. Keep the panel private. Unblocking remains a local CLI action.
 - Compatible successful events for Nextcloud previews, Mail, WebDAV, Immich, Home Assistant, NetBird, Vaultwarden and mail clients are hints for review only. They never grant an exemption and require sufficient metadata.
 
+Manual and scheduled runs update one report. In **Security**, check the last success, consecutive attempts, stage, restore outcome and next eligible time. A running timer alone cannot confirm a successful refresh. Transient errors with untouched or verified restored state get two retries, 15 and 60 minutes after the respective failure. After those retries the daily interval resumes. Failed validation, an interruption or an uncertain rollback may suspend automatic updates. Inspect the configuration, snapshot and service health before a manual retry. A successful refresh clears the counter and hold. Respect the maintenance marker.
+
 Run `python3 -B -m unittest discover -s tests`, `python3 -B crowdsec/manage.py lab` and inspect `journalctl --user -u pdm-security.service -n 20`. The lab uses synthetic events.
 
 ## Notification queue

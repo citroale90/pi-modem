@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unprivileged host reader. No relay, network or container control."""
+from datetime import datetime
 import json
 import os
 import re
@@ -86,10 +87,108 @@ def dns():
         return None
 
 
+_export = None
+
+
+def export_phase(receipt, now):
+    """Emit only known phases and durations, never raw receipt values."""
+    global _export
+    state = receipt.get('state')
+    if state not in ('running', 'preparing', 'success', 'failed'):
+        return
+    phase = receipt.get('phase') if state == 'running' else state
+    if phase not in ('preparing','databases','files','checksums','transfer','success','failed'):
+        phase = 'running'
+    terminal = state in ('success', 'failed')
+
+    def stamp(key):
+        try:
+            dt = datetime.fromisoformat(str(receipt.get(key)).replace('Z','+00:00'))
+            value = int(dt.timestamp()) if dt.tzinfo else 0
+            return value if now-86400 <= value <= now+5 else None
+        except (ValueError,TypeError,OSError,OverflowError):
+            return None
+
+    start = stamp('started_at')
+    if not terminal and start is None:
+        return
+    if _export and not terminal and _export[0] != start:
+        _export = None
+    if _export and _export[1] == phase:
+        return
+    when = stamp('completed_at' if terminal else 'phase_at') or now
+    if _export and (start is None or start == _export[0]) and when >= _export[2]:
+        print('export', _export[1], 'seconds', when-_export[2], 'next', phase, flush=True)
+    if terminal:
+        _export = None
+    else:
+        _export = (start, phase, start if phase == 'preparing' else when)
+
+
+_previous = None
+_scan = {}
+
+
+def resources(now, proc=Path('/proc'), sysblock=Path('/sys/block')):
+    """MiB and differences since the previous successful host observation."""
+    global _previous
+    out={}
+    try:
+        mem={k:int(v) for k,v in re.findall(r'^(MemAvailable|SwapTotal|SwapFree):\s+(\d+)',(proc/'meminfo').read_text(),re.M)}
+        out['available']=mem['MemAvailable']//1024
+        out['swap_total']=mem['SwapTotal']//1024
+        out['swap_used']=(mem['SwapTotal']-mem['SwapFree'])//1024
+        vm={k:int(v) for k,v in re.findall(r'^(pswpin|pswpout|oom_kill) (\d+)',(proc/'vmstat').read_text(),re.M)}
+        total=vm['pswpin']+vm['pswpout']
+        if 'oom_kill' in vm:
+            out['oom']=vm['oom_kill']
+        if _previous is not None and total>=_previous:
+            out['swap_io']=round((total-_previous)*os.sysconf('SC_PAGE_SIZE')/1048576,2)
+        _previous=total
+    except (OSError,ValueError,KeyError):
+        pass
+    try:
+        stats=list(sysblock.glob('zram*/mm_stat'))
+        if stats:
+            out['zram']=sum(int(p.read_text().split()[2]) for p in stats)//1048576
+    except (OSError,ValueError,IndexError):
+        pass
+    try:
+        out['psi']=float((proc/'pressure/memory').read_text().split('some avg10=')[1].split()[0])
+    except (OSError,ValueError,IndexError):
+        pass
+    receipt=os.getenv('PDM_EXPORT_STATUS')
+    if receipt:
+        export_phase(read(Path(receipt)), now)
+    path=os.getenv('PDM_EXPORT_MARKER')
+    if path:
+        try:
+            t=int(Path(path).read_text())
+            if 0<t<=now+5:
+                out['export']=t
+        except (OSError,ValueError):
+            pass
+    scan=read(Path(os.getenv('PDM_SCAN_STATUS',HERE/'local/antivirus/results/status.json')))
+    start=number(scan.get('attempt'),1,now+5)
+    if start and scan.get('result')=='running' and now-start<=11*3600:
+        if _scan.get('at')!=start:
+            _scan.clear()
+            _scan.update(at=start,base=out.get('oom'))
+        for key,label,fn in [('available','scan_min',min),('swap_io','scan_io',max),('psi','scan_psi',max)]:
+            if key in out:
+                _scan[label]=fn(out[key],_scan.get(label,out[key]))
+        if _scan['base'] is not None and 'oom' in out:
+            _scan['scan_oom']=max(0,out['oom']-_scan['base'])
+        _scan['scan_seconds']=now-start
+    if start and _scan.get('at')==start:
+        out.update((k,v) for k,v in _scan.items() if k.startswith('scan_'))
+    return out
+
+
 def collect():
     pair=duo()
     now=int(time.time())
-    data=dict(t=now,power=power(now),duo=pair,dns=dns())
+    data=dict(t=now,power=power(now),duo=pair,dns=dns(),resources=resources(now))
     FOLDER.mkdir(mode=0o755,parents=True,exist_ok=True)
     tmp=FOLDER/'host.new'
     tmp.write_text(json.dumps(data,allow_nan=False))

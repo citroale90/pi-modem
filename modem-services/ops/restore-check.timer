@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly check of the Pi Modem export
+
+[Timer]
+OnCalendar=Sat *-*-* 06:30:00
+RandomizedDelaySec=15min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

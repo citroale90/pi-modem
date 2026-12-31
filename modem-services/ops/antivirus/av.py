@@ -133,6 +133,24 @@ def health():
         return s.recv(64).strip() == b"PONG"
 
 
+
+def reap_adopted(children, job):
+    # PID 1 may inherit an orphaned timeout helper. Popen owns its own children.
+    if os.getpid() != 1:
+        return
+    tracked = {p.pid for p in [*children, job] if p is not None and p.returncode is None}
+    try:
+        children_file = Path('/proc/1/task/1/children')
+        for pid in map(int, children_file.read_text().split()):
+            if pid not in tracked and pid > 1:
+                try:
+                    os.waitpid(pid, os.WNOHANG)
+                except ChildProcessError:
+                    pass
+    except (OSError, ValueError):
+        pass
+
+
 def daemon():
     os.umask(0o027)
     if not status.exists():
@@ -172,6 +190,7 @@ def daemon():
         children.append(sp.Popen(["su-exec", "clamav", "clamd", "--foreground=true"]))
         while all(p.poll() is None for p in children):
             time.sleep(30)
+            reap_adopted(children, job)
             if job is not None and job.poll() is None:
                 continue
             if due(

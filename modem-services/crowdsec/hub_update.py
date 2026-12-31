@@ -60,28 +60,47 @@ def check(stack, state):
 
 
 def upgrade(stack, state):
-    check(stack, state)
-    stack.sec("sh", "-ec", BACKUP)
+    stage, restore = "preflight", "untouched"
     reload_needed = False
     try:
-        stack.cli("hub", "update")
-        stack.cli("hub", "upgrade", "--dry-run")
-        before = stack.cli("hub", "list", "-o", "json")
-        stack.cli("hub", "upgrade")
-        reload_needed = before != stack.cli("hub", "list", "-o", "json")
-        stack.verify_files()
-        if reload_needed:
-            stack.reload()
-            time.sleep(15)
         check(stack, state)
-    except Exception:
-        stack.sec("sh", "-ec", RESTORE)
-        if reload_needed:
-            stack.reload()
-            time.sleep(15)
-        check(stack, state)
+        stage, restore = "snapshot", "unknown"
+        stack.sec("sh", "-ec", BACKUP)
+        try:
+            stage = "index"
+            stack.cli("hub", "update")
+            stage = "preview"
+            stack.cli("hub", "upgrade", "--dry-run")
+            before = stack.cli("hub", "list", "-o", "json")
+            stage = "upgrade"
+            stack.cli("hub", "upgrade")
+            reload_needed = before != stack.cli("hub", "list", "-o", "json")
+            stage = "validate"
+            stack.verify_files()
+            if reload_needed:
+                stage = "reload"
+                stack.reload()
+                time.sleep(15)
+            stage = "verify"
+            check(stack, state)
+        except Exception as cause:
+            try:
+                stack.sec("sh", "-ec", RESTORE)
+                if reload_needed:
+                    stack.reload()
+                    time.sleep(15)
+                check(stack, state)
+                stack.sec("sh", "-ec", FINISH)
+                restore = "verified"
+            except Exception:
+                restore = "failed"
+                raise cause from None
+            raise
+        stage = "commit"
         stack.sec("sh", "-ec", FINISH)
+        save(state / "hub.json", {"at": int(time.time()), "changed": reload_needed})
+        print("Hub OK", "reloaded" if reload_needed else "unchanged")
+    except Exception as exc:
+        exc.hub_stage = stage
+        exc.hub_restore = restore
         raise
-    stack.sec("sh", "-ec", FINISH)
-    save(state / "hub.json", {"at": int(time.time()), "changed": reload_needed})
-    print("Hub OK", "reloaded" if reload_needed else "unchanged")

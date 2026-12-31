@@ -330,10 +330,15 @@ function serviceSummary(ss){
  ].filter(Boolean).join(' · ')||'nessun problema rilevato';
  return {run,prob,ready,starting,detail};
 }
+let lastEngineAge=null;
+function updateServiceList(v){
+ lastEngineAge=v.available===false && Number.isFinite(v.last_ok_age)?v.last_ok_age:null;
+ state.services=v.services||[];
+}
 function renderDocker(){
  const ss=state.services||[],{run,prob,ready,starting,detail}=serviceSummary(ss);
  $('#ovDocker').textContent=ss.length?ready+'/'+ss.length+(prob||starting?' pronti':' OK'):'N/D';
- $('#ovDockerSub').textContent=detail;
+ $('#ovDockerSub').textContent=lastEngineAge==null?detail:'Ultimo elenco valido · '+lastEngineAge+' s fa';
  $('#ovDocker').closest('.summary')?.classList.toggle('alerting',Boolean(prob||starting));
  $('#dockerBar').innerHTML='<span style="width:'+(ss.length?ready/ss.length*100:0)+'%"></span>';
  const stats=state.stats||{},ram=Object.values(stats).reduce((a,x)=>a+(Number(x?.memory_bytes)||0),0);if($('#dockerRunning'))$('#dockerRunning').textContent=ss.length?run+'/'+ss.length:'—';if($('#dockerProblems'))$('#dockerProblems').textContent=ss.length?prob:'—'; cpuSummary(ss,stats);if($('#dockerRam'))$('#dockerRam').textContent=run&&ss.filter(x=>x.state==='running').every(x=>Number.isFinite(stats[x.name]?.memory_bytes))?bytes(ram):'—';
@@ -1286,7 +1291,7 @@ async function settleMap(entries){
   const [key,,apply]=entries[i];
   if(lastRequests.get(key)!==request)return;
   if(result.status==='fulfilled'){apply(result.value);return}
-  if(key==='services'){state.services=[];state.stats={}}
+  if(key==='services'){lastEngineAge=null;state.services=[];state.stats={}}
   else if(key==='stats')state.stats={};
   else if(key==='speed'&&state.speed?.running)missedSpeed=true;
   else if(['selfHealing','security','speed','smsStatus','system','network'].includes(key))state[key]=null;
@@ -1294,7 +1299,7 @@ async function settleMap(entries){
 }
 async function refreshOverview(){await settleMap([
  historyRequest(),['status','/api/status',updateModem],
- ['services','/api/services',v=>state.services=v.services||[]],
+ ['services','/api/services',updateServiceList],
  ['security','/api/security',v=>state.security=v],
  ['system','/api/system',v=>state.system=v],
  ['network','/api/network',v=>state.network=v],
@@ -1311,10 +1316,10 @@ function refreshView(view=activeView){
 async function refreshViewData(view){
  if(view==='overview')return await refreshOverview();
  if(view==='connection'){await settleMap([historyRequest(),['status','/api/status',updateModem],['network','/api/network',v=>state.network=v],['system','/api/system',v=>state.system=v],['speed','/api/speedtest',syncSpeed],['speedHistory','/api/speedtest/history',v=>state.speedHistory=v.results||[]]]);renderModem();renderNetwork();renderSystem();renderSpeed();return}
- if(view==='docker'){await settleMap([['system','/api/system',v=>state.system=v],['selfHealing','/api/self-healing?compact=true',v=>state.selfHealing=v],['services','/api/services',v=>state.services=v.services||[]],['stats','/api/services/stats',v=>state.stats=v.stats||{}],['docker','/api/docker',v=>state.docker=v]]);renderDocker();renderDiagnostics();return}
+ if(view==='docker'){await settleMap([['system','/api/system',v=>state.system=v],['selfHealing','/api/self-healing?compact=true',v=>state.selfHealing=v],['services','/api/services',updateServiceList],['stats','/api/services/stats',v=>state.stats=v.stats||{}],['docker','/api/docker',v=>state.docker=v]]);renderDocker();renderDiagnostics();return}
  if(view==='security'){await settleMap([['security','/api/security',v=>state.security=v]]);renderSecurity();sourceDirectory.refresh(state.security);renderDiagnostics();return}
  if(view==='sms'){await loadSmsThreads();return}
- if(view==='diagnostics'){await settleMap([['status','/api/status',updateModem],['services','/api/services',v=>state.services=v.services||[]],['security','/api/security',v=>state.security=v],['smsStatus','/api/sms/status',v=>state.smsStatus=v],['speed','/api/speedtest',syncSpeed],['selfHealing','/api/self-healing?tail=60',v=>state.selfHealing=v]]);renderSelfHealing();renderDiagnostics();return}
+ if(view==='diagnostics'){await settleMap([['status','/api/status',updateModem],['services','/api/services',updateServiceList],['security','/api/security',v=>state.security=v],['smsStatus','/api/sms/status',v=>state.smsStatus=v],['speed','/api/speedtest',syncSpeed],['selfHealing','/api/self-healing?tail=60',v=>state.selfHealing=v]]);renderSelfHealing();renderDiagnostics();return}
 }
 async function refreshCore(){return refreshView(activeView)}
 let liveSocket=null,reconnectTimer=null,reconnectDelay=1000,lastLiveMessage=0;
@@ -1584,6 +1589,17 @@ function renderUnits(v){
    const last=d.sync[key]?' · '+time(d.sync[key]):'';
    add(tags,'span',labels[key]+' · '+txt+last,value===true?'protect-ok':'protect-issue');
   }
+  if (d.hub) {
+   const h=d.hub, date=t=>new Date(t*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+   const info=[];
+   if(h.success)info.push('Ultimo aggiornamento Hub · '+date(h.success));
+   if(h.attempts)info.push('Tentativi falliti · '+h.attempts);
+   if(h.stage)info.push('Fase · '+h.stage);
+   if(h.restore)info.push('Ripristino · '+h.restore);
+   if(h.hold)info.push('Verifica manuale richiesta');
+   else if(h.next)info.push('Prossimo controllo dal '+date(h.next));
+   if(info.length)add(panel,'p',info.join('  ·  '));
+  }
   if (!d.checks.history) {add(panel,'p','Decisioni e storico non disponibili');return}
   const grid=add(panel,'div','','protect-grid');
   for(const [key,title] of [['web','Blocchi HTTP'],['firewall','Blocchi firewall locali']]){
@@ -1687,9 +1703,24 @@ function renderUnits(v){
   if(s.low||s.usb||s.throttled){
    power.append(text('p','Campioni con sottotensione '+s.low+' · CPU limitata '+s.throttled+' · segnalazione USB '+s.usb+'. Traffico massimo concomitante '+fmt(s.concurrent,' Mbps')+'.'));
   }
+  const m=d.resources||{};
+  if(m.available!=null)row(power,'RAM disponibile',fmt(m.available,' MiB'));
+  if(m.swap_total>0)row(power,'Swap utilizzata',fmt(m.swap_used)+' / '+fmt(m.swap_total,' MiB'));
+  if(m.zram!=null)row(power,'RAM usata da zram',fmt(m.zram,' MiB'));
+  if(m.swap_io!=null)row(power,'Scambio nell’intervallo',fmt(m.swap_io,' MiB'));
+  if(m.psi!=null)row(power,'Attesa memoria · 10 s',fmt(m.psi,'%'));
+  if(m.oom!=null)row(power,'Processi terminati per memoria',fmt(m.oom),m.oom?'bad':'');
+  if(m.scan_min!=null){
+   row(power,'Minimo RAM durante la scansione',fmt(m.scan_min,' MiB'));
+   if(m.scan_oom!=null)row(power,'OOM durante la scansione',fmt(m.scan_oom),m.scan_oom?'bad':'');
+   if(m.scan_io!=null)row(power,'Picco scambio per intervallo',fmt(m.scan_io,' MiB'));
+  }
   const duo=el('relDuo');duo.replaceChildren();
   status(duo,'Router',d.duo.router);status(duo,'Modem',d.duo.modem);
   for(const [k,v] of Object.entries(d.checks))status(duo,({termix:'Termix',hbbs:'RustDesk · ID',hbbr:'RustDesk · relay',dns:'DNS locale',scan:'Scansione ClamAV',acl:'Permessi ntfy'})[k],v);
+  if(d.duo.modem==='disabled')duo.append(text('p','Recupero esterno del modem disabilitato. Il controllo software è separato.'));
+  if(m.export)row(duo,'Esportazione backup',stamp(m.export),d.now-m.export>36*3600?'bad':'');
+  if(m.restore_at)row(duo,'Prova di ripristino SQLite',stamp(m.restore_at)+' · '+(m.restore_ok?'OK':'KO'),m.restore_ok?'':'bad');
   const audit=d.assurance||{};
   if(audit.success)row(duo,'Ultima scansione riuscita',stamp(audit.success));
   if(audit.sent)row(duo,'Ultimo invio CrowdSec',stamp(audit.sent));
@@ -1716,11 +1747,13 @@ function renderUnits(v){
   }
   if(d.latency){
    radio.append(text('p','Latenza WAN · mediana / p95 (p95 da 20 misure)'));
-   for(const [k,label] of Object.entries({idle:'A riposo',load:'Sotto carico',call:'Chiamata',call_load:'Chiamata sotto carico'})){
+   for(const [k,label] of Object.entries({idle:'A riposo',load:'Sotto carico',download:'Solo download',upload:'Solo upload',both:'Entrambe le direzioni',call:'Chiamata',call_load:'Chiamata sotto carico'})){
     const x=d.latency[k];
     if(!x)continue;
     row(radio,label+' · '+x.n,x.n?fmt(x.p50,' ms')+(x.p95!=null?' / '+fmt(x.p95,' ms'):''):'—');
    }
+   if(d.latency.load?.n && d.latency.load.slow!=null)
+    row(radio,'Oltre 100 ms sotto carico',d.latency.load.slow+' / '+d.latency.load.n);
    radio.append(text('p','Carico da 20 Mbps in download o 5 in upload. A riposo sotto 5 e 1 Mbps. Solo chiamate confermate.'));
   }
  }

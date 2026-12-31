@@ -116,3 +116,30 @@ docker compose --dry-run up -d
 ```
 
 4. Verify the `OK` response and dry run. During maintenance recreate only affected active clients with `docker compose up -d --no-deps` followed by their service names. Check health, filter logs and diagnostics. After changing names, permissions, modules or diagnostic programs, regenerate and compare the policy, retain the previous file and restart the filter after replacement. To revert, restore the previous policy or restore the saved Compose configuration, recreate only the consumers and stop the filter after disconnecting them. Review restored socket permissions.
+
+## Diagnostics in 3.21
+
+- **Latency.** The loaded row includes three mutually exclusive groups for download only, upload only and simultaneous traffic. Thresholds are 20 and 5 Mbps respectively. Calls remain separate. The dashboard counts samples above 100 ms and requires at least 20 measurements per group for p95.
+- **CAKE.** With `SQM_DOWN_MODE=full`, `shadow_down` in `GET /api/sqm` estimates the regulator’s proposed cap. A null value means no cap is proposed. Download remains unrestricted. In `autorate`, the download regulator retains its reference peak during a transfer and reassesses capacity after 30 seconds at an unchanged cap under congestion. Compare useful throughput and latency at similar times, signal levels and loads. Keep the original profile unless the improvement is repeatable.
+- **Memory.** The observer separates logical swap usage, actual zram memory, swap activity per interval, memory pressure and OOM kills. Scan peaks cover the observed samples since the scan started. Check data availability before changing limits. Set `PDM_SCAN_STATUS` in the observer unit to point to a custom scan report.
+- **Services.** The dashboard combines concurrent list requests and shows the age of the last success when available. It avoids actions based on stale lists. The socket filter records status reads lasting at least one second by role and type, without parameters. If using a direct socket, check Autoheal group access after dropping capabilities. Prefer the filter.
+- **Processes.** The antivirus supervisor reaps exited children. Leave `PDM_CADDY_INIT=false` until you verify runtime support for `--init`. Enabling it requires a planned proxy recreation.
+- **Logs.** Use [35-pdm-podman.conf](35-pdm-podman.conf) only when the journal already retains Podman events. Place it after security rules and before the general syslog copy. Run `rsyslogd -N1` before restarting rsyslog. Confirm that successes remain in the journal and errors also reach syslog. To undo, remove the filter, revalidate and restart rsyslog.
+
+## Checking a backup
+
+Set `PDM_EXPORT_MARKER` in the observer unit to a file containing the Unix timestamp of the last successful export. Optional `PDM_EXPORT_STATUS` points to a JSON receipt with `state` (`preparing`, `running`, `success`, `failed`), `started_at`, `completed_at` and optional `phase` and `phase_at`. Use timezone-aware ISO 8601 timestamps. The journal records durations between observed transitions. Without intermediate phases only the total is known. Short phases may fall between samples.
+
+Use a completed, read-only snapshot on the backup host. From `modem-services`, with `EXPORT` pointing to the exported project root, run
+
+The standard Compose setup uses the `dashboard` volume. The example assumes its contents were exported under `services/modem-ui/data/`. Adapt the relative paths in the command and service if the backup layout differs. Never target a live volume.
+
+```sh
+python3 -IB ops/restore_check.py "${EXPORT:?}" \
+  services/modem-ui/data/reliability.sqlite3 services/modem-ui/data/modem-ui.sqlite3 \
+  --require docker-compose.yml --report ./restore.json
+```
+
+This runs SQLite `integrity_check` on temporary copies, checks for tables and rejects non-standalone databases, files over 512 MiB or databases older than 192 hours. Adjust age with `--max-age-hours`. Repeat `--require` for essential files such as a backed-up socket policy. Full system recovery and PostgreSQL restores need separate tests.
+
+For optional weekly checks install the script in `/usr/local/lib/pi-modem/`, both `restore-check.*` units in `/etc/systemd/system/` and set `EXPORT=/mnt/backup/modem-services` in `/etc/pi-modem-restore.conf`. Use a path readable by the dynamic user. Keep backups private and use a dedicated group in `SupplementaryGroups` if needed. Run `systemctl daemon-reload` and `systemctl start restore-check.service` before `systemctl enable --now restore-check.timer`. Transfer only the report at `/var/lib/pi-modem-restore/restore.json` through your existing secure channel to `local/observe/restore.json` on the modem with read access for the panel. Reports expire after 31 days. To pause, run `systemctl disable --now restore-check.timer`.

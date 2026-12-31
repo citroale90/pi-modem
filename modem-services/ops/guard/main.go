@@ -299,6 +299,29 @@ func (g *Guard) filter(r *http.Response) error {
 	r.Header.Set("Content-Length", strconv.Itoa(len(b)))
 	return nil
 }
+
+// Never log the actual path, query, payload, container ID or upstream error.
+func readCategory(method, path string) string {
+	if method != "GET" {
+		return ""
+	}
+	switch path {
+	case "/containers/json":
+		return "list"
+	case "/info", "/version", "/_ping":
+		return "engine"
+	}
+	if strings.HasPrefix(path, "/containers/") {
+		switch {
+		case strings.HasSuffix(path, "/json"):
+			return "inspect"
+		case strings.HasSuffix(path, "/stats"):
+			return "stats"
+		}
+	}
+	return ""
+}
+
 func (g *Guard) handler() http.Handler {
 	proxy := &httputil.ReverseProxy{Transport: &http.Transport{DisableCompression: true, ResponseHeaderTimeout: 55 * time.Second, DialContext: func(c context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 4 * time.Second}).DialContext(c, "unix", engine)
@@ -340,6 +363,14 @@ func (g *Guard) handler() http.Handler {
 			if err == nil && t >= 0 && t <= 60 {
 				r.URL.RawQuery = "t=" + strconv.Itoa(t)
 			}
+		}
+		if op := readCategory(r.Method, p); op != "" {
+			start := time.Now()
+			defer func() {
+				if elapsed := time.Since(start); elapsed >= time.Second {
+					log.Printf("%s slow engine read %s duration_ms=%d canceled=%t", g.role, op, elapsed.Milliseconds(), r.Context().Err() != nil)
+				}
+			}()
 		}
 		proxy.ServeHTTP(w, r)
 	})

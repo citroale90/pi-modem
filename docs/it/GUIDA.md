@@ -60,6 +60,12 @@ docker compose ps
 
 Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per Android e i client remoti. La porta 8900 serve il pannello. Il proxy instrada anche `/telefono/`. Mantieni `PDM_HOST` coerente con il dominio configurato sul telefono.
 
+## Pannello 3.21.0
+
+La scheda **Affidabilità** separa download, upload e traffico simultaneo. Mostra i tempi di risposta oltre 100 ms, l’uso della memoria, l’ultima esportazione e l’esito di un ripristino di prova. Il recupero software e il consenso del testimone esterno sono distinti. **Sicurezza** mostra quando CrowdSec ha aggiornato le regole e quando riproverà.
+
+Per aggiornare, salva Compose, file locali, immagini e dati persistenti. Confronta la configurazione risolta con quella precedente. A linea libera aggiorna solo i servizi abilitati interessati, uno per volta, con la [procedura selettiva](../../modem-services/ops/README.md#aggiornamento-selettivo). Verifica l’elenco dei servizi, la connettività, CAKE e il successivo ciclo del supervisore. Per tornare indietro ripristina anche i file montati, gli eventuali override e il filtro precedente prima di riavviare i soli componenti modificati. I [controlli del backup](../../modem-services/ops/README.md#verifica-della-copia) sono facoltativi.
+
 ## Pannello 3.20.0
 
 Nella scheda **Connessione** lo speedtest mostra in diretta fase, velocità, andamento e latenza sotto carico. Il pulsante richiede la CLI Ookla disponibile, il modem reale e le azioni abilitate. Solo un avvio esplicito consuma dati per la prova. Durante un test in corso la scheda visibile legge i progressi ogni 350 ms. Una scheda nascosta sospende le letture. Chiudere la pagina lascia terminare il test già avviato.

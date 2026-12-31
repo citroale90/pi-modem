@@ -196,3 +196,14 @@ func TestEngineSummary(t *testing.T) {
 		}
 	}
 }
+
+func TestReadCategory(t *testing.T) {
+	for path, want := range map[string]string{
+		"/containers/json": "list", "/info": "engine", "/containers/private-name/stats": "stats",
+		"/containers/private-name/json": "inspect", "/events": "", "/containers/example/logs": "",
+	} {
+		if readCategory("GET", path) != want || readCategory("POST", path) != "" {
+			t.Fatal("unexpected timing category")
+		}
+	}
+}

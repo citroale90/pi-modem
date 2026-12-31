@@ -204,6 +204,7 @@ services:
 
   # Proxy e protezione / Proxy and security
   caddy:
+    init: ${PDM_CADDY_INIT:-false}
     profiles: ["pdm${CADDY:+-managed}"]
     scale: ${CADDY:-0}
     container_name: *name-caddy
@@ -291,6 +292,7 @@ services:
     build: ./services/self-healing/docker
     restart: unless-stopped
     cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       TZ: ${TZ:-Etc/UTC}
       <<: *catalog
@@ -325,6 +327,8 @@ services:
     profiles: ["pdm${AUTOHEAL:+-managed}"]
     scale: ${AUTOHEAL:-0}
     container_name: *name-autoheal
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     build: ./services/autoheal
     image: localhost/pi-modem-autoheal:local
     pull_policy: never

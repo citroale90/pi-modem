@@ -1,0 +1,23 @@
+[Unit]
+Description=Validate isolated copies of exported Pi Modem databases
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=pi-modem-restore
+EnvironmentFile=/etc/pi-modem-restore.conf
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/pi-modem/restore_check.py ${EXPORT} services/modem-ui/data/reliability.sqlite3 services/modem-ui/data/modem-ui.sqlite3 --require docker-compose.yml --report /var/lib/pi-modem-restore/restore.json
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+TimeoutStartSec=240
+Nice=15
+IOSchedulingClass=idle

@@ -25,7 +25,7 @@ La schermata mostra moduli facoltativi con dati di esempio. [Schermata del primo
 
 **Android 1.9.2** · [Suoneria, prossimità e diagnostica](docs/it/GUIDA.md#app-android-192) · [Video delle animazioni](docs/assets/android-motion.mp4) · [Tema scuro](docs/assets/android-dark.png) · [Conversazioni](docs/assets/android-thread.png)
 
-**Pannello 3.20.0** · [Novità e aggiornamento](docs/it/GUIDA.md#pannello-3200) · [Bande e MIMO](docs/assets/connection.png) · [CAKE e latenza](docs/assets/quality.png) · [Carico dei core](docs/assets/rx.png). I controlli avanzati richiedono l’attivazione esplicita descritta nella [guida](docs/it/GUIDA.md#radio-e-banda).
+**Pannello 3.21.0** · [Novità e aggiornamento](docs/it/GUIDA.md#pannello-3210) · [Bande e MIMO](docs/assets/connection.png) · [CAKE e latenza](docs/assets/quality.png) · [Carico dei core](docs/assets/rx.png). I controlli avanzati richiedono l’attivazione esplicita descritta nella [guida](docs/it/GUIDA.md#radio-e-banda).
 
 [Stato WAN e gestione della banda](docs/it/GUIDA.md#stato-wan-e-gestione-della-banda) · Nel profilo di esempio CAKE regola solo l’upload. La [correzione di autorate](docs/it/GUIDA.md#cake-e-storico) mantiene attiva la regolazione quando cresce lo storico delle velocità.
 

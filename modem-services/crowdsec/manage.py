@@ -35,7 +35,13 @@ FW = "/tmp/crowdsec/crowdsec-firewall-bouncer.yaml"
 def run(*args, inp=b"", required=True, timeout=100):
     p = sp.run(args, input=inp, capture_output=True, timeout=timeout, check=False)
     if required and p.returncode:
-        raise RuntimeError(f"{args[0]} {args[1]} exited {p.returncode}")
+        failure = RuntimeError(f"{args[0]} {args[1]} exited {p.returncode}")
+        # Classify locally. Never forward raw stderr to a report.
+        failure.temporary = any(tag in p.stderr.lower() for tag in (
+            b"temporary failure", b"timed out", b"i/o timeout", b"connection reset",
+            b"context deadline exceeded", b"too many requests", b"service unavailable",
+            b"bad gateway", b"gateway timeout"))
+        raise failure
     return p
 
 

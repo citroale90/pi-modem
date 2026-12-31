@@ -58,6 +58,12 @@ docker compose ps
 
 Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure private HTTPS](../../android/README.en.md) for Android and other clients. The dashboard listens on port 8900. The proxy also forwards `/telefono/`. Match `PDM_HOST` to the DNS name configured on the phone.
 
+## Dashboard 3.21.0
+
+**Reliability** breaks down loaded latency by download, upload and simultaneous traffic. It counts samples over 100 ms and shows memory use, the last export and a separate restore check. Software recovery and the external witness have independent indicators. **Security** shows the last successful CrowdSec Hub update and the next eligible attempt.
+
+Before upgrading, save Compose, local files, images and persistent data. Compare the resolved configuration with the previous one. When the line is idle, update only affected services that are enabled, one at a time, using [selective rebuilds](../../modem-services/ops/README.en.md#selective-rebuilds). Verify the service list, connectivity, CAKE and the next scheduled supervision cycle. To roll back, restore mounted files, overrides and any previous socket filter along with the saved images before restarting only the changed components. [Backup checks](../../modem-services/ops/README.en.md#checking-a-backup) are optional.
+
 ## Dashboard 3.20.0
 
 The **Connection** tab shows phase, live rates, samples and loaded latency. Starting a test requires the Ookla CLI, a live modem and actions enabled. A speed test uses mobile data only when explicitly started. Visible tabs poll an active test every 350 ms. Hiding a tab pauses polling. Closing it does not cancel the running test.

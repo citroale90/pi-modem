@@ -154,3 +154,30 @@ docker compose --dry-run up -d
 ```
 
 4. Verifica la risposta `OK` e il piano. In manutenzione ricrea solo i servizi attivi coinvolti con `docker compose up -d --no-deps` seguito dai loro nomi. Verifica stato, log del filtro e diagnostica. Dopo modifiche a nomi, permessi, moduli o programmi diagnostici rigenera e confronta la politica, conserva la precedente e riavvia il filtro dopo la sostituzione. Per tornare indietro ripristina la politica precedente oppure ripristina la configurazione Compose salvata, ricrea i soli consumatori e disattiva il filtro dopo averli scollegati. Controlla i privilegi dei socket ripristinati.
+
+## Diagnostica 3.21
+
+- **Latenza.** La riga sotto carico comprende tre gruppi disgiunti. Solo download, solo upload ed entrambe le direzioni usano le soglie di 20 e 5 Mbps. Le righe di chiamata restano separate. La colonna oltre 100 ms conta campioni, il p95 richiede almeno 20 misure per gruppo.
+- **CAKE.** Con `SQM_DOWN_MODE=full` il campo `shadow_down` di `GET /api/sqm` stima il limite che proporrebbe il regolatore. Un valore nullo indica che non propone un limite. Il calcolo lascia libero il download. In `autorate` il regolatore conserva il picco di riferimento durante il trasferimento e rivaluta la capacità dopo 30 secondi senza variazioni del limite sotto congestione. Per un confronto usa finestre con segnale e carico simili, valuta velocità utile e latenza e conserva il profilo iniziale se il beneficio non si ripete.
+- **Memoria.** L’osservatore distingue swap logica, RAM compressa occupata da zram, scambi nell’intervallo, attesa per memoria e arresti OOM. I picchi durante la scansione dipendono dai campioni disponibili dal suo avvio. Se mancano dati, verifica le sorgenti prima di cambiare i limiti. Puoi indicare il rapporto dello scanner con `PDM_SCAN_STATUS` nell’unità dell’osservatore.
+- **Servizi.** Il pannello condivide le letture contemporanee dell’elenco e indica l’età dell’ultimo successo quando disponibile. Le azioni non si basano su una lista scaduta. Il filtro dei socket registra le letture di stato da un secondo in su per ruolo e tipo, senza parametri. Se usi il socket diretto controlla i permessi di gruppo di Autoheal dopo la rimozione delle capability. Il filtro rimane consigliato.
+- **Processi.** Il supervisore antivirus raccoglie i figli terminati. Per Caddy lascia `PDM_CADDY_INIT=false` finché non hai verificato il supporto di `--init` nel motore. Passare a `true` richiede una ricreazione pianificata del proxy.
+- **Registri.** Usa [35-pdm-podman.conf](35-pdm-podman.conf) soltanto se il journal conserva già gli eventi. Posizionalo dopo le regole di sicurezza e prima della copia generale di syslog. Esegui `rsyslogd -N1` prima di riavviare rsyslog. Verifica che il journal conservi i successi e che gli errori siano visibili anche in syslog. Per annullare rimuovi il filtro, ricontrolla e riavvia rsyslog.
+
+## Verifica della copia
+
+Nell’unità dell’osservatore, `PDM_EXPORT_MARKER` può indicare un file con l’istante Unix dell’ultima esportazione riuscita. `PDM_EXPORT_STATUS` accetta una ricevuta JSON con `state` (`preparing`, `running`, `success`, `failed`), `started_at`, `completed_at` e, se disponibili, `phase` e `phase_at` in formato ISO 8601 con fuso orario per le date. Il journal registra la durata tra i passaggi osservati. Senza fasi intermedie conosce solo il totale. Un passaggio più breve del campionamento può sfuggire.
+
+Sul server di backup usa una copia già completata, in sola lettura. Esempio dalla cartella `modem-services` con `EXPORT` impostato sulla radice esportata del progetto.
+
+Il Compose standard usa il volume `dashboard`. L’esempio presuppone che il backup ne abbia esportato il contenuto in `services/modem-ui/data/`. Se il tuo strumento usa un’altra struttura, adatta i percorsi relativi nel comando e nel servizio. Non usare il volume attivo.
+
+```sh
+python3 -IB ops/restore_check.py "${EXPORT:?}" \
+  services/modem-ui/data/reliability.sqlite3 services/modem-ui/data/modem-ui.sqlite3 \
+  --require docker-compose.yml --report ./restore.json
+```
+
+Il test esegue `integrity_check` su copie temporanee, controlla la presenza delle tabelle e rifiuta database non autonomi, oltre 512 MiB o più vecchi di 192 ore. Adegua l’età con `--max-age-hours`. Aggiungi `--require` per ogni file indispensabile, compresa la policy del filtro se la conservi nel backup. Il test non prova un ripristino completo del sistema o di PostgreSQL.
+
+Per il controllo settimanale facoltativo copia lo script in `/usr/local/lib/pi-modem/`, le due unità `restore-check.*` in `/etc/systemd/system/` e imposta `EXPORT=/mnt/backup/modem-services` in `/etc/pi-modem-restore.conf`. Usa un percorso leggibile dall’utente dinamico, senza rendere pubblici i backup. Se necessario usa un gruppo dedicato in `SupplementaryGroups`. Verifica prima il servizio con `systemctl daemon-reload` e `systemctl start restore-check.service`, poi `systemctl enable --now restore-check.timer`. Pubblica sul modem solo il rapporto `/var/lib/pi-modem-restore/restore.json` tramite il tuo canale protetto, come `local/observe/restore.json` leggibile dal pannello. Scade dopo 31 giorni. Per sospendere usa `systemctl disable --now restore-check.timer`.
