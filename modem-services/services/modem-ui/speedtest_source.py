@@ -181,7 +181,40 @@ async def _collect(proc, live):
     return _normalise(output.result())
 
 
-async def _run_speedtest(raw=False) -> None:
+async def _adaptive_result(proc, live, profile):
+    # Existing CLI and SQM controls. Bound each run by time and interface bytes.
+    dev = os.getenv('WWAN_INTERFACE','wwan0')
+    stats = Path('/sys/class/net') / dev / 'statistics'
+    def traffic():
+        return sum(int((stats/k).read_text()) for k in ('rx_bytes','tx_bytes'))
+
+    task = asyncio.create_task(_collect(proc,live))
+    start = time.monotonic()
+    try:
+        first = traffic()
+        while True:
+            done,_ = await asyncio.wait((task,),timeout=.8)
+            amount = traffic()-first
+            if not 0 <= amount < 350_000_000 or time.monotonic()-start > 50:
+                raise RuntimeError('Limite della prova automatica raggiunto')
+            q = await sqm_client.request('quality')
+            if (not q.get('active') or q.get('profile') != profile or q.get('preferred')!='adaptive'
+                    or q.get('remote') is not False or q.get('call') is not False
+                    or not 0 <= q['age'] <= 12):
+                raise RuntimeError('Prova automatica interrotta per proteggere la sessione')
+            if done:
+                return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+        if proc.returncode is None:
+            try: proc.kill()
+            except ProcessLookupError: pass
+        await asyncio.gather(task,return_exceptions=True)
+        await proc.wait()
+
+
+async def _run_speedtest(raw=False, probe=None) -> None:
     global _state
     started_monotonic = time.monotonic()
     token = None
@@ -197,8 +230,12 @@ async def _run_speedtest(raw=False) -> None:
         _state['sqm']=mode
         down_mode='full' if mode=='active' and info.get('down_mode')=='full' and not info.get('call') else mode
         _state['sqm_down']=down_mode
+        if probe and (raw or mode!='active' or info.get('verified_call') is not False
+                      or info.get('remote') is not False):
+            raise RuntimeError('Linea non disponibile per la prova automatica')
         proc = await asyncio.create_subprocess_exec(
             SPEEDTEST_BIN,
+            *(['--server-id='+str(probe[1])] if probe and probe[1] else []),
             "--accept-license",
             "--accept-gdpr",
             "--format=json",
@@ -207,7 +244,11 @@ async def _run_speedtest(raw=False) -> None:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        result = await _collect(proc, _state["live"])
+        if probe:
+            result = await _adaptive_result(proc,_state["live"],probe[0])
+            result['adaptive'] = probe[0]
+        else:
+            result = await _collect(proc, _state["live"])
         result['sqm']=mode
         result['sqm_down']=down_mode
         if mode=='active':
@@ -248,11 +289,22 @@ async def _run_speedtest(raw=False) -> None:
                 log.warning('Ripresa SQM non confermata, attesa scadenza automatica')
 
 
-async def start(raw=False) -> dict:
+async def start(raw=False, adaptive_server=None) -> dict:
     global _task, _state
     async with _lock:
         if _task and not _task.done():
             return {**_state, "ok": False, "error": "speedtest già in corso"}
+        probe = None
+        if adaptive_server is not None:
+            q = await sqm_client.request('quality')
+            decision = q.get('adaptive') or {}
+            stage = 'baseline' if adaptive_server == 0 else 'probe'
+            if (raw or type(adaptive_server) is not int or not 0<=adaptive_server<=99999999
+                    or decision.get('phase') != stage or not 0<=time.time()-decision.get('at',0)<=15
+                    or q.get('preferred')!='adaptive' or q.get('profile') not in ('b3','multi','b7')
+                    or not q.get('quiet') or q.get('call') is not False or q.get('remote') is not False):
+                return {'ok':False,'error':'Verifica automatica non autorizzata'}
+            probe = q['profile'],adaptive_server
         if not shutil.which(SPEEDTEST_BIN):
             _state.update({"available": False, "status": "error", "error": f"comando '{SPEEDTEST_BIN}' non installato"})
             return {"ok": False, **_state}
@@ -267,7 +319,7 @@ async def start(raw=False) -> dict:
             "result": None,
             "error": None,
         }
-        _task = asyncio.create_task(_run_speedtest(raw), name="speedtest")
+        _task = asyncio.create_task(_run_speedtest(raw,probe), name="speedtest")
         return {"ok": True, **_state}
 
 

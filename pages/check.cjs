@@ -81,6 +81,10 @@ async function main() {
             }
           } else if (tab==='connection') {
             await page.locator('#sessionPanel').filter({hasText:'Session quality'}).waitFor();
+            await page.locator('#bandChoice').filter({hasText:'Adaptive band selection'}).waitFor();
+            assert.equal(await page.locator('#bandScores .q-hour').count(),3);
+            assert.match(await page.locator('#bandReason').innerText(),/Improvement confirmed/);
+            assert.match(await page.locator('#bandPair').innerText(),/B7 .*B1 .*B3 .*B7/);
             for(const summary of await page.locator('#sessionPanel summary').all()){
               await summary.click();
               assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'History overflow '+width);
@@ -201,6 +205,7 @@ async function main() {
       await page.selectOption('#languageSelect','it');
       await page.locator('html[lang=it] #connection.active').waitFor();
       await page.locator('#sessionPanel').filter({hasText:'Qualità della sessione'}).waitFor();
+      await page.locator('#bandChoice').filter({hasText:'Scelta adattiva delle bande'}).waitFor();
       await page.locator('#liveText').filter({hasText:'Dati simulati'}).waitFor();
       await page.goto(url.href);
       await page.locator('html[lang=it] #overview.active').waitFor();

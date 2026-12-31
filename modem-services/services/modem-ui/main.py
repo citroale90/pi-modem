@@ -671,7 +671,7 @@ async def api_speedtest_history():
 
 
 @app.post("/api/speedtest/start")
-async def api_speedtest_start(raw: bool = False):
+async def api_speedtest_start(raw: bool = False, adaptive_server: int = None):
     if manual_lock.locked() or service.action_in_progress:
         return conflict()
     async with manual_lock:
@@ -679,7 +679,10 @@ async def api_speedtest_start(raw: bool = False):
             return JSONResponse({"error":"Chiamata in corso."},status_code=409)
         if raw and not enable_sqm:
             raise HTTPException(400,"Controllo SQM non attivo")
-        result = await speedtest_source.start(raw=True) if raw else await speedtest_source.start()
+        if adaptive_server is not None:
+            result = await speedtest_source.start(raw=raw, adaptive_server=adaptive_server)
+        else:
+            result = await speedtest_source.start(raw=True) if raw else await speedtest_source.start()
     if not result.get("ok"):
         return JSONResponse(result, status_code=409 if result.get("running") else 503)
     return JSONResponse(result, status_code=202)

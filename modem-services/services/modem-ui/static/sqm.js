@@ -53,8 +53,8 @@
   }catch(e){toast(e.message,true)}
   finally{pending=false;refresh()}
  };
- const names={b3:'B3 + n78',b7:'B7 + n78',multi:'B1 + B3 + B7 + n78',other:'Altro profilo',auto:'Automatico',off:'Disattivato'};
- const reasons={avvio:'Prima lettura',preferenza:'Preferenza ripristinata',degrado:'Ritardo persistente',connettivita:'Linea assente','assenza-n78':'Perdita di n78',policy:'Configurazione',esterno:'Cambio osservato'};
+ const names={adaptive:'Adaptive',b3:'B3 + n78',b7:'B7 + n78',multi:'B1 + B3 + B7 + n78',other:'Altro profilo',auto:'Automatico',off:'Disattivato'};
+ const reasons={adaptive:'Vantaggio storico',verifica:'Prova temporanea',ripristino:'Ritorno al profilo precedente',avvio:'Prima lettura',preferenza:'Preferenza ripristinata',degrado:'Ritardo persistente',connettivita:'Linea assente','assenza-n78':'Perdita di n78',policy:'Configurazione',esterno:'Cambio osservato'};
  const label=(id,value)=>$('#'+id).textContent=value;
  const tick=t=>new Date(t*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
  const value=(n,unit='')=>Number.isFinite(n)?fmt(n,1)+unit:'—';
@@ -102,9 +102,41 @@
      ['EARFCN',channel(r.earfcn,r.lte_mhz)],['5G · '+(r.nr_band||'—'),id(r.nr_id,r.nr_pci)],['NR-ARFCN',channel(r.arfcn,r.nr_mhz)]];
   });
  }
+ function showBands(q,fresh){
+  const panel=$('#bandChoice');
+  panel.hidden=!fresh||q.preferred!=='adaptive';
+  if(panel.hidden)return;
+  const c=q.comparison||{},state=q.adaptive||{};
+  const notes={measure:'Speedtest automatico',history:'Vantaggio storico',compare:'Prova temporanea',
+   observe:'Verifica delle prestazioni',kept:'Vantaggio confermato',revert:'Ritorno al profilo precedente',
+   restored:'Profilo precedente ripristinato',incomplete:'Misura incompleta',sampled:'Misura acquisita',
+   external:'Cambio osservato'};
+  const hold=!q.enabled?'Solo monitoraggio':state.phase==='invalid'?'Storico non disponibile':
+   q.call?'Chiamata in corso':q.remote?'Sessione interattiva':'';
+  const why=notes[state.why]||(Object.keys(c.profiles||{}).length<2?'Raccolta dei dati':'Profilo mantenuto');
+  label('bandReason',[why,state.at?tick(state.at):'',hold].filter(Boolean).join(' · '));
+  const pair=[state.previous,state.target].filter(p=>names[p]&&Number.isFinite(state.points?.[p]));
+  label('bandPair',pair.length===2?'Ultimo confronto · '+pair.map(p=>names[p]+' '+value(state.points[p])).join(' / '):'');
+  const box=$('#bandScores');
+  box.replaceChildren();
+  for(const p of ['b7','multi','b3']){
+   const stat=c.profiles?.[p]||{},row=document.createElement('div');
+   row.className='q-hour';
+   const cells=[[p===q.profile?'Profilo attivo':'Profilo', names[p]],
+    ['Punteggio',Number.isFinite(stat.score)?value(stat.score)+' / 100':'—'],
+    ['↓ / ↑ Mbps',value(stat.rate)+' / '+value(stat.upload)],
+    ['Latenza',value(stat.rtt,' ms')],['Giorni validi',String(c.days?.[p]??stat.days??0)]];
+   for(const [title,v] of cells){
+    const part=document.createElement('span'),k=document.createElement('small'),n=document.createElement('b');
+    k.textContent=title;n.textContent=v;part.append(k,n);row.append(part);
+   }
+   box.append(row);
+  }
+ }
  function showQuality(d,a){
   const q=d.quality||{},fresh=q.ok&&q.active&&q.observed>0&&Math.abs(Date.now()/1000-q.observed)<360;
   showSession(q);
+  showBands(q,fresh);
   if(d.ok)lastRead=Date.now();
   label('qpPreferred',fresh?names[q.preferred?.replace(/^prefer_(b[37])_n78$/,'$1')]||'—':'—');
   label('qpBands',fresh?names[q.profile]||'—':'—');

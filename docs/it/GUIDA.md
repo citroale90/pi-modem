@@ -210,7 +210,11 @@ SQM_PRIORITY=1
 SQM_SSH_PORT=22
 SQM_RELAY_PORT=18084
 SQM_DEGRADE=0
+WWAN_BAND_POLICY=off
+SQM_TRIALS=off
 ```
+
+La [selezione adattiva delle bande](../../modem-services/ops/README.md#selezione-adattiva-delle-bande) confronta download, upload e latenza sotto carico. È indipendente dalla modalità `adaptive` di CAKE. La [demo](https://citroale90.github.io/pi-modem/it.html?lang=it&view=connection) mostra il confronto con dati simulati.
 
 - **full** lascia libera la direzione scelta anche durante le chiamate. CAKE continua a separare i flussi in uscita. In download non viene creata la IFB.
 - **autorate** parte senza tetto e agisce separatamente sulle due direzioni. Occorrono traffico significativo, almeno tre campioni e due misure consecutive di ritardo oltre soglia su entrambe le sonde. Per chiamate e sessioni interattive rilevate la soglia scende del 10%. Il riferimento usa il picco degli ultimi 20 secondi e, nei primi 12, anche i dati orari recenti dello stesso profilo radio, se disponibili. Il 94% si riferisce al valore osservato nella finestra. Non garantisce una velocità minima sulla rete mobile. Il limite viene rimosso dopo due campioni scarichi o tre misure incomplete sotto carico. La riconnessione e la fine di una prova senza CAKE azzerano la regolazione.

@@ -3,7 +3,7 @@
 # No polling daemon, no host reboot, no profile edits. All clocks in seconds.
 wwan_now() { date +%s; }
 wwan_boot() { cat /proc/sys/kernel/random/boot_id; }
-wwan_paused() { [[ "$WWAN_USB_PORT" == auto || "$SH_REMEDIATION_ENABLED" != true || "$WWAN_RECOVERY_ENABLED" != true || -e "$CONFIG_DIR/wwan-recovery.pause" || -e "$STATE_DIR/wwan-recovery.pause" ]]; }
+wwan_paused() { [[ "$WWAN_USB_PORT" == auto || "$SH_REMEDIATION_ENABLED" != true || ( "$WWAN_RECOVERY_ENABLED" != true && "${PDM_BAND_ONLY:-false}" != true ) || -e "$CONFIG_DIR/wwan-recovery.pause" || -e "$STATE_DIR/wwan-recovery.pause" ]]; }
 wwan_host() {
     local seconds=$1
     shift

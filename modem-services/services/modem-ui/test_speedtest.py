@@ -55,6 +55,43 @@ sys.stderr.write('x'*200000)
             await speed._collect(proc,{})
         self.assertIsNotNone(proc.returncode)
 
+    async def test_adaptive_checks_reservation_and_server(self):
+        q = dict(active=True, preferred='adaptive', profile='b3', call=False, remote=False,
+                 quiet=True, age=2, adaptive=dict(phase='probe',at=int(speed.time.time())))
+        status = dict(mode='active', verified_call=False, remote=False)
+        async def sample(op):
+            return q if op == 'quality' else status
+
+        proc = await self.launch("""print('{"type":"result","download":{"bandwidth":6000000},"upload":{"bandwidth":2000000},"server":{"id":42}}')""")
+        with patch.object(speed,'_task',None), patch.object(speed,'_state',{}), \
+                patch.object(speed,'_history',[]), patch.object(speed,'_save_history'), \
+                patch.object(speed.sqm_client,'request',side_effect=sample), \
+                patch.object(speed.shutil,'which',return_value='speedtest'), \
+                patch.object(speed.Path,'read_text',return_value='100'), \
+                patch.object(asyncio,'create_subprocess_exec',return_value=proc) as command:
+            for server in (0,-1,100000000,'42'):
+                self.assertFalse((await speed.start(adaptive_server=server))['ok'])
+            self.assertFalse((await speed.start(raw=True,adaptive_server=42))['ok'])
+            q['remote']=True
+            self.assertFalse((await speed.start(adaptive_server=42))['ok'])
+            q['remote']=False
+            command.assert_not_called()
+            self.assertTrue((await speed.start(adaptive_server=42))['ok'])
+            await speed._task
+            self.assertIn('--server-id=42',command.call_args.args)
+            row=speed.status()['result']
+            self.assertEqual((row['adaptive'],row['sqm'],row['server']['id']),('b3','active',42))
+
+    async def test_adaptive_stops_on_traffic_limit_or_call(self):
+        for amount,message in ((350000000,'Limite'),(10,'interrotta')):
+            proc=await self.launch("print('{}')")
+            q=dict(active=True,profile='b7',preferred='adaptive',call=True,remote=False,age=1)
+            with patch.object(speed.Path,'read_text',side_effect=['0','0',str(amount),'0']), \
+                    patch.object(speed.sqm_client,'request',return_value=q), \
+                    self.assertRaisesRegex(RuntimeError,message):
+                await speed._adaptive_result(proc,{},'b7')
+            self.assertIsNotNone(proc.returncode)
+
     async def test_duplicate(self):
         with patch.object(speed,"_task",asyncio.current_task()):
             result=await speed.start()

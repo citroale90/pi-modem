@@ -611,3 +611,13 @@ article,.connection-main,.view,.view [id],.view button{scroll-margin-top:82px}
  #nav:not(:has([data-inactive])) button:nth-last-child(-n+2){grid-column:span 3}
 }
 @media(max-width:355px){#nav:not(:has([data-inactive])) button{font-size:11.5px}}
+
+#bandChoice{margin-bottom:16px;min-width:0}
+#bandChoice .q-hour{font-size:13px;overflow-wrap:anywhere;line-height:1.45}
+#bandChoice .q-hour>span:nth-child(2) b{color:var(--blue)}
+#bandChoice .rl-line strong{font-size:13px}
+#bandChoice .rl-line:nth-last-child(2){border-top:1px solid var(--line2);padding-top:8px;margin-bottom:4px}
+@media(max-width:540px){
+ #bandChoice .q-hour{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #bandChoice .q-hour>span:first-child{grid-column:span 2}
+}

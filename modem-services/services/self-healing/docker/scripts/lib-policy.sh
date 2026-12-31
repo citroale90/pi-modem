@@ -195,7 +195,7 @@ sh_valid_value() {
     case "$lo" in
       irq_cpu) [[ "$val" == unmanaged || "$val" == default || "$val" =~ ^[0-3]$ ]];;
       rps_mode) [[ "$val" == all || "$val" == off || "$val" == unmanaged ]];;
-      band_policy) [[ "$val" == off || "$val" == auto || "$val" == prefer_b3_n78 || "$val" == prefer_b7_n78 ]];;
+      band_policy) [[ "$val" == off || "$val" == auto || "$val" == prefer_b3_n78 || "$val" == prefer_b7_n78 || "$val" == adaptive ]];;
       usb) [[ "$val" =~ ^[[:xdigit:]]{4}$ ]];;
       port) [[ "$val" == auto || "$val" =~ ^[1-9][0-9]{0,2}-[1-9][0-9]{0,2}(\.[1-9][0-9]{0,2}){0,6}$ ]];;
       control) [[ "$val" =~ ^cdc-wdm[0-9]{1,4}$ ]];;

@@ -36,6 +36,20 @@ hierarchy_nr() {
 hierarchy_failed() {
     wwan_failed_twice && wwan_no_connectivity && wwan_failed_twice
 }
+# Il confronto usa il socket SQM esistente. La scelta e il consenso a
+# intervenire sono separati, così il secondo controllo non avvia altre prove.
+adaptive_plan() {
+    timeout -k 1 9 python3 -IBS "$SCRIPT_DIR/adaptive.py" "$current" "$@"
+}
+adaptive_ready() {
+    if [[ "${PDM_BAND_ONLY:-false}" == true ]]; then
+        band_live_lte && ip -4 route get 1.1.1.1 | grep -qw "$WWAN_DATA_INTERFACE" || return 1
+    else
+        band_safe_prefer || return 1
+    fi
+    ! wwan_paused && wwan_links_ok && band_stable && sh_can_act
+}
+
 hierarchy_cycle() {
     local hfile="$STATE_DIR/wwan-hierarchy.v1" seen=init stable=0 last_sample=0
     local attempt_at=0 from=init to=init failure=0 recent=0 older=0 nr_since=0 nr_last=0
@@ -54,6 +68,11 @@ hierarchy_cycle() {
     [[ "$current" != other ]] || return 0
     if (( attempt_at && now-attempt_at<WWAN_BAND_SETTLE_SECONDS )); then return 10; fi
     case "$WWAN_BAND_POLICY" in
+      adaptive)
+        preferred=adaptive
+        # After the normal outage ladder reaches auto, keep its existing
+        # guarded and rate-limited return to the last qualified anchor.
+        if [[ "$current" == auto && "$to" == auto && "$from" == b3 ]]; then preferred=b7;fi;;
       auto) preferred=auto;;
       prefer_b3_n78) preferred=b3;;
       prefer_b7_n78) if [[ "${CA_PREFERRED_ENABLED:-false}" != true ]]; then preferred=b3; fi;;
@@ -86,7 +105,17 @@ hierarchy_cycle() {
     if [[ -z "$action" && "$ready" == yes ]] && declare -F radio_degraded >/dev/null && radio_degraded;then
         action=down; reason=degrado
     fi
-    if [[ "$preferred" == auto ]]; then
+    [[ "${PDM_BAND_ONLY:-false}" != true || -z "$action" ]] || return 0
+    if [[ "$preferred" == adaptive && -z "$action" ]]; then
+        [[ "${SQM_DEGRADE:-0}" == 1 && "$ready" == yes && "$nr" == yes ]] || return 0
+        (( stable && now-stable>=WWAN_BAND_STABLE_SECONDS )) || return 0
+        adaptive_ready && [[ "$(band_qmi probe)" == ready ]] || return 0
+        local plan
+        plan="$(adaptive_plan)" || return 0
+        [[ "$plan" =~ ^(b3|b7|multi)[[:space:]](adaptive|verifica|ripristino)$ ]] || return 0
+        read -r target reason <<<"$plan"
+        action=adaptive
+    elif [[ "$preferred" == auto ]]; then
         [[ "$current" != auto ]] || return 0
         target=auto; action=manual; reason=policy
     elif [[ "$preferred" == b3 && ( "$current" == multi || "$current" == b7 ) ]]; then
@@ -111,7 +140,9 @@ hierarchy_cycle() {
     # senza effetto non deve provocare una ripetizione ad ogni ciclo.
     if [[ "$from" == "$current" && "$to" == "$target" ]] &&
        (( now-attempt_at<WWAN_BAND_RESTORE_GAP_SECONDS )); then return 0; fi
-    if [[ "$action" == up || "$reason" == degrado ]]; then
+    if [[ "$action" == adaptive ]]; then
+        adaptive_ready && [[ "$(adaptive_plan check)" == ready ]] || return 0
+    elif [[ "$action" == up || "$reason" == degrado ]]; then
         band_safe_prefer && band_stable || return 0
     else
         band_safe_restore || return 0
@@ -122,11 +153,12 @@ hierarchy_cycle() {
         connettivita) hierarchy_failed || return 0;;
         assenza-n78) band_stable && [[ "$(hierarchy_nr)" == no ]] || return 0;;
         degrado) band_stable && radio_degraded || return 0;;
+        adaptive|verifica|ripristino) [[ "$(band_qmi read-hierarchy)" == "$current" ]] && band_stable || return 0;;
         preferenza) band_stable || return 0;;
     esac
     now="$(wwan_now)" || return 1
     attempt_at=$now; from=$current; to=$target; stable=0; last_sample=$now; nr_since=0; nr_last=0
-    if [[ "$action" == up ]]; then older=$recent; recent=$now; else failure=$now; fi
+    if [[ "$action" == up ]]; then older=$recent; recent=$now; elif [[ "$action" != adaptive ]]; then failure=$now; fi
     hierarchy_save && sync -f "$hfile" || return 1
     log WARN "[Bande] $current -> $target ($reason), attesa $WWAN_BAND_SETTLE_SECONDS s"
     if [[ "$reason" == degrado ]];then state_write "$STATE_DIR/radio-degrade.v1" "$now" || return 1;fi

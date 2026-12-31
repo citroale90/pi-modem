@@ -116,3 +116,28 @@ radio=multi;tick 10;ticks 12;expect move-b7-multi
 setup
 radio=b7;SQM_DEGRADE=0;ticks 11;expect ''
 echo 'PASS persistent delay / phone / cooldown / disabled'
+
+# Adaptive uses the normal orchestrator guards and verifies eligibility twice.
+setup
+radio=b7;WWAN_BAND_POLICY=adaptive;SQM_DEGRADE=1
+script_plan='multi verifica';consent=no
+timeout(){
+    case "$*" in
+        *adaptive.py*check) [[ "$consent" == yes ]] && echo ready;;
+        *adaptive.py*) echo "$script_plan";;
+        *) mock_timeout "$@";;
+    esac
+}
+ticks 5;expect ''
+consent=yes;phone=busy;tick;expect ''
+phone=ready;safe=no;tick;expect ''
+safe=yes;script_plan='auto policy';tick;expect ''
+script_plan='multi verifica';tick 10;expect move-b7-multi
+radio=multi;tick 10;ticks 2
+script_plan='b7 ripristino';tick 10;expect move-b7-multi,move-multi-b7
+setup
+radio=b7;WWAN_BAND_POLICY=adaptive;SQM_DEGRADE=0
+ticks 5;expect ''
+down=yes;watch=FAILED;tcp=fail
+tick 10;expect move-b7-multi
+echo 'PASS adaptive selection, rollback and outage precedence'

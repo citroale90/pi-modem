@@ -10,6 +10,8 @@ The browser demo opens in English. Use **EN / IT** beside the theme switch to ch
 
 [Open Reliability](https://citroale90.github.io/pi-modem/?lang=en&view=reliability) to compare latency during calls with idle latency. In **Radio and latency**, switch from 24 hours to 7 days to see the p95 appear as the sample count grows. **Watchdog Duo and services** also shows ClamAV and ntfy permission checks.
 
+Compare B7, B3 and multiband with n78 in the [adaptive selection demo](https://citroale90.github.io/pi-modem/?lang=en&view=connection). The [band selection guide](modem-services/ops/README.en.md#adaptive-band-selection) explains how rates and latency are weighted and when the supervisor rolls back.
+
 <a href="docs/assets/overview.png">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">

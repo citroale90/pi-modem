@@ -205,7 +205,11 @@ SQM_PRIORITY=1
 SQM_SSH_PORT=22
 SQM_RELAY_PORT=18084
 SQM_DEGRADE=0
+WWAN_BAND_POLICY=off
+SQM_TRIALS=off
 ```
+
+[Adaptive band selection](../../modem-services/ops/README.en.md#adaptive-band-selection) compares download, upload and loaded latency. It works independently of the CAKE `adaptive` mode. The [demo](https://citroale90.github.io/pi-modem/?lang=en&view=connection) shows a comparison using simulated data.
 
 - **full** leaves the selected direction uncapped even during calls. Egress CAKE still isolates flows. Download in this mode needs no IFB.
 - **autorate** starts uncapped. Each direction requires significant traffic, at least three samples and two consecutive delay readings above target on both probes. Calls and detected interactive sessions lower the target by 10%. The reference uses the peak of the last 20 seconds. During the first 12 seconds it also considers recent hourly observations for the same radio profile when available. The 94% setting applies to the observed reference. Mobile throughput can still fall below this value. Two idle samples or three incomplete measurements under load remove the cap. A reconnect or a return from a raw speed test resets the controller.

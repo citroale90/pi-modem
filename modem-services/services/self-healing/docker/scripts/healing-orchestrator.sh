@@ -165,6 +165,23 @@ if [[ "$SH_DIAGNOSTIC" == false && "$DRY_RUN" == false && "$CHECK_ONLY" == false
     timeout -k 1 11 python3 -IB "$SCRIPT_DIR/service_observe.py" || log WARN 'Telemetria servizi non disponibile'
 fi
 cycle_progress || true
+# Optional SQM-only band selection under the same lock. No host namespace
+# access, USB reset or modem reconnection is enabled by this Compose profile.
+if [[ "$SH_DIAGNOSTIC" == false && "$DRY_RUN" == false && "$CHECK_ONLY" == false &&
+      "$WWAN_RECOVERY_ENABLED" == false && "$WWAN_BAND_POLICY" == adaptive &&
+      "${SQM_ENABLED:-0}" == 1 && -n "${PDM_QMI_DEVICE:-}" ]]; then
+    (
+        source "$SCRIPT_DIR/lib-wwan.sh" && source "$SCRIPT_DIR/lib-bands.sh" &&
+        source "$SCRIPT_DIR/lib-quality.sh" && source "$SCRIPT_DIR/lib-hierarchy.sh" || exit 1
+        [[ "$PDM_QMI_DEVICE" == "/dev/$WWAN_CONTROL_PORT" ]] || exit 1
+        PDM_BAND_ONLY=true
+        WWAN_USB_PORT=auto
+        wwan_select_port && wwan_links_ok || exit 1
+        now=$(wwan_now) && boot=$(wwan_boot) || exit 1
+        hierarchy_cycle
+    ) || { rc=$?; [[ $rc == 10 ]] || log WARN '[Bande] Verifica Adaptive rinviata'; }
+fi
+
 # Cellular recovery runs under the orchestrator lock. Diagnostics never issue actions.
 if [[ "$SH_DIAGNOSTIC" == false && "$DRY_RUN" == false && "$CHECK_ONLY" == false && "$WWAN_RECOVERY_ENABLED" == true ]]; then
     if source "$SCRIPT_DIR/lib-wwan.sh"; then

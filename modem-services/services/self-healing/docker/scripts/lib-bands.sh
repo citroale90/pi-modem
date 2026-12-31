@@ -110,7 +110,7 @@ band_cycle() {
         hierarchy_cycle
         return $?
     fi
-    if [[ "$WWAN_BAND_POLICY" == prefer_b7_n78 ]]; then return 0; fi
+    if [[ "$WWAN_BAND_POLICY" == prefer_b7_n78 || "$WWAN_BAND_POLICY" == adaptive ]]; then return 0; fi
     if [[ -e "$file" ]]; then
         read -r version savedboot status since last applied previous restored attempt retry extra < "$file" || return 1
         [[ "$version" == v1 && "$savedboot" =~ ^[a-f0-9-]{36}$ && -z "$extra" &&

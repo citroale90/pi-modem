@@ -1,5 +1,5 @@
 """One short-lived libqmi NAS request via the same proxy as modem-ui."""
-import ctypes as C,sys,re,json,urllib.request
+import ctypes as C,sys,re,json,urllib.request,os
 q=C.CDLL('libqmi-glib.so.5')
 P,I,U,S=C.c_void_p,C.c_int,C.c_uint64,C.c_char_p
 class Err(C.Structure):
@@ -70,7 +70,7 @@ def available():
     phone = api('5000/api/status?book=omit')
     return ('call' in phone and not phone['call'] and phone.get('ready') is True and
             (phone.get('ring_test') or {}).get('state') != 'playing' and
-            api('8900/api/speedtest').get('running') is False)
+            api(str(int(os.getenv('PDM_HTTP_PORT','8900')))+'/api/speedtest').get('running') is False)
 
 
 # Maschera LTE 64 = B7. 69 = B1, B3 e B7 abilitate. Il modem e la

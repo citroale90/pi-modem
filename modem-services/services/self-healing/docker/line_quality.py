@@ -5,7 +5,7 @@ import json, math, os, time, statistics, subprocess
 
 ROOT=Path('/var/lib/self-healing')
 PROFILES=('auto','b3','multi','b7','other')
-REASONS=('connettivita','assenza-n78','preferenza','policy','degrado','esterno','avvio')
+REASONS=('connettivita','assenza-n78','preferenza','policy','degrado','esterno','avvio','adaptive','verifica','ripristino')
 
 def write(path,value):
     tmp=path.with_suffix('.new')
@@ -86,6 +86,97 @@ def hour_summary(row):
                 down=stats['down'].get('peak'),up=stats['up'].get('peak'),
                 **{k:stats[k].get('p95') for k in ('idle','dl','ul')},stats=stats)
 
+BANDS = ('b7', 'multi', 'b3')
+ADAPTIVE_STATE = 'adaptive-v1.json'
+
+
+def score(profiles):
+    """Normalise within one comparison. Higher rates and lower loaded RTT win."""
+    if len(profiles) < 2:
+        return {}
+    down = max(p['rate'] for p in profiles.values())
+    up = max(p['upload'] for p in profiles.values())
+    delay = min(p['rtt'] for p in profiles.values())
+    if not all(type(v) in (float, int) and 0 < v <= 1000000
+               for p in profiles.values() for v in (p['rate'], p['upload'], p['rtt'])):
+        return {}
+    return {k: round(55*p['rate']/down + 30*p['upload']/up + 15*delay/p['rtt'], 2)
+            for k, p in profiles.items()}
+
+
+def better(points, current):
+    if current not in points:
+        return None
+    best = max(points, key=points.get)
+    return best if points[best]*100 > points[current]*115 else None
+
+
+def adaptive_history(rows, now, current, tests=()):
+    # Keep the existing hourly histograms. Do not mix downloads with idle time
+    # or substitute zero for a missing upload. Give each local day one vote.
+    days = {p: {} for p in BANDS}
+    hour = time.localtime(now).tm_hour
+    for (t, p), row in rows.items():
+        local = time.localtime(t)
+        if (p not in days or row.get('partial') or not 3600 <= now-t <= 7*86400
+                or local.tm_hour != hour or min(row[k].get('n', 0) for k in ('down','up','dl','ul')) < 30):
+            continue
+        dl, ul, rd, ru = (summary(row[k])['p95'] for k in ('down','up','dl','ul'))
+        if min(dl, ul, rd, ru) > 0:
+            days[p][local.tm_year, local.tm_yday] = (dl, ul, (rd+ru)/2)
+    # A complete, capped CLI run can supply a missing day. Never count the
+    # same day twice or replace the traffic distribution with a test peak.
+    for run in tests:
+        if not isinstance(run,dict) or run.get('profile') not in days or type(run.get('t'))!=int:
+            continue
+        t = run['t']
+        local = time.localtime(t)
+        if not 3600<=now-t<=7*86400 or local.tm_hour!=hour:
+            continue
+        values = tuple(run.get(k) for k in ('rate','upload','rtt'))
+        if all(type(v) in (float,int) and 0<v<1000000 for v in values):
+            days[run['profile']].setdefault((local.tm_year,local.tm_yday),values)
+    profiles = {}
+    for p, samples in days.items():
+        if len(samples) >= 2:
+            dl, ul, rtt = (round(statistics.median(col), 2) for col in zip(*samples.values()))
+            profiles[p] = dict(days=len(samples), rate=dl, upload=ul, rtt=rtt)
+    points = score(profiles)
+    for p, value in points.items():
+        profiles[p]['score'] = value
+    return dict(profiles=profiles, days={p:len(d) for p,d in days.items()},
+                suggested=better(points,current))
+
+
+def decision(root):
+    path = root / ADAPTIVE_STATE
+    try:
+        if not path.exists():
+            return {}
+        if path.is_symlink() or path.stat().st_size > 8192:
+            raise ValueError()
+        data = json.loads(path.read_bytes())
+        if not isinstance(data, dict) or data.get('v') != 1:
+            raise ValueError()
+        return data
+    except (OSError, ValueError):
+        return {'phase':'invalid'}
+
+
+def decision_view(root):
+    state = decision(root)
+    out = {k:state[k] for k in ('phase','why')
+           if isinstance(state.get(k),str) and state[k].isascii() and state[k].isalpha() and len(state[k])<=24}
+    for key in ('previous','target'):
+        if state.get(key) in BANDS:
+            out[key] = state[key]
+    out['points'] = {p:v for p,v in (state.get('points') or {}).items()
+                     if p in BANDS and type(v) in (float,int) and 0<=v<=100} if isinstance(state.get('points'),dict) else {}
+    if type(state.get('at')) is int:
+        out['at'] = state['at']
+    return out
+
+
 class Quality:
     def __init__(self,root=ROOT):
         self.root=root
@@ -115,6 +206,7 @@ class Quality:
     def session(self):
         self.since=time.monotonic()
         self.delivery=SessionQuality()
+        self.observations = deque(maxlen=2400)
         self.hot=deque()
         self.buf=deque(maxlen=12)
         self.bad=self.good=0
@@ -129,7 +221,7 @@ class Quality:
         try:
             a=(self.root/'radio-status.v1').read_text().split()
             t,mask,policy,at,reason,ddns=a
-            if (mask not in PROFILES or policy not in ('prefer_b3_n78','prefer_b7_n78','auto','off','multi')
+            if (mask not in PROFILES or policy not in ('prefer_b3_n78','prefer_b7_n78','auto','off','multi','adaptive')
                 or reason not in REASONS or ddns not in ('sync','unknown','pending')
                 or not 0<=int(at)<=int(t) or not 0<=now-int(t)<=360):raise ValueError()
             self.preferred,self.at,self.reason,self.ddns,self.stamp=policy,int(at),reason,ddns,int(t)
@@ -150,6 +242,9 @@ class Quality:
         return round(statistics.median(vals)) if vals else None
 
     def compare(self,now):
+        if self.preferred == 'adaptive':
+            tests = decision(self.root).get('samples')
+            return adaptive_history(self.rows,now,self.profile,tests if isinstance(tests,list) else ())
         # Only complete hours in the same local time slot. Compare independent
         # days, excluding partially imported data and low-traffic windows.
         group={}
@@ -182,6 +277,9 @@ class Quality:
         dl,ul=loads
         direction='idle' if max(loads)<2 else 'dl' if dl>=max(5,ul*4) else 'ul' if ul>=max(2,dl*4) else 'mixed'
         valid=excess is not None and all(x is not None for x in pings)
+        if (self.preferred == 'adaptive' and call is False and remote is False and valid
+                and direction in ('dl','ul') and not self.delivery.busy and now-self.at >= 180):
+            self.observations.append((now,direction,dl if direction=='dl' else ul,min(pings)))
         if call is False and valid and direction!='mixed':
             key=now//3600*3600,self.profile
             row=self.rows.setdefault(key,dict(t=key[0],p=key[1],partial=False,**{k:{} for k in METRICS}))
@@ -247,9 +345,18 @@ class Quality:
             self.last=mono
         return direction
 
+    def recent(self,now):
+        values = [[(rate,rtt) for t,d,rate,rtt in self.observations if d==key and 0<=now-t<=1800]
+                  for key in ('dl','ul')]
+        if min(map(len,values)) < 30:
+            return None
+        return dict(rate=p95([r for r,_ in values[0]]),upload=p95([r for r,_ in values[1]]),
+                    rtt=sum(p95([v for _,v in series]) for series in values)/2)
+
     def report(self,now,mono):
         items=sorted(self.rows.values(),key=lambda x:x['t'],reverse=True)
-        return dict(session=self.delivery.report(now),profile=self.profile,preferred=self.preferred,observed=self.stamp,reason=self.reason,changed=self.at,
+        view = decision_view(self.root) if self.preferred == 'adaptive' else None
+        return dict(adaptive=view,recent=self.recent(now) if view else None,session=self.delivery.report(now),profile=self.profile,preferred=self.preferred,observed=self.stamp,reason=self.reason,changed=self.at,
                     comparison=self.compare(now),ddns=self.ddns,slow=self.suspect,storage=not self.invalid,learned=self.baseline(now),
                     quiet=bool(self.free_since and mono-self.free_since>=30),
                     history=[hour_summary(x) for x in items if 0<=now-x['t']<86400][:32])
