@@ -98,6 +98,8 @@ The dashboard has no built-in authentication. Restrict it to a trusted LAN or VP
 
 To limit engine access, enable the optional [per-service socket filter](modem-services/ops/README.en.md#socket-filter). It uses the existing registry and separate Unix sockets. The base configuration stays unchanged. The following direct connection grants extensive privileges.
 
+[Caddy init](modem-services/ops/README.en.md#caddy-and-init) · [Podman syslog filter](modem-services/ops/README.en.md#podman-and-syslog)
+
 Set `PDM_UI_SOCKET` to enable the container view. Rename managed containers in `.env`, for example `PDM_NAME_TERMIX=terminal`. The dashboard and supervisor share the names defined in `x-catalog`. To customize probes, permissions or labels, copy [the catalog](modem-services/config/services.env) to `local/services.env`, set `PDM_SERVICES_FILE=./local/services.env` and increment `PDM_CATALOG_REV` after edits. Keep the file readable and free of secrets. To observe an external service add a row like this one.
 
 ```dotenv

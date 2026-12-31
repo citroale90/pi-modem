@@ -161,8 +161,46 @@ docker compose --dry-run up -d
 - **CAKE.** Con `SQM_DOWN_MODE=full` il campo `shadow_down` di `GET /api/sqm` stima il limite che proporrebbe il regolatore. Un valore nullo indica che non propone un limite. Il calcolo lascia libero il download. In `autorate` il regolatore conserva il picco di riferimento durante il trasferimento e rivaluta la capacità dopo 30 secondi senza variazioni del limite sotto congestione. Per un confronto usa finestre con segnale e carico simili, valuta velocità utile e latenza e conserva il profilo iniziale se il beneficio non si ripete.
 - **Memoria.** L’osservatore distingue swap logica, RAM compressa occupata da zram, scambi nell’intervallo, attesa per memoria e arresti OOM. I picchi durante la scansione dipendono dai campioni disponibili dal suo avvio. Se mancano dati, verifica le sorgenti prima di cambiare i limiti. Puoi indicare il rapporto dello scanner con `PDM_SCAN_STATUS` nell’unità dell’osservatore.
 - **Servizi.** Il pannello condivide le letture contemporanee dell’elenco e indica l’età dell’ultimo successo quando disponibile. Le azioni non si basano su una lista scaduta. Il filtro dei socket registra le letture di stato da un secondo in su per ruolo e tipo, senza parametri. Se usi il socket diretto controlla i permessi di gruppo di Autoheal dopo la rimozione delle capability. Il filtro rimane consigliato.
-- **Processi.** Il supervisore antivirus raccoglie i figli terminati. Per Caddy lascia `PDM_CADDY_INIT=false` finché non hai verificato il supporto di `--init` nel motore. Passare a `true` richiede una ricreazione pianificata del proxy.
-- **Registri.** Usa [35-pdm-podman.conf](35-pdm-podman.conf) soltanto se il journal conserva già gli eventi. Posizionalo dopo le regole di sicurezza e prima della copia generale di syslog. Esegui `rsyslogd -N1` prima di riavviare rsyslog. Verifica che il journal conservi i successi e che gli errori siano visibili anche in syslog. Per annullare rimuovi il filtro, ricontrolla e riavvia rsyslog.
+- **Processi.** Il supervisore antivirus raccoglie i figli terminati. Per il proxy segui [Caddy e init](#caddy-e-init).
+- **Registri.** Se Podman scrive gli stessi controlli nel journal e in syslog, puoi [filtrare la seconda copia](#podman-e-syslog).
+
+## Caddy e init
+
+Il nuovo `.env.example` propone `PDM_CADDY_INIT=true`. Caddy resta facoltativo. Quando lo abiliti, il processo init del runtime riceve i segnali e raccoglie i processi orfani terminati. Con un vecchio `.env` che omette la variabile o la lascia vuota, Compose mantiene `false`. Per attivare la funzione aggiungi la riga al file esistente.
+
+Prima di ricreare il proxy, verifica il supporto di init con l’immagine locale già compilata. Da `modem-services`, usa il motore della tua installazione (`podman` oppure `docker`).
+
+```sh
+podman run --rm --network none --pull=never --init --entrypoint /bin/sh \
+  localhost/pi-modem-caddy:local -ec 'cat /proc/1/comm && caddy version'
+```
+
+Se Podman segnala che manca il programma init, installa `catatonit` tramite la distribuzione e ripeti il controllo oppure imposta `PDM_CADDY_INIT=false`. Usa il client Compose collegato allo stesso motore. Salva la configurazione precedente e pianifica una breve interruzione HTTPS. Con `CADDY=1` e l’immagine già presente, applica solo la modifica al proxy.
+
+```sh
+docker compose config --quiet
+docker compose up -d --no-deps --no-build --pull never --force-recreate caddy
+docker compose exec -T caddy cat /proc/1/comm
+docker compose ps caddy
+```
+
+Con Podman puoi vedere `podman-init` come PID 1. Verifica lo stato `healthy`, le risposte HTTPS dei servizi abituali e, se configurato, CrowdSec con `python3 -B crowdsec/manage.py observe`. Per tornare indietro ripristina il valore precedente e ripeti la ricreazione selettiva.
+
+## Podman e syslog
+
+Il [filtro facoltativo](35-pdm-podman.conf) riguarda solo gli eventi `container health_status` di Podman con esito `healthy`, zero errori consecutivi e priorità `notice`, `info` o `debug`. Passano ancora i controlli negativi, gli avvisi, gli errori, gli avvii e gli arresti. Anche il primo successo dopo un guasto resta nel journal. La regola agisce sulle nuove scritture e non elimina i file precedenti.
+
+1. Verifica che il journal conservi gli eventi per il tempo necessario e che syslog ne riceva una seconda copia. Per consultare lo storico usa `journalctl -t podman PODMAN_EVENT=health_status --since '10 minutes ago'`.
+2. Controlla l’ordine delle regole. `stop` interrompe **tutte** le azioni successive per gli eventi selezionati. Installa il filtro dopo le destinazioni di sicurezza e prima della copia generale di syslog solo se nessuna destinazione successiva richiede quegli eventi.
+3. Dalla cartella `modem-services` esegui il test su socket privato. Verifica che sia passato e non risulti saltato. Conserva una copia di ogni configurazione da sostituire.
+
+```sh
+python3 -B -m unittest discover -s tests -p test_rsyslog.py -v
+sudo install -m 0644 ops/35-pdm-podman.conf /etc/rsyslog.d/35-pdm-podman.conf
+sudo rsyslogd -N1 && sudo systemctl restart rsyslog.service
+```
+
+Controlla che i successi continuino nel journal, che spariscano i duplicati in syslog e che gli altri messaggi arrivino normalmente. Se la validazione fallisce o per annullare, sposta il nuovo file fuori dai percorsi inclusi, ripristina l’eventuale copia precedente e ripeti il controllo prima di riavviare rsyslog.
 
 ## Verifica della copia
 

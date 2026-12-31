@@ -83,6 +83,16 @@ class Compose(unittest.TestCase):
                             for v in ui["volumes"] if v["type"] == "bind"))
         self.assertEqual(ui["devices"][0]["source"], "/dev/null")
 
+    def test_caddy_init_is_scoped_and_optional(self):
+        example = self.render(CADDY="1")
+        self.assertIs(example["caddy"].pop("init"), True)
+        self.assertFalse(any(s.get("init") for s in example.values()))
+        for value in ("false", ""):
+            with self.subTest(value=value):
+                previous = self.render(CADDY="1", PDM_CADDY_INIT=value)
+                self.assertFalse(previous["caddy"].pop("init", False))
+                self.assertEqual(previous, example)
+
     def test_required_settings_for_enabled_profiles(self):
         for flag, required in (("FIREWALL","PDM_BOUNCER_KEY"),
                                ("AUTHENTIK_DATABASE","PDM_PG_PASSWORD"),

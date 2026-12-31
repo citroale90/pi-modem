@@ -104,6 +104,8 @@ Il pannello e il supervisore ricevono la stessa selezione. Compose può ricrearl
 
 Per limitare l’accesso al motore puoi attivare il [filtro per servizio](modem-services/ops/README.md#filtro-dei-socket). Usa il catalogo esistente e socket Unix distinti. La configurazione di base resta invariata. Le istruzioni seguenti descrivono l’accesso diretto, che conferisce ampi privilegi.
 
+[Init per Caddy](modem-services/ops/README.md#caddy-e-init) · [Filtro syslog per Podman](modem-services/ops/README.md#podman-e-syslog)
+
 Per gestire i container dal pannello imposta `PDM_UI_SOCKET` sul socket del motore. Ad esempio `PDM_UI_SOCKET=/run/podman/podman.sock`. Configura `PDM_SOCKET` separatamente per il supervisore e Autoheal. Per cambiare nome a Termix usa `PDM_NAME_TERMIX=terminale` in `.env`. Compose, schermata e controlli useranno il nuovo nome. Le altre chiavi `PDM_NAME_*` sono elencate nella sezione `x-catalog` del Compose.
 
 Per personalizzare permessi, titoli o sonde copia [config/services.env](modem-services/config/services.env) in `local/services.env`, imposta `PDM_SERVICES_FILE=./local/services.env` e incrementa `PDM_CATALOG_REV` dopo ogni modifica. Il nome di un container gestito è definito da Compose. Per un servizio esterno aggiungi una riga come questa.
