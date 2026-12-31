@@ -48,7 +48,7 @@ function createDemo(start, fixtures) {
   const gaps=[[start-4360,start-4229],[start-8350,start-8348],
     ...Array.from({length:29},(_,i)=>[start-4360-(i+1)*86400,start-4315-(i+1)*86400])];
   function result(i,at,mode){
-    const row={timestamp:stamp(at),download_mbps:round(325+wave(i*7)*22),upload_mbps:round(51+wave(i*4)*6),
+    const row={radio:{profile:'multi',band:'B3',cell:901,earfcn:1500,arfcn:630000,rsrp:-87,sinr:16,source:i%2?'history':'live'},timestamp:stamp(at),download_mbps:round(325+wave(i*7)*22),upload_mbps:round(51+wave(i*4)*6),
       ping_ms:round(24+wave(i)*2),jitter_ms:2.1,packet_loss:0,download_latency_ms:48,upload_latency_ms:38,
       sqm:mode,isp:'Demo Mobile',server:{name:'Demo',location:'Example City'}};
     for(const dir of ['download','upload'])row[dir+'_samples']=Array.from({length:36},(_,k)=>
@@ -122,6 +122,10 @@ function createDemo(start, fixtures) {
         const width=days*3600,begin=now-24*width;
         const outages=gaps.filter(([a])=>a>=begin).map(([t,end])=>({kind:'outage',t,end,change:end+24,
           sources:end-t>=10?['ipv4','mobile']:['ipv4']}));
+        if(outages.length){
+          const o=outages[0];
+          o.sequence=[[o.t,'mobile'],[o.t,'ipv4'],[o.end,'restored'],[o.change,'ip'],[o.change+6,'pending'],[o.change+49,'sync'],[o.change+71,'routes']];
+        }
         const down=outages.reduce((sum,e)=>sum+e.end-e.t,0);
         const bins=Array.from({length:24},(_,i)=>{
           const left=begin+i*width;
@@ -138,6 +142,8 @@ function createDemo(start, fixtures) {
           resources:{available:3910,swap_total:1024,swap_used:352,zram:112,swap_io:0,psi:0,oom:0,
               scan_min:1942,scan_oom:0,scan_io:28,export:now-18500,restore_at:now-15000,restore_ok:true},
           assurance:{success:now-104400,sent:now-1260},
+          receivers:[{profile:'multi',channel:630000,t:now-80,fast:true,n:10,complete:10,rx:[-84,-86,-97,-85],
+            spread:13,weak:[2],layers:2,prior_layers:3,delta:[1,-1,-8,0]}],
           signal_quality:[{profile:'multi',n:1920*days,rsrq:-9.2,sinr:19.8},{profile:'b7',n:824*days,rsrq:-11,sinr:15.2}],
           latency:{idle:{n:1680*days,p50:22,p95:35},load:{n:77*days,p50:35,p95:59,slow:2*days},
             download:{n:42*days,p50:36,p95:64},upload:{n:30*days,p50:32,p95:50},both:{n:5*days,p50:39,p95:days===1?null:72},
@@ -150,9 +156,9 @@ function createDemo(start, fixtures) {
       case '/api/speedtest/history':speed();return {results:tests};
       case '/api/sqm/off':case '/api/sqm/on':cake=p.endsWith('/on');return {ok:true,enabled:cake};
       case '/api/sqm':return {ok:true,enabled:cake,master:true,iface:'wwan0',mode:bypass&&speed().running?'bypass':cake?'active':'off',remaining:10,rates:[350,62],target:30,delay:1.6,
-        traffic:[round(4+wave(tick)),.7],ping:[30.7,25],base:[28.9,17.7],down_mode:'responsive',up_mode:'responsive',queues:[{drops:1},{drops:2}],
+        traffic:[round(4+wave(tick)),.7],ping:[30.7,25],base:[28.9,17.7],down_mode:'autorate',up_mode:'autorate',queues:[{drops:1},{drops:2}],
         trace:Array.from({length:90},(_,i)=>[now-90+i,150+wave(i)*88,32+wave(i+4)*11,350+wave(i)*12,62+wave(i)*4,8+i%6,i%8<4?'dl':'ul',14+i%17])};
-      case '/api/sqm/quality':return {ok:true,active:cake,enabled:cake,observed:now,preferred:'adaptive',profile:'multi',reason:'adaptive',
+      case '/api/sqm/quality':return {ok:true,active:cake,enabled:cake,observed:now,preferred:'adaptive',trials:'pair',manual_count:6,hold:'gain',profile:'multi',reason:'adaptive',
         comparison:{days:{b7:4,multi:5,b3:3},profiles:{
           b7:{rate:90,upload:28,rtt:145,score:56.66},
           multi:{rate:134,upload:56,rtt:75,score:95.48},

@@ -7,6 +7,17 @@ import speedtest_source as speed
 
 
 class Samples(unittest.IsolatedAsyncioTestCase):
+    def test_only_complete_manual_measurements(self):
+        row=dict(timestamp='2026-01-02T00:00:00Z',sqm='active',download_mbps=80,upload_mbps=21,
+                 download_latency_ms=60,upload_latency_ms=90,radio={'profile':'b3','cell':11},server={'id':22})
+        t=speed.timestamp(row)
+        self.assertGreater(t,0)
+        with patch.object(speed,'_history',[row,dict(row,adaptive='b3'),dict(row,sqm='bypass'),
+                                            dict(row,radio=None),dict(row,upload_latency_ms=None)]):
+            self.assertEqual(speed.learn_rows(t+100),[['b3',t,80,21,75]])
+            self.assertEqual(speed.learn_rows(t+604800),[])
+        self.assertFalse(speed.same_radio(row['radio'],dict(profile='b3',cell=12)))
+
     async def test_stages(self):
         live = {}
         speed._event({"type":"testStart","server":{"name":"Vicino","ip":"hidden"}},live)

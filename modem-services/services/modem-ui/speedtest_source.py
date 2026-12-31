@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 import json
 import logging
 import math
@@ -59,6 +60,68 @@ def _save_history() -> None:
         tmp.replace(HISTORY_PATH)
     except Exception as exc:
         log.warning("Impossibile salvare storico speedtest: %s", exc)
+
+
+_last_radio = None
+_next_learning = 0
+
+
+def observe_radio(snap):
+    global _last_radio
+    _last_radio = snap
+
+
+def radio_context(q):
+    import reliability
+    snap = _last_radio or {}
+    now = time.time()
+    if (q.get('profile') not in ('b3','b7','multi') or not q.get('active')
+            or q.get('call') is not False or not 0 <= now-(q.get('observed') or 0) <= 300
+            or not 0 <= now-(snap.get('ts') or 0) <= 15):
+        return None
+    cell = reliability.serving(snap)
+    if not cell or cell[0] is None or cell[3] is None or cell[7] is None:
+        return None
+    point = snap.get('point') or {}
+    return dict(profile=q['profile'], cell=cell[0], band=cell[2], earfcn=cell[3], arfcn=cell[7],
+                rsrp=point.get('nr_rsrp'), sinr=point.get('nr_snr'), source='live')
+
+
+def same_radio(a,b):
+    return bool(a and b and all(a.get(k)==b.get(k) for k in ('profile','cell','band','earfcn','arfcn')))
+
+
+def timestamp(row):
+    try:
+        dt=datetime.fromisoformat(row['timestamp'].replace('Z','+00:00'))
+        return int(dt.timestamp()) if dt.tzinfo else 0
+    except (AttributeError,KeyError,ValueError,TypeError,OverflowError,OSError):
+        return 0
+
+
+def learn_rows(now):
+    samples=[]
+    for row in _history[-30:]:
+        if not isinstance(row,dict) or row.get('adaptive') or row.get('sqm')!='active':
+            continue
+        rf=row.get('radio')
+        t=timestamp(row)
+        values=[_number(row.get(k)) for k in ('download_mbps','upload_mbps','download_latency_ms','upload_latency_ms')]
+        if (not isinstance(rf,dict) or rf.get('profile') not in ('b3','multi','b7')
+                or not 0<=now-t<604800 or not all(v and v<1000000 for v in values)):
+            continue
+        dl,ul,rd,ru=values
+        samples.append([rf['profile'],t,dl,ul,(rd+ru)/2])
+    return samples
+
+
+async def heartbeat(op):
+    global _next_learning
+    await sqm_client.request(op)
+    if time.monotonic()>=_next_learning:
+        _next_learning=time.monotonic()+120
+        snapshot=learn_rows(int(time.time()))
+        await sqm_client.request('learn '+json.dumps(snapshot,separators=(',',':')))
 
 
 def _number(value):
@@ -233,6 +296,12 @@ async def _run_speedtest(raw=False, probe=None) -> None:
         if probe and (raw or mode!='active' or info.get('verified_call') is not False
                       or info.get('remote') is not False):
             raise RuntimeError('Linea non disponibile per la prova automatica')
+        initial = None
+        if mode=='active' and _last_radio:
+            try:
+                initial = radio_context(await sqm_client.request('quality'))
+            except Exception:
+                log.warning('Contesto radio iniziale non disponibile')
         proc = await asyncio.create_subprocess_exec(
             SPEEDTEST_BIN,
             *(['--server-id='+str(probe[1])] if probe and probe[1] else []),
@@ -253,6 +322,17 @@ async def _run_speedtest(raw=False, probe=None) -> None:
         result['sqm_down']=down_mode
         if mode=='active':
             result['sqm_start_mbps']=info.get('rates')
+        result['radio']=None
+        if initial:
+            try:
+                end=await sqm_client.request('quality')
+                final=radio_context(end)
+                if same_radio(initial,final) and end.get('changed',0)<=_state['started_at']:
+                    result['radio']=final
+            except Exception:
+                log.warning('Contesto radio finale non disponibile')
+        global _next_learning
+        _next_learning=0
         _history.append(result)
         del _history[:-MAX_HISTORY]
         await asyncio.to_thread(_save_history)
@@ -335,3 +415,10 @@ def history() -> list[dict]:
 
 
 _load_history()
+if _history:
+    # Derived metadata only. Never replace or delete an uncertain historical test.
+    try:
+        import reliability
+        reliability.recover_tests(_history, timestamp)
+    except Exception as exc:
+        log.warning('Recupero contesto speedtest non disponibile (%s)',type(exc).__name__)

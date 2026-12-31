@@ -12,6 +12,8 @@ La demo si apre in inglese. Scegli **IT** accanto al tema per passare all’ital
 
 Nella [demo della selezione adattiva](https://citroale90.github.io/pi-modem/it.html?lang=it&view=connection) confronta B7, B3 e multibanda con n78. La [guida alle bande](modem-services/ops/README.md#selezione-adattiva-delle-bande) spiega come pesano download, upload e latenza e quando il supervisore ripristina il profilo precedente.
 
+In [Affidabilità](https://citroale90.github.io/pi-modem/it.html?lang=it&view=reliability) trovi il confronto fra i quattro ricevitori sotto carico e la sequenza degli eventi durante una disconnessione. La demo usa dati simulati.
+
 <a href="docs/assets/overview.png">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">

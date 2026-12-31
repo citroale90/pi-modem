@@ -614,6 +614,17 @@ article,.connection-main,.view,.view [id],.view button{scroll-margin-top:82px}
 
 #bandChoice{margin-bottom:16px;min-width:0}
 #bandChoice .q-hour{font-size:13px;overflow-wrap:anywhere;line-height:1.45}
+.band-policy{display:block;margin:4px 0 12px}
+.test-radio,.link-steps{font-size:13px;margin-top:8px;overflow-wrap:anywhere}
+.test-radio summary,.link-steps summary{cursor:pointer;color:var(--blue);font-weight:600}
+#testCells{max-height:265px;overflow:auto;text-align:left}
+#testCells>div,.rx-review{display:grid;gap:6px;border-top:1px solid var(--line);padding:12px 0}
+#testCells span,.rx-review small{color:var(--muted);font-size:13px}
+.rx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:8px}
+.rx-grid>div{display:grid;gap:4px;background:var(--surface2,var(--bg));border:1px solid var(--line);border-radius:10px;padding:10px}
+.rx-grid .rx-weak{border-color:var(--red)}
+.rx-grid .rx-weak b,.rx-review .rx-warning{color:var(--red)}
+.rx-review b{font-size:14px;font-variant-numeric:tabular-nums}
 #bandChoice .q-hour>span:nth-child(2) b{color:var(--blue)}
 #bandChoice .rl-line strong{font-size:13px}
 #bandChoice .rl-line:nth-last-child(2){border-top:1px solid var(--line2);padding-top:8px;margin-bottom:4px}

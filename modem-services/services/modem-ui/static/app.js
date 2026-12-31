@@ -951,6 +951,20 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)readSpeed(
 function renderSpeed(){
  const s=state.speed||{};
  const history=[...(state.speedHistory||[])];
+ const rows=history.filter(x=>x.radio);
+ const panel=$('#testRadio');
+ if(panel){
+  panel.hidden=!rows.length;
+  const cells=$('#testCells');cells.replaceChildren();
+  for(const x of rows){
+   const rf=x.radio,line=document.createElement('div'),title=document.createElement('b'),note=document.createElement('span');
+   const name=({b3:'B3',b7:'B7',multi:'B1 + B3 + B7'})[rf.profile];
+   title.textContent=[localDate(x.timestamp),name,x.adaptive?'Adaptive':rf.source==='history'?'Ricostruito':'Manuale'].join(' · ');
+   note.textContent=[x.server?.name,rf.band,'Cell ID '+rf.cell,'EARFCN '+rf.earfcn,'NR-ARFCN '+rf.arfcn,
+    'RSRP '+measure(rf.rsrp,'dBm'),'SINR '+measure(rf.sinr,'dB'),'↓ '+measure(x.download_mbps,'Mbps'),'↑ '+measure(x.upload_mbps,'Mbps')].filter(Boolean).join(' · ');
+   line.append(title,note);cells.append(line);
+  }
+ }
  const r=s.result||history[0]||{};
  window.renderInternet?.(r);
  if(activeView==='connection')renderMeter(s,r);
@@ -1791,6 +1805,32 @@ function renderUnits(v){
   if(audit.pending)row(duo,'In coda dal',stamp(audit.pending)+(audit.error?' · '+(audit.error==='transport_or_config'?'Connessione o configurazione':audit.error.replace('http_','HTTP ')):''),'bad');
   duo.append(text('p',d.duo.age!=null?'Pi TV · '+duration(d.duo.age)+' fa'+(d.duo.locked?' · blocco attivo':''):'Conferma dal Pi TV assente o scaduta.'));
   const ev=el('relEvents'),scroll=ev.scrollTop;
+  const rx=el('relRx');
+  rx.replaceChildren();
+  if(!d.receivers?.length)rx.append(text('p','In attesa di misure con download da 10 Mbps.'));
+  for(const group of d.receivers||[]){
+   const name=({b7:'B7',b3:'B3',multi:'B1 + B3 + B7'})[group.profile]||'—';
+   const box=text('section','','rx-review');
+   box.append(text('b',name+' · NR-ARFCN '+group.channel+' · '+(group.fast?'≥ 50 Mbps':'10–50 Mbps')));
+   box.append(text('small',stamp(group.t)+' · '+group.complete+' / '+group.n+' misure complete'));
+   const grid=text('div','','rx-grid');
+   group.rx.forEach((value,i)=>{
+    const weak=group.weak.includes(i),diff=group.delta[i];
+    const col=text('div','',weak?'rx-weak':'');
+    col.append(text('small','RX '+i),text('b',fmt(value,' dBm',1)));
+    if(diff!=null)col.append(text('small','Δ '+(diff>0?'+':'')+fmt(diff,' dB',1)));
+    grid.append(col);
+   });
+   box.append(grid);
+   row(box,'Scarto mediano',fmt(group.spread,' dB',1));
+   if(group.layers!=null)row(box,'Layer prevalenti',[group.prior_layers,group.layers].filter(v=>v!=null).join(' → '));
+   if(group.weak.length)box.append(text('p','Segnale debole persistente · '+group.weak.map(i=>'RX '+i).join(', '),'rx-warning'));
+   if(group.prior_layers>group.layers&&group.layers!=null)box.append(text('p','Riduzione dei layer osservati','rx-warning'));
+   if(group.delta.some(x=>x!=null&&x<=-3))box.append(text('p','Calo di almeno 3 dB rispetto alla finestra precedente','rx-warning'));
+   rx.append(box);
+  }
+  if(d.receivers?.length)rx.append(text('p','Mediane delle ultime 10 misure per cella, frequenza e carico. Δ rispetto alle 10 precedenti. I layer richiedono la diagnostica MIMO.'));
+  const expanded=new Set([...ev.querySelectorAll('details[open]')].map(n=>n.dataset.event));
   const entries=d.timeline||d.events;
   const total=d.event_total??entries.length;
   el('relTotal').textContent=entries.length?(total>entries.length?entries.length+' di '+total:String(total)):'';
@@ -1815,6 +1855,16 @@ function renderUnits(v){
    if(outage&&source.includes('probe')&&source.length>1)details.push('Sonde WAN');
    if(e.change)details.push('Cambio IP pubblico · '+endTime(e.t,e.change));
    if(details.length)info.append(text('small',details.join(' · ')));
+   if(e.sequence?.length){
+    const labels={nr:'5G rilevato',no_nr:'5G non rilevato',mobile:'Disconnessione mobile',attached:'Sessione mobile ripristinata',
+     pending:'DDNS in aggiornamento',sync:'DDNS sincronizzato',routes:'Rotte Caddy verificate',no_routes:'Verifica rotte Caddy fallita',
+     ipv4:'IPv4 assente',address:'IPv4 ripristinato',ip:'Cambio IP pubblico',restored:'Ripristino WAN',
+     ethernet:'Ethernet scollegata',cable:'Ethernet ripristinata',probe:'Sonde WAN'};
+    const seq=text('details','','link-steps');seq.dataset.event=String(e.t);seq.open=expanded.has(seq.dataset.event);
+    seq.append(text('summary','Sequenza osservata'));
+    for(const [at,key] of e.sequence)if(labels[key])seq.append(text('small',endTime(e.t,at)+' · '+labels[key]));
+    info.append(seq);
+   }
    item.append(info);
    if(lan||outage){
     const status=text('div','','rel-result');

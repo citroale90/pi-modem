@@ -12,6 +12,8 @@ The browser demo opens in English. Use **EN / IT** beside the theme switch to ch
 
 Compare B7, B3 and multiband with n78 in the [adaptive selection demo](https://citroale90.github.io/pi-modem/?lang=en&view=connection). The [band selection guide](modem-services/ops/README.en.md#adaptive-band-selection) explains how rates and latency are weighted and when the supervisor rolls back.
 
+Open [Reliability](https://citroale90.github.io/pi-modem/?lang=en&view=reliability) to compare the four receivers under load and follow a disconnection through recovery. The demo uses simulated data.
+
 <a href="docs/assets/overview.png">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">

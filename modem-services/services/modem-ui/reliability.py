@@ -34,6 +34,37 @@ def read(name, now, lifetime):
     return {}
 
 
+def recover_tests(history, timestamp):
+    if not DB.is_file():
+        return
+    links=archive('link-events.json',{})
+    gaps=list(intervals(links.get('gaps'),0,1e11))
+    changes=[v for v in items(links.get('changes')) if num(v,1,1e11) is not None]
+    with closing(sqlite3.connect(DB.as_uri()+'?mode=ro',uri=True,timeout=1)) as db:
+        for item in history:
+            if not isinstance(item,dict) or 'radio' in item or item.get('sqm')!='active':
+                continue
+            t=timestamp(item)
+            if (not t or any(a<=t+100 and b>=t-100 for a,b in gaps)
+                    or any(abs(v-t)<=100 for v in changes)):
+                continue
+            # The old CLI stored just one timestamp. Require an unbroken
+            # observation on both sides, including the same LTE cell and NR channel.
+            rows=db.execute("""SELECT s.t,s.ok,s.profile,s.rsrp,s.sinr,c.voice,v.lte_id,
+                    v.lte_band,v.earfcn,v.arfcn,v.first
+                FROM samples s LEFT JOIN context c ON s.t=c.t
+                LEFT JOIN serving v ON s.t BETWEEN v.first AND v.t
+                WHERE s.t BETWEEN ? AND ? ORDER BY s.t""",(t-100,t+100)).fetchall()
+            if (not rows or rows[0][0]>t-60 or rows[-1][0]<t+60
+                    or any(b[0]-a[0]>45 for a,b in zip(rows,rows[1:]))
+                    or any(r[1]!=1 or r[5]!=0 or r[2] not in ('b7','b3','multi')
+                           or None in r[6:] or r[2]!=rows[0][2] or r[6:]!=rows[0][6:] for r in rows)):
+                continue
+            near=min(rows,key=lambda r:abs(t-r[0]))
+            item['radio']=dict(profile=near[2],cell=near[6],band=near[7],earfcn=near[8],
+                               arfcn=near[9],rsrp=near[3],sinr=near[4],source='history')
+
+
 def telemetry(now):
     h = read('host.json',now,90)
     source = h.get('power')
@@ -108,10 +139,12 @@ def sample(now, sqm, point, mimo, quality):
             power.get('uptime'),power.get('current'),power.get('reset'))
 
 
-def store(row,sqm=None,point=None,cell=None,condition=None,gap=0):
+def store(row,sqm=None,point=None,cell=None,condition=None,gap=0,detail=None):
     with closing(sqlite3.connect(DB,timeout=1)) as db, db:
         db.execute('''CREATE TABLE IF NOT EXISTS samples(t INTEGER PRIMARY KEY, ok, rtt, dl, ul,
                     rsrp, sinr, layers, profile, flags, temp, volts, usb, uptime, ma, reset)''')
+        if detail is not None:
+            save_detail(db,detail)
         db.execute('INSERT OR IGNORE INTO samples VALUES ('+','.join(['?']*len(row))+')',row)
         if sqm is not None and point is not None and type(sqm.get('verified_call')) is bool:
             db.execute('CREATE TABLE IF NOT EXISTS context(t INTEGER PRIMARY KEY,voice INTEGER,rsrq REAL)')
@@ -135,26 +168,147 @@ def store(row,sqm=None,point=None,cell=None,condition=None,gap=0):
         db.execute('DELETE FROM samples WHERE t<? OR t>?',(row[0]-30*DAY,row[0]+STEP))
 
 
-async def collect(point,mimo,cell=None,gap=0):
+def save_detail(db,row):
+    db.execute("""CREATE TABLE IF NOT EXISTS link_review(
+        t INTEGER PRIMARY KEY, nr, ddns, routes, checked, profile, lte, channel,
+        rate, layers, rx0, rx1, rx2, rx3)""")
+    db.execute('INSERT OR IGNORE INTO link_review VALUES ('+','.join(['?']*len(row))+')',row)
+    db.execute('DELETE FROM link_review WHERE t<? OR t>?',(row[0]-30*DAY,row[0]+STEP))
+
+
+def details(row,q,snap,cell,rx):
+    t=row[0]
+    monitor=snap.get('monitor') or {}
+    nr=monitor.get('measured') if monitor.get('valid') else None
+    ddns=q.get('ddns') if num(q.get('observed'),t-300,t+2) else None
+    routes=checked=None
+    try:
+        import protection
+        report=protection.read(DB.parent/'security-report.json')
+        if report.get('available'):
+            routes=report['checks'].get('routes')
+            checked=report['at']
+    except (ImportError,KeyError,ValueError,OSError):
+        pass
+    rx=rx if isinstance(rx,list) and len(rx)==4 else [None]*4
+    return (t,nr,ddns,routes,checked,row[8],cell[0] if cell else None,cell[7] if cell else None,
+            row[3],row[7],*(num(v,-160,-25) for v in rx))
+
+
+def receivers(db,start,now):
+    # Compare like-for-like under download load. A missing branch is not 0 dBm.
+    groups={}
+    for t,p,lte,channel,rate,layers,*rx in db.execute("""SELECT t,profile,lte,channel,
+            rate,layers,rx0,rx1,rx2,rx3 FROM link_review
+            WHERE t BETWEEN ? AND ? AND rate>=10 AND profile IS NOT NULL
+            AND lte IS NOT NULL AND channel IS NOT NULL ORDER BY t DESC""",(start,now)):
+        if not any(v is not None for v in rx):
+            continue
+        key=(p,lte,channel,rate>=50)
+        group=groups.setdefault(key,[])
+        if len(group)<20:
+            group.append((t,rx,layers))
+    out=[]
+    for (profile,_,channel,fast),rows in groups.items():
+        current=rows[:10]
+        previous=rows[10:]
+        def med(values):
+            return round(statistics.median(values),1) if values else None
+        def means(group):
+            return [med([rx[i] for _,rx,_ in group if rx[i] is not None]) for i in range(4)]
+        values=means(current)
+        full=[rx for _,rx,_ in current if None not in rx]
+        spread=med([max(r)-min(r) for r in full])
+        weak=[i for i in range(4) if sum(max(r)-r[i]>=10 for r in full)>=8]
+        prior=means(previous)
+        delta=[round(a-b,1) if len(previous)==10 and a is not None and b is not None
+               and all(rx[i] is not None for _,rx,_ in rows) else None
+               for i,(a,b) in enumerate(zip(values,prior))]
+        def rank(group):
+            layers=[v for _,_,v in group if v is not None]
+            return med(layers) if len(layers)>=5 else None
+        old,layer=rank(previous),rank(current)
+        out.append(dict(profile=profile,channel=channel,fast=fast,t=current[0][0],n=len(current),
+                        rx=values,complete=len(full),spread=spread,weak=weak,delta=delta,
+                        layers=layer,prior_layers=old,prior_at=previous[0][0] if previous else None))
+    return out[:8]
+
+
+def sequences(db,events):
+    # Associate timestamped observations, without assigning causality to nearby changes.
+    for event in events:
+        if event.get('kind')!='outage':
+            continue
+        t,end=event['t'],event.get('end')
+        stop=min(end+300 if end else t+600,t+86400)
+        steps=[]
+        def add(at,label):
+            if at is not None and t-90<=at<=stop:
+                steps.append([at,label])
+        for kind,at,until in event.pop('_readings',[]):
+            add(at,kind)
+            if kind=='ipv4':add(until,'address')
+            if kind=='mobile':add(until,'attached')
+        for other in events:
+            if other['kind']=='ethernet' and t-90<=other['t']<=(end or stop):
+                add(other['t'],'ethernet')
+                add(other.get('end'),'cable')
+        add(event.get('change'),'ip')
+        add(end,'restored')
+        last={}
+        if db is not None:
+            for stamp,nr,ddns,routes,checked in db.execute(
+                    'SELECT t,nr,ddns,routes,checked FROM link_review WHERE t BETWEEN ? AND ? ORDER BY t',
+                    (t-90,stop)):
+                for key,value,at,yes,no in (
+                    ('nr',nr,stamp,'nr','no_nr'),
+                    ('dns',int(ddns=='sync') if ddns in ('sync','pending') else None,stamp,'sync','pending'),
+                    ('routes',routes,checked,'routes','no_routes')):
+                    if value is None or not at or at<t-90:continue
+                    if last.get(key)!=value:
+                        add(at,yes if value else no)
+                        last[key]=value
+        event['sequence']=sorted(steps)[:24]
+
+
+async def collect(point,mimo,cell=None,gap=0,snap=None,reader=None,regular=True):
     import sqm_client
     try:
         sq = await sqm_client.request()
         q = await sqm_client.request('quality') if sq.get('ok') else {}
+        row=sample(int(time.time()),sq,point,mimo,q)
+        rx=None
+        if reader and (row[3] or 0)>=10 and sq.get('verified_call') is False:
+            try:
+                rx=await reader(snap)
+            except Exception as exc:
+                logging.debug('RX unavailable (%s)',type(exc).__name__)
         def persist():
-            state = (q.get('session') or {}).get('state') if q.get('active') else None
-            store(sample(int(time.time()),sq,point,mimo,q),sq,point,cell,
-                  state,gap)
+            extra=details(row,q,snap or {},cell,rx)
+            if regular:
+                state = (q.get('session') or {}).get('state') if q.get('active') else None
+                store(row,sq,point,cell,state,gap,extra)
+            elif rx:
+                with closing(sqlite3.connect(DB,timeout=1)) as db,db:
+                    save_detail(db,extra)
         await asyncio.to_thread(persist)
     except Exception as exc:
         logging.warning('Reliability sample unavailable (%s)',type(exc).__name__)
 
 
-def tick(point,mimo,snap=None):
-    global _next, _task
-    if time.monotonic() >= _next and (_task is None or _task.done()):
-        _next = time.monotonic()+STEP-1
-        gaps = ((snap or {}).get('link_events') or {}).get('gaps')
-        _task = asyncio.create_task(collect(point or {},mimo,serving(snap or {}),gaps[0][1] if gaps else 0))
+_next_rx=0
+def tick(point,mimo,snap=None,reader=None):
+    global _next, _next_rx, _task
+    now=time.monotonic()
+    snap=snap or {}
+    regular=now>=_next
+    busy=(num((snap.get('monitor') or {}).get('traffic')) or 0)>=10 or snap.get('speed_running')
+    if (regular or (busy and reader and now>=_next_rx)) and (_task is None or _task.done()):
+        if regular:_next=now+STEP-1
+        _next_rx=now+(4 if snap.get('speed_running') else 10)
+        gaps = (snap.get('link_events') or {}).get('gaps')
+        _task = asyncio.create_task(collect(point or {},mimo,serving(snap),gaps[0][1] if gaps else 0,
+                                            snap,reader,regular))
 
 
 def incidents(rows):
@@ -238,9 +392,10 @@ def outages(rows, links, history, mobile, start, now):
             if t < e['through'] and through > e['t']:
                 if source not in e['sources']:
                     e['sources'].append(source)
+                    e['_readings'].append((source,t,end))
                 return
         wan.append(dict(kind='outage',t=t,end=end,through=through,
-                        sources=[source],partial=partial))
+                        sources=[source],partial=partial,_readings=[(source,t,end)]))
 
     for a,b in intervals(history.get('gaps'),start,now):
         add('ipv4',a,b,b)
@@ -364,6 +519,14 @@ def report(days,now=None,links=None):
                     WHERE t BETWEEN ? AND ? AND rsrq IS NOT NULL AND sinr IS NOT NULL AND profile IS NOT NULL
                     GROUP BY profile ORDER BY n DESC''',(start,now))]
     account(data, rows, links or {})
+    data['receivers']=[]
+    if DB.is_file():
+        with closing(sqlite3.connect(DB.as_uri()+'?mode=ro',uri=True,timeout=1)) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='link_review'").fetchone():
+                data['receivers']=receivers(db,start,now)
+                sequences(db,data['timeline'])
+                return data
+    sequences(None,data['timeline'])
     return data
 
 

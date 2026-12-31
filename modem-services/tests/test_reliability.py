@@ -39,6 +39,45 @@ class Samples(unittest.TestCase):
         ui.store(ui.sample(t,sq,{'nr_rsrp':-90,'nr_snr':12},
                  {'ts':t,'blocks':[3,20,40,0]},dict(profile='b7',age=2,active=True)))
 
+    def test_antenna_profiles_and_timeline(self):
+        for i in range(20):
+            t=self.t+i*30
+            bad=i>=10
+            detail=(t,int(not bad),'pending' if bad else 'sync',int(not bad),t,
+                    'multi',321,630000,80,2 if bad else 3,-85,-87,-99 if bad else -86,-85)
+            sq=dict(mode='active',ping=[23,26],trace=[[t,80,2,None,None,9,'dl',23]],verified_call=False)
+            ui.store(ui.sample(t,sq,{'nr_rsrp':-90,'nr_snr':12},None,dict(profile='multi',age=2,active=True)),
+                     sq,dict(ts=t),(321,3,'B3',1500,None,None,None,630000),detail=detail)
+        gap=self.t+300
+        (self.root/'link-events.json').write_text(json.dumps(dict(gaps=[[gap,gap+22]],changes=[gap+26])))
+        data=ui.report(1,self.t+601)
+        item=data['receivers'][0]
+        self.assertEqual((item['weak'],item['delta'],item['spread']),([2],[0,0,-13,0],14))
+        self.assertEqual((item['layers'],item['prior_layers']),(2,3))
+        self.assertEqual(data['mttr'],22)
+        steps=data['timeline'][0]['sequence']
+        self.assertEqual(steps,sorted(steps))
+        self.assertTrue({'ipv4','ip','address','restored','no_nr','pending','no_routes'}<=set(x[1] for x in steps))
+        old=[{'sqm':'active'},{'sqm':'bypass'}]
+        ui.recover_tests(old,lambda _:gap)
+        self.assertNotIn('radio',old[0])
+        ui.recover_tests(old,lambda _:self.t+120)
+        self.assertEqual(old[0]['radio']['profile'],'multi')
+        self.assertNotIn('radio',old[1])
+        new=[{'sqm':'active'}]
+        ui.recover_tests(new,lambda _:self.t+30)
+        self.assertNotIn('radio',new[0])
+
+    def test_missing_rx_not_inferred(self):
+        with ui.sqlite3.connect(self.root/'data.db') as db:
+            for i in range(10):
+                ui.save_detail(db,(self.t+i,1,'sync',1,self.t,'b7',4,630000,42,None,-86,None,-86,-86))
+            result=ui.receivers(db,self.t,self.t+10)[0]
+            self.assertEqual(result['weak'],[])
+            self.assertEqual(result['complete'],0)
+            self.assertIsNone(result['rx'][1])
+            self.assertIsNone(result['layers'])
+
     def test_outage_and_missing_samples(self):
         for i,up in enumerate([1,0,0,1,None,0,1,0,0,None,1]):
             self.add(self.t+i*30,up)

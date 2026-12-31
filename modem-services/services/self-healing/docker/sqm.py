@@ -8,6 +8,8 @@ from pathlib import Path
 
 clock = time.monotonic
 ipc = Path('/run/pi-sqm/control')
+# Up to 30 compact manual measurements in one local message.
+CONTROL_LIMIT = 4096
 setting = Path('/var/lib/self-healing/sqm-enabled')
 beat = Path('/tmp/self-healing/sqm-beat')
 ifb = 'ifbpi5g'
@@ -421,14 +423,51 @@ class Manager:
         self.state={'mode':mode}
         self.wake.set()
 
+    def band_hold(self,q,now):
+        state=q.get('adaptive') or {}
+        if not self.degrade:return 'observe'
+        if self.state.get('mode')!='active':return 'sqm'
+        if not q['storage'] or state.get('phase')=='invalid':return 'storage'
+        if self.state.get('verified_call') is True:return 'phone'
+        if self.remote:return 'relay' if q.get('remote_reason')=='relay' else 'interactive'
+        if (self.remote is not False or self.state.get('verified_call') is not False
+                or not self.trace or not 0<=now-self.trace[-1][0]<=12
+                or not 0<=now-q['observed']<=300):return 'stale'
+        if q.get('ddns')!='sync':return 'ddns'
+        if q.get('session',{}).get('busy') is not False:return 'busy'
+        if not q['quiet']:return 'traffic'
+        if state.get('phase','idle')!='idle':return 'check'
+        if now-q['changed']<900 or now-state.get('at',0)<3600:return 'cooldown'
+        if state.get('moves_today',0)>=2:return 'budget'
+        if q['comparison'].get('suggested'):return 'check'
+        if len(q['comparison']['profiles'])<2:
+            return 'daily' if state.get('next_test',0)>now else 'history'
+        return 'gain'
+
     def control(self,op):
         if op.startswith('radio '):
             _,stamp,snr,busy,gap=op.split()
             self.quality.delivery.radio(int(time.time()),int(stamp),None if snr=='-' else float(snr),int(busy),int(gap))
             return {'ok':True}
+        if op.startswith('learn '):
+            # One bounded snapshot from the local panel, with no server or device IDs.
+            rows=json.loads(op[6:])
+            if not isinstance(rows,list) or len(rows)>30:
+                raise ValueError()
+            samples=[]
+            now=int(time.time())
+            for profile,t,dl,ul,rtt in rows:
+                if (profile not in ('b3','b7','multi') or type(t)!=int or not 0<=now-t<=604800
+                        or not all(type(v) in (float,int) and 0<v<1000000 for v in (dl,ul,rtt))):
+                    raise ValueError()
+                samples.append(dict(profile=profile,t=t,rate=dl,upload=ul,rtt=rtt))
+            self.quality.manual=samples
+            return {'ok':True}
         if op=='quality':
             now=int(time.time())
             data=self.quality.report(now,clock())
+            data['trials']=os.getenv('SQM_TRIALS','off')
+            data['hold']=self.band_hold(data,now)
             return dict(data,ok=True,active=self.state.get('mode')=='active',remote=self.remote,
                         call=self.state.get("verified_call"),age=now-self.trace[-1][0] if self.trace else None,enabled=bool(self.degrade))
         if op=='status':pass
@@ -574,7 +613,7 @@ class Manager:
     async def run(self):
         cleanup(self.dev)
         ipc.unlink(missing_ok=True)
-        srv=await asyncio.start_unix_server(self.client,path=str(ipc),limit=128)
+        srv=await asyncio.start_unix_server(self.client,path=str(ipc),limit=CONTROL_LIMIT)
         os.chmod(ipc,0o600)
         loop=asyncio.get_running_loop()
         task=asyncio.current_task()

@@ -1,0 +1,78 @@
+"""Passive measurements, synthetic calls and loopback counters only."""
+import asyncio
+import os
+import time
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'docker'))
+import line_quality as quality
+import sqm
+
+
+class Relay(unittest.TestCase):
+    def setUp(self):
+        quality._relay.clear()
+        self.addCleanup(quality._relay.clear)
+
+    def poll(self,t,tx,rx,local='127.0.0.1:41234',peer='127.0.0.1:18084',sk='ace'):
+        row=f'0 0 {local} {peer} ino:3 sk:{sk} bytes_sent:{tx} bytes_received:{rx}'
+        return quality.relay_activity(row,t)
+
+    @patch.dict(os.environ,{'SQM_RELAY_PORT':'18084','SQM_SSH_PORT':'2222'})
+    def test_idle_heartbeat_and_real_activity(self):
+        for t in range(0,101,5):
+            n=t//25
+            self.assertEqual(self.poll(t,30*n,26*n),'relay' if t<90 else 'keepalive')
+        self.assertEqual(self.poll(105,121,104),'relay')
+        self.assertEqual(self.poll(110,121,104,sk='eee'),'relay')
+        self.assertEqual(self.poll(115,121,104,peer='127.0.0.1:2222'),'interactive')
+        self.assertEqual(self.poll(120,121,104,local='198.51.100.2:30000'),'interactive')
+        self.assertEqual(self.poll(125,121,104,peer='[::1]:5900'),'interactive')
+
+    def test_lost_visibility(self):
+        with patch.object(quality.subprocess,'run') as command:
+            command.return_value.stdout=b'0 0 127.0.0.1:33333 127.0.0.1:18084 ino:42'
+            self.assertIsNone(quality.interactive())
+            command.return_value.stdout=b''
+            self.assertFalse(quality.interactive())
+        for t in range(0,101,5):
+            self.poll(t,55,80)
+        self.assertEqual(self.poll(117,55,80),'relay')
+        self.assertEqual(self.poll(120,0,0),'relay')
+
+    def test_manual_message_limit(self):
+        async def send():
+            from unittest.mock import Mock, AsyncMock
+            mgr=sqm.Manager()
+            reader=asyncio.StreamReader(limit=sqm.CONTROL_LIMIT)
+            writer=Mock(drain=AsyncMock())
+            rows=[['multi',int(time.time())-i,144.07,42.85,105.25] for i in range(30)]
+            reader.feed_data(('learn '+sqm.json.dumps(rows)+'\n').encode())
+            await mgr.client(reader,writer)
+            self.assertTrue(sqm.json.loads(writer.write.call_args.args[0])['ok'])
+            self.assertEqual(len(mgr.quality.manual),30)
+            with self.assertRaises(ValueError):
+                mgr.control('learn '+sqm.json.dumps(rows+rows[:1]))
+        asyncio.run(send())
+
+    def test_manual_snapshot_and_priority(self):
+        now=int(time.time())
+        mgr=sqm.Manager()
+        mgr.degrade=True
+        mgr.quality.preferred='adaptive'
+        mgr.quality.profile='b7'
+        rows=[[p,now-i*86400,d,40,130] for p,d in [('b7',50),('b3',150)] for i in [1,2]]
+        self.assertTrue(mgr.control('learn '+sqm.json.dumps(rows))['ok'])
+        d=mgr.control('quality')
+        self.assertEqual(d['comparison']['suggested'],'b3')
+        self.assertEqual(d['manual_count'],4)
+        self.assertNotIn('server',d)
+        with self.assertRaises(ValueError):mgr.control('learn [["other",1,2,3,4]]')
+        self.assertEqual(len(mgr.quality.manual),4)
+        mgr.state.update(mode='active',verified_call=True)
+        self.assertEqual(mgr.control('quality')['hold'],'phone')
+        mgr.state['verified_call']=False
+        mgr.remote=False
+        self.assertEqual(mgr.control('quality')['hold'],'stale')

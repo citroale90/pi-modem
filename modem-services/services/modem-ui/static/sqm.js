@@ -8,7 +8,7 @@
   const free=on&&d.rates?.[0]===null;
   const text=(key,v)=>$('#sqm'+key).textContent=v;
   const names={active:'attivo',off:'disattivato',waiting:'in attesa della rete',bypass:'in pausa per la prova',error:'ripristino in corso',unavailable:'non disponibile'};
-  text('Label','CAKE · '+(names[d.mode]||'non disponibile')+(d.iface?' · '+d.iface:'')+(d.call?' · chiamata in corso':''));
+  text('Label','CAKE · '+(names[d.mode]||'non disponibile')+(on&&d.down_mode==='autorate'?' · Download dinamico':'')+(d.iface?' · '+d.iface:'')+(d.call?' · chiamata in corso':''));
   btn.setAttribute('aria-checked',String(!!d.enabled));
   btn.disabled=!PDM.actions||!d.ok||!d.master||busy;
   btn.textContent=!d.ok?'Non disponibile':!d.master?'Disabilitato da .env':d.enabled?'Disattiva CAKE':'Attiva CAKE';
@@ -111,8 +111,17 @@
    observe:'Verifica delle prestazioni',kept:'Vantaggio confermato',revert:'Ritorno al profilo precedente',
    restored:'Profilo precedente ripristinato',incomplete:'Misura incompleta',sampled:'Misura acquisita',
    external:'Cambio osservato'};
-  const hold=!q.enabled?'Solo monitoraggio':state.phase==='invalid'?'Storico non disponibile':
-   q.call?'Chiamata in corso':q.remote?'Sessione interattiva':'';
+  const reasons={observe:'Solo monitoraggio',sqm:'SQM non attivo',storage:'Storico non disponibile',
+   phone:'Chiamata in corso',interactive:'Sessione interattiva',relay:'Verifica del traffico relay',
+   stale:'Misure non aggiornate',ddns:'DDNS non sincronizzato',busy:'Operazione in corso',
+   traffic:'Attesa di 30 secondi a linea libera',check:'Verifica delle condizioni radio',
+   cooldown:'Attesa di stabilizzazione',budget:'Limite giornaliero dei cambi',daily:'Prova giornaliera già prenotata',
+   history:'Storico insufficiente',gain:'Vantaggio insufficiente'};
+  const hold=reasons[q.hold]||(!q.enabled?'Solo monitoraggio':q.call?'Chiamata in corso':q.remote?'Sessione interattiva':'');
+  label('bandPolicy',[( {pair:'Prova a coppie',active:'Solo profilo attivo',off:'Solo storico'} )[q.trials],
+   q.manual_count!=null?'Test manuali validi · '+q.manual_count:'',
+   q.remote_reason==='keepalive'?'Relay inattivo':'',
+   state.next_test&&q.trials!=='off'?'Prossima prova possibile · '+tick(state.next_test):''].filter(Boolean).join(' · '));
   const why=notes[state.why]||(Object.keys(c.profiles||{}).length<2?'Raccolta dei dati':'Profilo mantenuto');
   label('bandReason',[why,state.at?tick(state.at):'',hold].filter(Boolean).join(' · '));
   const pair=[state.previous,state.target].filter(p=>names[p]&&Number.isFinite(state.points?.[p]));

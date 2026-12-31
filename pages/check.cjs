@@ -84,6 +84,8 @@ async function main() {
             await page.locator('#bandChoice').filter({hasText:'Adaptive band selection'}).waitFor();
             assert.equal(await page.locator('#bandScores .q-hour').count(),3);
             assert.match(await page.locator('#bandReason').innerText(),/Improvement confirmed/);
+            assert.match(await page.locator('#bandPolicy').textContent(),/Paired test/);
+            await page.waitForFunction(()=>document.querySelector('#testCells').textContent.includes('NR-ARFCN'));
             assert.match(await page.locator('#bandPair').innerText(),/B7 .*B1 .*B3 .*B7/);
             for(const summary of await page.locator('#sessionPanel summary').all()){
               await summary.click();
@@ -153,6 +155,9 @@ async function main() {
       await page.locator('details:has(#relRadio) summary').click();
       await page.locator('#relDuo').filter({hasText:'Last CrowdSec delivery'}).waitFor();
       assert.match(await page.locator('#relDuo').innerText(),/ClamAV scan[\s\S]*ntfy permissions/);
+      assert.equal(await page.locator('#relRx .rx-weak').count(),1);
+      assert.match(await page.locator('#relRx').textContent(),/Persistently weak signal/);
+      assert.match(await page.locator('#relEvents').textContent(),/Caddy routes verified/);
       const radio=page.locator('#relRadio');
       assert.match(await radio.innerText(),/RSRQ[\s\S]*WAN latency[\s\S]*Call under load · 6\s+37 ms/);
       assert.doesNotMatch(await radio.innerText(),/67 ms|misure|chiamat/i);

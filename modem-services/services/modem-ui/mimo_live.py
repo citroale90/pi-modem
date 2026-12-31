@@ -162,6 +162,29 @@ class Live:
                     cooldown=max(0,round(self.cool-t)),
                     sample=self.sample,total=self.total,now=time.time())
 
+    async def passive_rx(self,snap):
+        # Share QMI and its cache with the live view. No new diagnostic session.
+        st=snap.get('status') or {}
+        now=time.time()
+        identity=monitor.mobile.radio_target(snap)
+        port=st.get('primary_port') or ''
+        if (st.get('state')!='connected' or not monitor.mobile.port_available(identity)
+                or snap.get('action') or (snap.get('monitor') or {}).get('call_busy') is not False
+                or not 0<=now-(snap.get('ts') or 0)<15 or reserved(now)
+                or not re.fullmatch('cdc-wdm[0-9]{1,4}',port)):
+            return None
+        if identity==self.identity and 0<=now-self.rx_at<3:
+            return self.rx
+        if self.lock.locked():
+            return None
+        async with self.lock:
+            data=branches(await monitor.read('qmicli','-p','-d','/dev/'+port,'--nas-get-tx-rx-info=5gnr'))
+            if not monitor.mobile.port_available(identity) or time.time()-now>6:
+                return None
+            if identity==self.identity:
+                self.rx,self.rx_at=data,time.time()
+            return data
+
     async def current(self,snap,base,viewer=None,blocked=False):
         st=snap.get('status') or {}
         port=st.get('primary_port') or ''

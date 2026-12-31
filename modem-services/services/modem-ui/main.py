@@ -191,7 +191,8 @@ def feed_session(snap):
     signal = snr if reliability.num(snr,-40,60) is not None else '-'
     gap = int(links['gaps'][0][1]) if links.get('gaps') else 0
     op = f"radio {int(snap['ts'])} {signal} {int(bool(busy))} {gap}"
-    _radio_feed = asyncio.create_task(sqm_client.request(op))
+    speedtest_source.observe_radio(snap)
+    _radio_feed = asyncio.create_task(speedtest_source.heartbeat(op))
 
 
 async def _poll_and_push():
@@ -213,7 +214,8 @@ async def _poll_and_push():
             except Exception:
                 log.exception('Monitoraggio radio temporaneamente non disponibile')
             snap["speed_running"] = speedtest_source.status().get("running") is True
-            if live: reliability.tick(snap.get('point'),live_radio.sample,snap)
+            if live: reliability.tick(snap.get('point'),live_radio.sample,snap,
+                    live_radio.passive_rx if enable_mimo and not manual_lock.locked() and not service.action_in_progress else None)
             if enable_sqm:
                 feed_session(snap)
             payload = {"type": "modem", "data": snap}

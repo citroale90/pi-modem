@@ -91,6 +91,7 @@
  </div>
  <section id="bandChoice" class="rl-box" hidden>
   <div class="rl-line"><h3>Scelta adattiva delle bande</h3><span class="hint">7 giorni · stessa ora locale</span></div>
+  <div class="band-policy hint" id="bandPolicy"></div>
   <div id="bandScores"></div>
   <div class="rl-line"><strong id="bandReason"></strong><span class="hint" id="bandPair"></span></div>
   <span class="hint">Punteggio su 100 · 55% download · 30% upload · 15% latenza sotto carico. Servono due giorni confrontabili e un vantaggio superiore al 15% per la scelta storica.</span>
@@ -197,6 +198,7 @@
   </div>
   <div class="test-ping"><div>Ping<b id="speedPing">—</b></div><div>Jitter<b id="speedJitter">—</b></div><div>Perdita<b id="speedLoss">—</b></div></div>
   <div id="speedMeta"></div>
+  <details id="testRadio" class="test-radio" hidden><summary>Contesto radio dei test</summary><div id="testCells"></div></details>
   <small id="speedCost">La prova usa dati della SIM e può rallentare la linea.</small>
  </div>
 </div>
@@ -335,6 +337,7 @@
    <article class="rel-card"><h3>Watchdog Duo e servizi</h3><div id="relDuo"></div></article>
   </div>
   <details class="rel-card" open><summary>Registro eventi <span id="relTotal"></span></summary><div id="relEvents"></div></details>
+  <details class="rel-card"><summary>Ricevitori sotto carico</summary><div id="relRx"></div></details>
   <details class="rel-card"><summary>Radio e latenza</summary><div id="relRadio"></div></details>
  </div>
 </div>

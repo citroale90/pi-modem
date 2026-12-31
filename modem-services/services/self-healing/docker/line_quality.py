@@ -1,7 +1,7 @@
 """Statistiche passive SQM. Nessun indirizzo o contenuto dei flussi su disco."""
 from collections import deque
 from pathlib import Path
-import json, math, os, time, statistics, subprocess
+import json, math, os, time, statistics, subprocess, re, ipaddress
 
 ROOT=Path('/var/lib/self-healing')
 PROFILES=('auto','b3','multi','b7','other')
@@ -21,15 +21,60 @@ def session_filter():
     return '( '+' or '.join(f'{side} = :{port}' for port in sorted(ports)
                              for side in ('sport','dport'))+' )'
 
+# Only loopback traffic on the dedicated relay port can be a keepalive.
+# Track kernel socket cookies and byte counters in RAM, never peer addresses.
+_relay = {}
+_remote_reason = 'unknown'
+
+
+def relay_activity(lines, now):
+    relay = int(os.getenv('SQM_RELAY_PORT', 18084))
+    current = {}
+    busy = None
+    for line in lines.splitlines():
+        # ss -HntiOe state established omits the state column.
+        local, peer = line.split()[2:4]
+        endpoints = [entry.rsplit(':', 1) for entry in (local, peer)]
+        ports = {int(port) for _, port in endpoints}
+        if (relay not in ports or ports & {22, 5900, 8443, int(os.getenv('SQM_SSH_PORT',22))}
+                or not all(ipaddress.ip_address(a.strip('[]')).is_loopback for a, _ in endpoints)):
+            busy = 'interactive'
+            continue
+        stats = dict(re.findall(r'\b(sk|bytes_sent|bytes_received):([a-fA-F0-9]+)\b', line))
+        key = stats['sk']
+        tx, rx = int(stats['bytes_sent']), int(stats['bytes_received'])
+        if key in current or not int(key,16):
+            raise ValueError()
+        previous = _relay.get(key)
+        since = last = now
+        if previous and 0 <= now-previous[0] <= 12:
+            _, oldtx, oldrx, since, last = previous
+            delta = tx-oldtx, rx-oldrx
+            if delta != (0,0):
+                # Require the small bidirectional heartbeat, well separated.
+                if delta not in ((30,26),(26,30)) or now-last < 15:
+                    since = now
+                last = now
+        current[key] = (now, tx, rx, since, last)
+        if now-since < 90:
+            busy = busy or 'relay'
+    _relay.clear()
+    _relay.update(current)
+    return busy or ('keepalive' if current else 'clear')
+
+
 def interactive():
-    # Caddy parla col relay su loopback. Non trattare ogni HTTPS come NetBird.
-    # Per il cambio radio proteggere anche una sessione aperta ma inattiva.
+    global _remote_reason
     try:
-        p=subprocess.run(['ss','-Htn','state','established',session_filter()],
-            capture_output=True,timeout=.7)
-        if p.returncode==0:return bool(p.stdout.strip())
-    except (OSError,ValueError,subprocess.TimeoutExpired):pass
-    return None
+        p = subprocess.run(['ss','-HintOe','state','established',session_filter()],
+                           capture_output=True,timeout=.7,check=True)
+        _remote_reason = relay_activity(p.stdout.decode(),time.monotonic())
+        return _remote_reason in ('interactive','relay')
+    except (OSError,ValueError,KeyError,subprocess.SubprocessError):
+        _relay.clear()
+        _remote_reason = 'unknown'
+        return None
+
 
 def p95(values):
     return round(sorted(values)[math.ceil(len(values)*.95)-1],1) if values else None
@@ -174,6 +219,11 @@ def decision_view(root):
                      if p in BANDS and type(v) in (float,int) and 0<=v<=100} if isinstance(state.get('points'),dict) else {}
     if type(state.get('at')) is int:
         out['at'] = state['at']
+    now=int(time.time())
+    if type(state.get('tested')) is int and now<state['tested']+86400:
+        out['next_test']=state['tested']+86400
+    if isinstance(state.get('moves'),list):
+        out['moves_today']=sum(type(t) is int and 0<=now-t<86400 for t in state['moves'])
     return out
 
 
@@ -185,6 +235,7 @@ class Quality:
         self.last_save=0
         self.invalid=False
         self.profile='other'
+        self.manual = []
         self.preferred='off'
         self.reason=None
         self.ddns='unknown'
@@ -244,7 +295,7 @@ class Quality:
     def compare(self,now):
         if self.preferred == 'adaptive':
             tests = decision(self.root).get('samples')
-            return adaptive_history(self.rows,now,self.profile,tests if isinstance(tests,list) else ())
+            return adaptive_history(self.rows,now,self.profile,(tests if isinstance(tests,list) else []) + self.manual)
         # Only complete hours in the same local time slot. Compare independent
         # days, excluding partially imported data and low-traffic windows.
         group={}
@@ -356,7 +407,7 @@ class Quality:
     def report(self,now,mono):
         items=sorted(self.rows.values(),key=lambda x:x['t'],reverse=True)
         view = decision_view(self.root) if self.preferred == 'adaptive' else None
-        return dict(adaptive=view,recent=self.recent(now) if view else None,session=self.delivery.report(now),profile=self.profile,preferred=self.preferred,observed=self.stamp,reason=self.reason,changed=self.at,
+        return dict(adaptive=view,manual_count=len(self.manual),remote_reason=_remote_reason,recent=self.recent(now) if view else None,session=self.delivery.report(now),profile=self.profile,preferred=self.preferred,observed=self.stamp,reason=self.reason,changed=self.at,
                     comparison=self.compare(now),ddns=self.ddns,slow=self.suspect,storage=not self.invalid,learned=self.baseline(now),
                     quiet=bool(self.free_since and mono-self.free_since>=30),
                     history=[hour_summary(x) for x in items if 0<=now-x['t']<86400][:32])
