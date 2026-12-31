@@ -18,10 +18,38 @@ WATCHDOG_TIMES = r"""
 f=/var/log/watchdog/watchdog.log
 [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || exit 1
 tail -c 131072 "$f" | awk '/^\[.*\] \[watchdog\] \[INFO\] IP pubblico cambiato: / {print substr($0,1,21)}' | tail -n 50
+log=/var/log/self-healing/healing.log
+if [ -f "$log" ] && [ -r "$log" ] && [ ! -L "$log" ]; then
+    tail -c 131072 "$log" | awk '
+      /\[5G\] Avvio [A-Za-z0-9_-]+ sul solo modulo cellulare$/ {print substr($0,1,21),"modem"}
+      /\[5G-Pi\] ModemManager non risponde, unico tentativo di riavvio del servizio$/ {print substr($0,1,21),"modem"}
+      /\[L3\] Docker KO confermato: restart daemon via namespace host$/ {print substr($0,1,21),"runtime"}
+      /\[L4\].*REBOOT HOST in esecuzione$/ {print substr($0,1,21),"host"}
+    ' | tail -n 50
+fi
 echo done
 """
 ROW = re.compile(r'^(Deleted\s+)?\d+:\s+([^\s@]+)(?:@\S+)?\s+inet\s+([0-9.]+)/\d+\s+.*?\bscope global\b')
+LINK = re.compile(r'^(\d+):\s+([^\s@]+)(?:@\S+)?:\s+<([^>]*)>')
 LIMIT = 50
+
+
+def lan_port(wwan):
+    ports = os.getenv('NETWORK_INTERFACES','').split(',')
+    for port in [os.getenv('PDM_LAN',''), *ports]:
+        if not re.fullmatch(r'[\w.-]{1,15}',port) or port in (wwan,'lo','.','..'):
+            continue
+        bridge = Path('/sys/class/net')/port/'brif'
+        if bridge.is_dir():
+            try:
+                members = list(bridge.iterdir())
+            except OSError:
+                continue
+            if len(members)!=1:
+                continue
+            return members[0].name
+        return port
+
 
 
 def valid(t):
@@ -33,6 +61,9 @@ class LinkEvents:
         self.path = Path(path)
         self.interface = interface or os.getenv('WWAN_INTERFACE', 'wwan0')
         self.changes, self.gaps = [], []
+        self.lan = lan_port(self.interface)
+        self.lan_up = self.lan_pending = None
+        self.ethernet, self.repairs = [], []
         self.ready = self.watch_ok = False
         self.saved = True
         self.addresses = set()
@@ -42,6 +73,9 @@ class LinkEvents:
             raw = json.loads(self.path.read_text())
             self.changes = sorted({t for t in raw['changes'] if valid(t)}, reverse=True)[:LIMIT]
             self.gaps = [[a,b] for a,b in raw['gaps'] if valid(a) and valid(b) and a <= b][:LIMIT]
+            self.ethernet = [[a,b] for a,b in raw.get('ethernet',[]) if valid(a) and valid(b) and a<b][:256]
+            self.repairs = [dict(t=e['t'],service=e['service']) for e in raw.get('repairs',[])
+                            if isinstance(e,dict) and valid(e.get('t')) and e.get('service') in ('modem','runtime','host')][:LIMIT]
         except FileNotFoundError:
             pass
         except (KeyError, OSError, TypeError, ValueError):
@@ -53,7 +87,7 @@ class LinkEvents:
         try:
             with tempfile.NamedTemporaryFile(mode='w', dir=self.path.parent, delete=False) as out:
                 tmp = out.name
-                json.dump(dict(changes=self.changes, gaps=self.gaps), out, allow_nan=False)
+                json.dump(dict(changes=self.changes, gaps=self.gaps, ethernet=self.ethernet, repairs=self.repairs), out, allow_nan=False)
             os.replace(tmp, self.path)
             self.saved = True
         except (OSError, ValueError):
@@ -67,10 +101,19 @@ class LinkEvents:
         lines = output.strip().splitlines()
         if not lines or lines[-1] != 'done':
             raise ValueError('incomplete')
-        times = {_parse_log_ts(s) for s in lines[:-1]}
+        times = set()
+        actions = {(e['t'],e['service']) for e in self.repairs}
+        for line in lines[:-1]:
+            stamp = _parse_log_ts(line[:21])
+            key = line[21:].strip()
+            if key in ('modem','runtime','host') and valid(stamp):
+                actions.add((stamp,key))
+            elif not key:
+                times.add(stamp)
+        repairs = [dict(t=t,service=k) for t,k in sorted(actions,reverse=True)[:LIMIT]]
         recent = sorted(set(self.changes) | {t for t in times if valid(t)}, reverse=True)[:LIMIT]
-        if recent != self.changes:
-            self.changes = recent
+        if recent != self.changes or repairs != self.repairs:
+            self.changes, self.repairs = recent, repairs
             self.save()
 
     async def watchdog(self):
@@ -86,6 +129,20 @@ class LinkEvents:
             await asyncio.sleep(60)
 
     def event(self, line, now):
+        # Reuse the same netlink listener. Ignore virtual ports and initial carrier state.
+        line = re.sub(r'^\[(?:LINK|ADDR)\]\s*','',line)
+        link = LINK.match(line)
+        if link and link[2]==self.lan:
+            up = 'LOWER_UP' in link[3].split(',')
+            if self.lan_up and not up:
+                self.lan_pending = now
+            elif up and self.lan_pending is not None:
+                if now>self.lan_pending:
+                    self.ethernet = [[self.lan_pending,now], *self.ethernet[:255]]
+                    self.save()
+                self.lan_pending = None
+            self.lan_up = up
+            return
         match = ROW.match(line)
         if not match or match[2] != self.interface:
             return
@@ -103,20 +160,24 @@ class LinkEvents:
             self.addresses.add(addr)
 
     async def listen(self):
-        # iproute2 subscribes to address events only. No link configuration commands.
+        # Passive subscription only. Seed address and carrier state after subscribing.
         while True:
             proc = seed = None
             self.pending = None
             self.addresses.clear()
+            self.lan_pending = self.lan_up = None
             try:
                 proc = await asyncio.create_subprocess_exec(
-                    'stdbuf','-oL','ip','-o','-4','monitor','address',
+                    'stdbuf','-oL','ip','-o','monitor','address','link',
                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
                 seed = await asyncio.create_subprocess_exec(
                     'ip','-o','-4','address','show',stdout=asyncio.subprocess.PIPE)
                 out, _ = await asyncio.wait_for(seed.communicate(), 5)
                 if seed.returncode:
                     raise OSError('seed')
+                if self.lan:
+                    with contextlib.suppress(OSError):
+                        self.lan_up = (Path('/sys/class/net')/self.lan/'carrier').read_text().strip()=='1'
                 self.since = time.time()
                 for line in out.decode(errors='replace').splitlines():
                     self.event(line, self.since)
@@ -140,5 +201,5 @@ class LinkEvents:
 
     def snapshot(self):
         return dict(active=self.ready, since=self.since, ipv4=bool(self.addresses) if self.ready else None,
-                    pending=self.pending, gaps=self.gaps[:10], changes=self.changes[:10],
+                    pending=self.pending, lan_pending=self.lan_pending, gaps=self.gaps[:10], changes=self.changes[:10],
                     watchdog=self.watch_ok, saved=self.saved)

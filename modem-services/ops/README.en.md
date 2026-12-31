@@ -4,8 +4,11 @@
 
 Open Reliability in the management dashboard or in Android 1.9.2 settings. Screenshots use synthetic fixtures. The API accepts a GET request to `/api/reliability?days=1` with 1, 7 or 30 days.
 
-- Each of the 24 bars represents an equal part of the window. Green means every valid sample received at least one reply. Amber means both probes failed in at least one sample. Grey indicates missing measurements.
-- Availability is the fraction of valid samples with replies. Coverage estimates how much of the period was observed at a nominal 30-second interval. Two consecutive failures confirm an outage. Mean recovery time includes only completed incidents without missing observations. Samples expire after 30 days. The timeline shows up to 32 recent events.
+- The 24 equal bars show observed connectivity in green, at least one WAN interruption in amber and no observations in grey.
+- Availability is online time divided by observed time. Each positive observation covers up to 30 seconds or until the next sample. An isolated failed probe or a missing measurement stays unknown. Two consecutive failures confirm an outage. Mobile disconnects and loss of IPv4 still count when CAKE is waiting.
+- Overlapping reports count once. IPv4 timestamps take precedence over mobile polling, then WAN probes. Mean time to recovery includes only verified outages that start and finish within the period. Availability uses the portion within the window. Check coverage alongside availability, especially when older events predate the samples.
+- An IP change within 60 seconds of recovery is attached to the event. Standalone changes, Ethernet drops, updates and self-healing actions are separate from WAN downtime. Restart requests with no confirmed outcome remain unverified.
+- The web view reads up to 256 entries from `timeline`. The `events` field keeps the latest 32 compatible entries for Android 1.9.2. SQLite samples expire after 30 days. Local history retains up to 50 intervals per mobile source and 256 Ethernet drops.
 - The collector reads boot current, CPU frequencies, temperature, firmware flags and optional local power samples. A coincident traffic peak alone cannot establish electrical causation. Radio averages use download traffic above or equal to 10 Mbps. Profiles describe permitted bands. MIMO values are collected only while the existing diagnostic reader is active.
 
 ## Optional sources
@@ -181,3 +184,15 @@ python3 -IB ops/restore_check.py "${EXPORT:?}" \
 This runs SQLite `integrity_check` on temporary copies, checks for tables and rejects non-standalone databases, files over 512 MiB or databases older than 192 hours. Adjust age with `--max-age-hours`. Repeat `--require` for essential files such as a backed-up socket policy. Full system recovery and PostgreSQL restores need separate tests.
 
 For optional weekly checks install the script in `/usr/local/lib/pi-modem/`, both `restore-check.*` units in `/etc/systemd/system/` and set `EXPORT=/mnt/backup/modem-services` in `/etc/pi-modem-restore.conf`. Use a path readable by the dynamic user. Keep backups private and use a dedicated group in `SupplementaryGroups` if needed. Run `systemctl daemon-reload` and `systemctl start restore-check.service` before `systemctl enable --now restore-check.timer`. Transfer only the report at `/var/lib/pi-modem-restore/restore.json` through your existing secure channel to `local/observe/restore.json` on the modem with read access for the panel. Reports expire after 31 days. To pause, run `systemctl disable --now restore-check.timer`.
+
+## Recover existing history
+
+The dashboard reads the modem’s local records automatically. To import paired carrier loss and return messages from `kern.log*` and L2 restart requests from `logs/healing.log*`, run once on the host from `modem-services`. Replace `eth0` with the physical port towards the router. Use read access to the logs and the supervisor’s time zone. Back up any previous import before repeating. The file contains only timestamps, categories and outcomes from the past 30 days.
+
+```bash
+umask 077
+mkdir -p local/observe
+tmp=$(mktemp local/observe/events.XXXXXXXX)
+python3 -IB ops/import_events.py --lan eth0 > "$tmp" &&
+    mv "$tmp" local/observe/reliability-history.json
+```

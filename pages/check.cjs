@@ -140,6 +140,12 @@ async function main() {
       await page.selectOption('#sourceCountry','DE');
       await page.waitForFunction(()=>document.querySelectorAll('#sourceDirectoryRows [data-security-source]').length===1);
       await view('reliability');
+      await page.locator('#relEvents').filter({hasText:'Mobile disconnection'}).waitFor();
+      assert.equal(await page.locator('#relCount').innerText(),'2');
+      assert.equal(await page.locator('#relMttr').innerText(),'1 min 7 s');
+      assert.equal(await page.locator('#relEvents .rel-entry').count(),5);
+      assert.match(await page.locator('#relEvents').innerText(),/Public IP change[\s\S]*Ethernet link[\s\S]*2 min 11 s/);
+      assert.match(await page.locator('#relCaption').innerText(),/WAN downtime · 2 min 13 s/);
       await page.locator('details:has(#relRadio) summary').click();
       await page.locator('#relDuo').filter({hasText:'Last CrowdSec delivery'}).waitFor();
       assert.match(await page.locator('#relDuo').innerText(),/ClamAV scan[\s\S]*ntfy permissions/);
@@ -147,7 +153,7 @@ async function main() {
       assert.match(await radio.innerText(),/RSRQ[\s\S]*WAN latency[\s\S]*Call under load · 6\s+37 ms/);
       assert.doesNotMatch(await radio.innerText(),/67 ms|misure|chiamat/i);
       await page.click('[data-days="7"]');
-      await page.waitForFunction(()=>document.querySelector('#relCount').textContent==='7');
+      await page.waitForFunction(()=>document.querySelector('#relCount').textContent==='8');
       assert.match(await radio.innerText(),/Call under load · 42\s+37 ms \/ 67 ms/);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
       await view('diagnostics');
@@ -204,7 +210,10 @@ async function main() {
         if(tab==='reliability'){
           await page.locator('details:has(#relRadio) summary').click();
           await page.locator('#relDuo').filter({hasText:'Ultima scansione riuscita'}).waitFor();
+          await page.locator('#relEvents').filter({hasText:'Disconnessione mobile'}).waitFor();
           await page.click('[data-days="30"]');
+          await page.waitForFunction(()=>document.querySelector('#relCount').textContent==='31');
+          assert.equal(await page.locator('#relEvents .rel-entry').count(),34);
           await radio.filter({hasText:'Chiamata sotto carico · 180'}).waitFor();
         }
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),'it '+tab);

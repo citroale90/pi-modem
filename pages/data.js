@@ -45,7 +45,8 @@ function createDemo(start, fixtures) {
     alert_activity:{sources,bursts:[{scenario:scenarios[0],count:12,source_count:3,start:start-120}]},
     recent_alerts:sources.map(r=>({value:r.ip,source_ip:r.ip,created_at:stamp(r.last),as:r.organization,as_number:r.as_number,country:r.country,decisions:1,scenario:r.scenario}))};
   let speedStart=0, bypass=false, cake=true, reconnect=0;
-  const gaps=[[start-4360,start-4315],[start-8350,start-8348]];
+  const gaps=[[start-4360,start-4229],[start-8350,start-8348],
+    ...Array.from({length:29},(_,i)=>[start-4360-(i+1)*86400,start-4315-(i+1)*86400])];
   function result(i,at,mode){
     const row={timestamp:stamp(at),download_mbps:round(325+wave(i*7)*22),upload_mbps:round(51+wave(i*4)*6),
       ping_ms:round(24+wave(i)*2),jitter_ms:2.1,packet_loss:0,download_latency_ms:48,upload_latency_ms:38,
@@ -80,8 +81,8 @@ function createDemo(start, fixtures) {
       monitor:{units:Object.fromEntries(['crowdsec','crowdsec-firewall-bouncer'].map(n=>[n,{health:'healthy',unit_configured:true,unit:'active'}])),
         measured:true,valid:true,phone:true,call_busy:busy,traffic:1.6,
         calls:[{end:start-3600,return:start-3590,before:true,peak:5.7}],events:[{start:start-3680,end:start-3590,peak:3.4}]},
-      outages:{saved:true,period:5,events:gaps.filter(([a,b])=>b-a>=10).map(([a,b])=>({state:'searching',start:a,end:b}))},
-      link_events:{active:true,ipv4:true,saved:true,watchdog:true,since:start-86400,gaps,changes:gaps.map(v=>v[1])},
+      outages:{saved:true,period:5,events:gaps.slice(0,11).filter(([a,b])=>b-a>=10).map(([a,b])=>({state:'searching',start:a,end:b}))},
+      link_events:{active:true,ipv4:true,saved:true,watchdog:true,since:start-30*86400,gaps:gaps.slice(0,10),changes:[start-1200,...gaps.slice(0,9).map(v=>v[1]+24)]},
       speed_running:speed().running};
   }
   function api(url,body={},method='GET'){
@@ -118,8 +119,20 @@ function createDemo(start, fixtures) {
       }
       case '/api/reliability':{
         const days=Number(q.get('days')||1);
-        return {days,now,last:now-10,coverage:99.1,availability:99.95,count:days,mttr:45,
-          bins:Array.from({length:24},(_,i)=>({n:100,up:i===16?99:100})),observed:now,
+        const width=days*3600,begin=now-24*width;
+        const outages=gaps.filter(([a])=>a>=begin).map(([t,end])=>({kind:'outage',t,end,change:end+24,
+          sources:end-t>=10?['ipv4','mobile']:['ipv4']}));
+        const down=outages.reduce((sum,e)=>sum+e.end-e.t,0);
+        const bins=Array.from({length:24},(_,i)=>{
+          const left=begin+i*width;
+          const lost=outages.reduce((sum,e)=>sum+Math.max(0,Math.min(e.end,left+width)-Math.max(e.t,left)),0);
+          return {n:width,up:width-lost};
+        });
+        const events=[...outages,{kind:'repair',service:'termix',result:'verified',t:start-2650}];
+        const timeline=[...events,{kind:'ethernet',t:start-3800,end:start-3796},
+          {kind:'change',t:start-1200}].sort((a,b)=>b.t-a.t);
+        return {days,now,last:now-10,coverage:100,availability:100*(1-down/(86400*days)),count:outages.length,
+          mttr:down/outages.length,down_seconds:down,completed:outages.length,bins,observed:now,
           power:{current:5000,temp:52,cores:[2400,2400,2400,2400],reset:0,flags:0},summary:{vmin:5.03,peak:64.2},
           duo:{age:8,router:'armed',modem:'armed'},checks:{hbbs:'ok',hbbr:'ok',termix:'ok',dns:'ok',scan:'ok',acl:'ok'},
           resources:{available:3910,swap_total:1024,swap_used:352,zram:112,swap_io:0,psi:0,oom:0,
@@ -129,7 +142,7 @@ function createDemo(start, fixtures) {
           latency:{idle:{n:1680*days,p50:22,p95:35},load:{n:77*days,p50:35,p95:59,slow:2*days},
             download:{n:42*days,p50:36,p95:64},upload:{n:30*days,p50:32,p95:50},both:{n:5*days,p50:39,p95:days===1?null:72},
             call:{n:23*days,p50:24,p95:39},call_load:{n:6*days,p50:37,p95:days===1?null:67}},
-          events:Array.from({length:days},(_,i)=>({kind:'outage',t:start-4360-i*86400,end:start-4315-i*86400})),
+          events,timeline,event_total:timeline.length,
           radio:[{profile:'b7',rtt:32.5,sinr:15,rsrp:-87,n:29*days,layers:3,rate:94},{profile:'multi',rtt:24,sinr:20,rsrp:-86,n:48*days,layers:4,rate:325}]};
       }
       case '/api/speedtest/start':if(!speedStart){speedStart=Date.now();bypass=q.get('raw')==='true';}return speed();

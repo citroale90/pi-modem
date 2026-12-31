@@ -323,7 +323,7 @@ def connection_reliability(days: int = 1):
     from fastapi.responses import JSONResponse
     if days not in (1, 7, 30):
         raise HTTPException(status_code=422, detail="Periodo non valido")
-    return JSONResponse(reliability.report(days), headers={"Cache-Control": "no-store"})
+    return JSONResponse(reliability.report(days,links=link_events.snapshot()), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/security/protection")

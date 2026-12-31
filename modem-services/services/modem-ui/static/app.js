@@ -1711,6 +1711,12 @@ function renderUnits(v){
 
 ;(()=>{
  const el=id=>document.getElementById(id);
+ const elapsed=seconds=>{
+  if(!Number.isFinite(seconds))return '—';
+  if(seconds>0&&seconds<1)return '< 1 s';
+  const n=Math.round(seconds);
+  return [n>=3600?Math.floor(n/3600)+' h':'',n>=60?Math.floor(n%3600/60)+' min':'',n%60+' s'].filter(Boolean).join(' ');
+ };
  const root=el('reliabilityPanel');
  if(!root)return;
  const labels={armed:'Armato',disabled:'Disabilitato',locked:'Blocco attivo',learning:'Apprendimento',
@@ -1733,8 +1739,8 @@ function renderUnits(v){
  function render(d){
   const pct=n=>n>99.99&&n<100?'>99,99%':n>0&&n<.01?'<0,01%':fmt(n,'%',2);
   el('relWan').textContent=pct(d.availability);
-  el('relCount').textContent=d.last?fmt(d.count):'—';
-  el('relMttr').textContent=duration(d.mttr);
+  el('relCount').textContent=(d.last||d.count)?fmt(d.count):'—';
+  el('relMttr').textContent=elapsed(d.mttr);
   el('relCoverage').textContent=pct(d.coverage);
   el('relStart').textContent=d.days===1?'24 ore fa':stamp(d.now-d.days*86400,false);
   const track=el('relTrack');
@@ -1743,8 +1749,11 @@ function renderUnits(v){
    bar.title=stamp(d.now-(24-i)*d.days*3600)+' · '+(b.n?pct(100*b.up/b.n):'Senza dati');
    return bar
   }));
-  track.setAttribute('aria-label',d.last?'Intervalli con perdite su 24 · '+d.bins.filter(b=>b.up<b.n).length:'Nessuna misura WAN');
-  el('relCaption').textContent=d.last?'Ultima misura '+stamp(d.last)+'. Disponibilità sui campioni validi. Due esiti negativi consecutivi confermano un’interruzione.':'In attesa delle sonde CAKE. I periodi senza misure restano esclusi.';
+  track.setAttribute('aria-label',(d.last||d.count)?'Intervalli con perdite su 24 · '+d.bins.filter(b=>b.up<b.n).length:'Nessuna misura WAN');
+  el('relCaption').textContent=(d.last||d.count)?
+    'Tempo WAN offline · '+elapsed(d.down_seconds)+' · Ripristini completi · '+(d.completed??'—')+
+    '. I periodi senza riscontri sono esclusi. Le cadute Ethernet sono conteggiate a parte.':
+    'Nessuna misura WAN';
   const power=el('relPower'),p=d.power,s=d.summary;
   power.replaceChildren();
   if(d.observed){
@@ -1781,14 +1790,44 @@ function renderUnits(v){
   if(audit.sent)row(duo,'Ultimo invio CrowdSec',stamp(audit.sent));
   if(audit.pending)row(duo,'In coda dal',stamp(audit.pending)+(audit.error?' · '+(audit.error==='transport_or_config'?'Connessione o configurazione':audit.error.replace('http_','HTTP ')):''),'bad');
   duo.append(text('p',d.duo.age!=null?'Pi TV · '+duration(d.duo.age)+' fa'+(d.duo.locked?' · blocco attivo':''):'Conferma dal Pi TV assente o scaduta.'));
-  const ev=el('relEvents');ev.replaceChildren();
-  el('relTotal').textContent=d.events.length?'Ultimi '+d.events.length:'';
-  if(!d.events.length)ev.append(text('p','Nessun evento registrato nel periodo.'));
-  for(const e of d.events){
-   const when=stamp(e.t)+' · ';
-   if(e.kind==='outage')row(ev,when+'Sonde WAN',e.end?'Ripristino in '+duration(e.end-e.t):'Rientro non verificato',e.end?'':'bad');
-   else status(ev,when+(e.kind==='repair'?'Recupero':'Aggiornamento')+(e.service?' · '+e.service:''),e.result);
+  const ev=el('relEvents'),scroll=ev.scrollTop;
+  const entries=d.timeline||d.events;
+  const total=d.event_total??entries.length;
+  el('relTotal').textContent=entries.length?(total>entries.length?entries.length+' di '+total:String(total)):'';
+  const date=t=>new Date(t*1000);
+  const clock=t=>date(t).toLocaleTimeString('it-IT',{hour12:false});
+  const moment=t=>stamp(t,false)+' · '+clock(t);
+  const endTime=(a,b)=>date(a).toDateString()===date(b).toDateString()?clock(b):moment(b);
+  const rows=document.createDocumentFragment();
+  if(!entries.length)rows.append(text('p','Nessun evento registrato nel periodo.'));
+  for(const e of entries){
+   const outage=e.kind==='outage',lan=e.kind==='ethernet',change=e.kind==='change';
+   const source=e.sources||['probe'];
+   const title=lan?'Collegamento Ethernet':change?'Cambio IP pubblico':outage?
+    (source.includes('mobile')?'Disconnessione mobile':source.includes('ipv4')?'Assenza IPv4':'Sonde WAN'):
+    (e.kind==='repair'?'Self-healing':'Aggiornamento')+(e.service?' · '+e.service:'');
+   const item=text('div','','rel-entry');
+   item.append(text('time',moment(e.t)));
+   const info=text('div');
+   info.append(text('b',title));
+   const details=[];
+   if(outage&&source.includes('ipv4')&&source.includes('mobile'))details.push('IPv4 assente');
+   if(outage&&source.includes('probe')&&source.length>1)details.push('Sonde WAN');
+   if(e.change)details.push('Cambio IP pubblico · '+endTime(e.t,e.change));
+   if(details.length)info.append(text('small',details.join(' · ')));
+   item.append(info);
+   if(lan||outage){
+    const status=text('div','','rel-result');
+    status.append(text('b',e.end?elapsed(e.end-e.t):e.partial?'Rientro non verificato':'In corso',e.end?'':'bad'));
+    if(e.end)status.append(text('small','Ripristino · '+endTime(e.t,e.end)));
+    item.append(status);
+   }else if(!change){
+    item.append(text('b',labels[e.result]||'Esito non verificato','rel-result '+(e.result==='verified'?'good':e.result==='failed'||e.result==='rollback_failed'?'bad':'')));
+   }
+   rows.append(item);
   }
+  ev.replaceChildren(rows);
+  ev.scrollTop=scroll;
   const radio=el('relRadio');radio.replaceChildren();
   for(const x of d.radio){
    const prefix=({b3:'B3',b7:'B7',multi:'B1 + B3 + B7'})[x.profile];

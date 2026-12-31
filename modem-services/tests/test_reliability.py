@@ -44,13 +44,96 @@ class Samples(unittest.TestCase):
             self.add(self.t+i*30,up)
         d=ui.report(1,self.t+300)
         self.assertEqual((d['count'],d['mttr']),(2,60))
-        self.assertAlmostEqual(d['availability'],400/9)
+        # 90 s observed up, 120 s confirmed down. The isolated miss is inconclusive.
+        self.assertEqual((d['observed_seconds'],d['down_seconds']),(210,120))
+        self.assertAlmostEqual(d['availability'],100*90/210)
         self.assertEqual(d['radio'][0]['layers'],3)
         self.assertIsNone(d['events'][0]['end'])
         self.assertLess(d['coverage'],1)
         self.assertEqual(ui.incidents([(10,0),(210,0),(240,1)]),[])
         with self.assertRaises(ValueError):
             ui.report(365,self.t)
+
+    def test_mobile_ipv4_and_probe_gaps_coincide(self):
+        for i in range(10):
+            self.add(self.t+i*30,None if i in (2,3) else 0 if i in (4,5) else 1)
+        a,b = self.t+44.25,self.t+175.01
+        (self.root/'link-events.json').write_text(json.dumps(dict(gaps=[[a,b]],changes=[b+29])))
+        (self.root/'mobile-outages.json').write_text(json.dumps([dict(start=a+2,end=b+1)]))
+        d = ui.report(1,self.t+300)
+        self.assertEqual((d['count'],d['completed'],d['mttr']),(1,1,130.76))
+        self.assertEqual(d['timeline'][0]['change'],b+29)
+        self.assertEqual(d['timeline'][0]['sources'],['ipv4','mobile','probe'])
+        self.assertEqual(d['down_seconds'],130.76)
+        self.assertEqual(d['observed_seconds'],295.01)
+        self.assertAlmostEqual(d['availability'],100*164.25/295.01,places=5)
+
+    def test_no_sqm_during_detach(self):
+        for i in range(7):
+            self.add(self.t+i*30,1 if i in (0,5,6) else None)
+        a,b = self.t+18,self.t+149
+        (self.root/'link-events.json').write_text(json.dumps(dict(gaps=[[a,b]])))
+        d=ui.report(1,self.t+210)
+        self.assertEqual((d['count'],d['mttr'],d['down_seconds']),(1,131,131))
+        self.assertEqual(d['observed_seconds'],209)
+        self.assertAlmostEqual(d['availability'],100*78/209)
+
+    def test_lan_and_change_are_not_outages(self):
+        self.add(self.t,1)
+        pair=[self.t+4,self.t+8]
+        (self.root/'link-events.json').write_text(json.dumps(dict(ethernet=[pair],changes=[self.t+7])))
+        (self.root/'reliability-history.json').write_text(json.dumps(dict(ethernet=[pair])))
+        d=ui.report(1,self.t+30)
+        self.assertEqual(d['availability'],100)
+        self.assertEqual([e['kind'] for e in d['timeline']],['change','ethernet'])
+        self.assertFalse(d['events'])
+        self.assertIsNone(d['mttr'])
+        self.assertEqual(d['count'],0)
+
+    def test_clipped_active_and_distinct_gaps(self):
+        a=self.t-ui.DAY
+        gaps=[[a-15,a+5],[a+10,a+12],[a+50,a+52]]
+        (self.root/'link-events.json').write_text(json.dumps(dict(gaps=gaps)))
+        (self.root/'mobile-outages.json').write_text(json.dumps([dict(start=a+11,end=a+53)]))
+        d=ui.report(1,self.t,dict(active=True,pending=self.t-8,lan_pending=self.t-4))
+        self.assertEqual((d['count'],d['completed'],d['mttr']),(4,2,2))
+        self.assertEqual(d['down_seconds'],17)
+        self.assertEqual(d['bins'][0]['n'],9)
+        self.assertEqual(d['bins'][-1]['n'],8)
+        self.assertIsNone(d['events'][0]['end'])
+        self.assertEqual(d['timeline'][0]['kind'],'ethernet')
+
+    def test_mobile_only_and_unverified_restoration(self):
+        (self.root/'mobile-outages.json').write_text(json.dumps([
+            dict(start=self.t-200,end=self.t-190),dict(start=self.t-60,end=self.t-10,gap=True)]))
+        d=ui.report(1,self.t)
+        self.assertEqual((d['count'],d['completed'],d['mttr']),(2,1,10))
+        self.assertTrue(d['events'][0]['partial'])
+        self.assertIsNone(d['events'][0]['end'])
+
+    def test_malformed_and_duplicate_records(self):
+        (self.root/'link-events.json').write_text(json.dumps(dict(changes=[True,'hidden',self.t+2],
+                  gaps=[[0,self.t],[self.t,self.t-10],{},[self.t-100,self.t-60]])))
+        (self.root/'mobile-outages.json').write_text('{')
+        svc.write('checks.json',dict(t=self.t,events=[dict(t=self.t-8,result='verified',service='termix')]))
+        requests=[dict(t=self.t-10,service='termix'),dict(t=self.t-20,service='hidden')]
+        (self.root/'reliability-history.json').write_text(json.dumps(dict(repairs=requests)))
+        d=ui.report(1,self.t)
+        self.assertEqual([e.get('result') for e in d['timeline']],['verified','unverified',None])
+        self.assertNotIn('hidden',json.dumps(d))
+
+    def test_import_only_paired_carrier_and_actual_requests(self):
+        importer=load('ops/import_events.py')
+        lines=['2025-01-01T00:00:0%d+00:00 host kernel: %s'%(i,text) for i,text in enumerate([
+               'eth2: carrier on','eth2: carrier off','Linux version ...','eth2: carrier on',
+               'eth2: carrier off','eth2: carrier off','eth1: carrier on','eth2: carrier on'])]
+        pairs=importer.ethernet(lines,'eth2',1,self.t)
+        self.assertEqual([b-a for a,b in pairs],[3])
+        entries=importer.repairs(['[01/01/2025 00:00:01] [orchestrator] [WARN] [L2] Restart termix',
+                '[01/01/2025 00:00:02] [orchestrator] [ERROR] [L2] Restart termix fallito',
+                '[01/01/2025 00:00:04] [orchestrator] [WARN] [L2] Restart secret-service'],1,self.t)
+        self.assertEqual([e['result'] for e in entries],['failed','unverified'])
+        self.assertNotIn('secret',json.dumps(entries))
 
     def test_empty_stale_and_retention(self):
         self.assertIsNone(ui.report(1,self.t)['availability'])

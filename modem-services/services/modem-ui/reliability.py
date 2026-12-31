@@ -158,69 +158,194 @@ def tick(point,mimo,snap=None):
 
 
 def incidents(rows):
-    # A missing second observation cannot establish an outage or a recovery.
-    start = prev = None
-    events = []
-    for t,ok in rows:
-        if prev is None or t-prev > STEP*1.6 or ok is None:
-            start = None
+    # Two negative probes are required. A missing observation never proves recovery.
+    result = []
+    first = previous = None
+    for t, ok in rows:
+        if previous is None or t-previous > STEP*1.6 or ok is None:
+            first = None
         if ok == 0:
-            if start is None:
-                start = t
-            elif prev == start:
-                events.append(dict(t=start,end=None))
-        elif ok and start is not None:
-            if prev != start:
-                events[-1]['end'] = t
-            start = None
-        prev = t
-    return events
+            if first is None:
+                first = t
+            elif previous == first:
+                result.append(dict(t=first, end=None, seen=t))
+            else:
+                result[-1]['seen'] = t
+        elif ok and first is not None:
+            if previous != first:
+                result[-1]['end'] = t
+            first = None
+        previous = t
+    return result
 
 
-def eventlog(now,days):
-    events = []
-    for file,kind in [('checks.json','repair'),('updates.json','update')]:
-        actions = read(file,now,31*DAY).get('events')
-        if not isinstance(actions,list):
+SERVICES = ('modem-ui','self-healing','autoheal','termix','ddns-updater','caddy','eth-server',
+            'crowdsec','crowdsec-firewall-bouncer','telephone-service','modem','runtime','host')
+RESULTS = ('pending','verified','failed','unverified','rollback','rollback_failed')
+
+
+def archive(name, fallback, directory=None):
+    try:
+        with ((directory or DB.parent)/name).open('rb') as f:
+            data = json.loads(f.read(256*1024))
+        if isinstance(data, type(fallback)):
+            return data
+    except (OSError,ValueError,RecursionError):
+        pass
+    return fallback
+
+
+def items(value):
+    return value if isinstance(value, list) else []
+
+
+def eventlog(now, days, imported):
+    actions = []
+    for file, kind in [('checks.json','repair'),('updates.json','update')]:
+        for e in items(read(file,now,31*DAY).get('events'))[-64:]:
+            if isinstance(e,dict) and num(e.get('t'),now-days*DAY,now) is not None and e.get('result') in RESULTS:
+                name = e.get('service')
+                actions.append(dict(t=e['t'],kind=kind,result=e['result'],
+                                    service=name if name in SERVICES else None))
+    # Prefer the supervisor's verified result over the log of its restart request.
+    recorded = [(e['t'],e['service']) for e in actions if e['kind']=='repair']
+    for e in items(imported)[-1024:]:
+        if not isinstance(e,dict) or num(e.get('t'),now-days*DAY,now) is None:
             continue
-        for e in actions[-64:]:
-            if not isinstance(e,dict) or num(e.get('t'),now-days*DAY,now) is None:
-                continue
-            if e.get('result') in ('pending','verified','failed','unverified','rollback','rollback_failed'):
-                key = e.get('service')
-                events.append(dict(t=e['t'],kind=kind,result=e['result'],
-                  service=key if key in ('modem-ui','self-healing','autoheal','termix','ddns-updater','caddy','eth-server') else None))
-    return events
+        service = e.get('service') if e.get('service') in SERVICES else None
+        if not any(s==service and -2<=t-e['t']<=50 for t,s in recorded):
+            result = 'failed' if e.get('result')=='failed' else 'unverified'
+            actions.append(dict(t=e['t'],kind='repair',service=service,result=result))
+    return actions
 
 
-def report(days,now=None):
+def intervals(pairs, start, now):
+    for pair in items(pairs):
+        if isinstance(pair,list) and len(pair)==2:
+            a,b = pair
+            if num(a,1,now) is not None and num(b,a,now) is not None and b>max(a,start):
+                yield (a,b)
+
+
+def outages(rows, links, history, mobile, start, now):
+    # Prefer address timestamps to the rounded times of the 5 s and 30 s polls.
+    # A polling window that spans two distinct gaps must not join them.
+    wan = []
+    def add(source, t, end, through, partial=False):
+        if through <= start:
+            return
+        for e in wan:
+            if t < e['through'] and through > e['t']:
+                if source not in e['sources']:
+                    e['sources'].append(source)
+                return
+        wan.append(dict(kind='outage',t=t,end=end,through=through,
+                        sources=[source],partial=partial))
+
+    for a,b in intervals(history.get('gaps'),start,now):
+        add('ipv4',a,b,b)
+    if links.get('active') and num(links.get('pending'),1,now) is not None:
+        add('ipv4',links['pending'],None,now)
+    for m in mobile[:50]:
+        if not isinstance(m,dict) or num(m.get('start'),1,now) is None:
+            continue
+        a,b = m['start'],m.get('end')
+        if b is not None and num(b,a,now) is None:
+            continue
+        # A break in monitoring means neither the end nor continuous downtime is proven.
+        gap = bool(m.get('gap'))
+        add('mobile',a,None if gap else b,min(a+5,b or now) if gap else b or now,gap)
+    for e in incidents(rows):
+        add('probe',e['t'],e['end'],e['end'] or min(now,e['seen']+STEP),e['end'] is None)
+    return wan
+
+
+def union(spans):
+    merged = []
+    for a,b in sorted(spans):
+        if b <= a:
+            continue
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1],b)
+        else:
+            merged.append([a,b])
+    return merged
+
+
+def account(data, rows, links):
+    now, days = data['now'], data['days']
+    start = now-days*DAY
+    history = archive('link-events.json',{})
+    saved = archive('reliability-history.json',{},REPORT)
+    mobile = archive('mobile-outages.json',[])
+    wan = outages(rows,links,history,mobile,start,now)
+    events = eventlog(now,days,items(saved.get('repairs'))+items(history.get('repairs')))
+    events.extend(wan)
+    extra = []
+    for t in sorted({v for v in items(history.get('changes')) if num(v,start,now) is not None}):
+        related = max((e for e in wan if 'ipv4' in e['sources'] and e['end'] and
+                       e['t']<=t<=e['end']+60 and 'change' not in e),key=lambda e:e['t'],default=None)
+        if related:
+            related['change'] = t
+        else:
+            extra.append(dict(kind='change',t=t))
+    lan = items(saved.get('ethernet')) + items(history.get('ethernet'))
+    for a,b in set(intervals(lan,start,now)):
+        extra.append(dict(kind='ethernet',t=a,end=b))
+    if links.get('active') and num(links.get('lan_pending'),1,now) is not None:
+        extra.append(dict(kind='ethernet',t=links['lan_pending'],end=None))
+
+    # Integrate known elapsed time once. WAN gaps override overlapping positive samples.
+    # Never extend a previous good sample across a collection gap.
+    down = [(max(start,e['t']),e['through']) for e in wan]
+    observed = list(down)
+    last = None
+    for i,(t,ok) in enumerate(rows):
+        if ok is not None and t>=start:
+            last = t
+        if ok == 1:
+            stop = rows[i+1][0] if i+1<len(rows) else now
+            observed.append((max(t,start),min(stop,t+STEP)))
+    width = days*DAY//24
+    bins = data['bins']
+    for spans,field in ((observed,'n'),(down,'lost')):
+        for a,b in union(spans):
+            while a<b:
+                i = min(23,int((a-start)//width))
+                stop = min(b,start+(i+1)*width)
+                bins[i][field] = bins[i].get(field,0)+stop-a
+                a = stop
+    for block in bins:
+        block['up'] = max(0,block['n']-block.pop('lost',0))
+    total = sum(b['n'] for b in bins)
+    up = sum(b['up'] for b in bins)
+    completed = [e['end']-e['t'] for e in wan if e['end'] is not None and e['t']>=start]
+    for e in wan:
+        e.pop('through')
+    # Older Android releases understand only outage, repair and update.
+    recent = lambda entries: sorted(entries,key=lambda e:e['t'],reverse=True)
+    data.update(availability=100*up/total if total else None,coverage=100*total/(days*DAY),
+                observed_seconds=round(total,3),down_seconds=round(total-up,3),
+                count=len(wan),completed=len(completed),last=last,
+                mttr=round(statistics.mean(completed),2) if completed else None,
+                events=recent(events)[:32],timeline=recent(events+extra)[:256],
+                event_total=len(events)+len(extra))
+
+
+def report(days,now=None,links=None):
     if days not in (1,7,30):
         raise ValueError()
     now = int(time.time()) if now is None else now
     start = now-days*DAY
     data = telemetry(now)
-    events = eventlog(now,days)
+    rows = []
     bins = [dict(n=0,up=0) for _ in range(24)]
     data.update(days=days,now=now,bins=bins,coverage=0,availability=None,mttr=None,count=0,
-                last=None,summary={},radio=[],events=events)
+                last=None,summary={},radio=[],events=[])
     if DB.is_file():
         with closing(sqlite3.connect(DB.as_uri()+'?mode=ro',uri=True,timeout=1)) as db:
             db.row_factory = sqlite3.Row
-            rows = db.execute('SELECT t,ok FROM samples WHERE t BETWEEN ? AND ? ORDER BY t',(start,now)).fetchall()
-            outage = incidents(rows)
-            completed = [e['end']-e['t'] for e in outage if e['end']]
-            for t,ok in rows:
-                if ok is None:
-                    continue
-                b = bins[min(23,int((t-start)*24/(days*DAY)))]
-                b['n'] += 1
-                b['up'] += ok
-                data['last'] = t
-            n = sum(b['n'] for b in bins)
-            if n:
-                data.update(availability=100*sum(b['up'] for b in bins)/n,coverage=min(100,100*n*STEP/(days*DAY)))
-            data.update(count=len(outage),mttr=round(sum(completed)/len(completed)) if completed else None)
-            events.extend(dict(e,kind='outage') for e in outage[-32:])
+            rows = db.execute('SELECT t,ok FROM samples WHERE t BETWEEN ? AND ? ORDER BY t',(start-2*STEP,now)).fetchall()
             data['summary'] = dict(db.execute('''SELECT min(volts) vmin,max(temp) peak,
               count(CASE WHEN flags & 1 THEN 1 END) low,
               count(CASE WHEN flags & 4 THEN 1 END) throttled,
@@ -238,7 +363,7 @@ def report(days,now=None):
                     round(avg(rsrq),1) rsrq,round(avg(sinr),1) sinr FROM samples JOIN context USING(t)
                     WHERE t BETWEEN ? AND ? AND rsrq IS NOT NULL AND sinr IS NOT NULL AND profile IS NOT NULL
                     GROUP BY profile ORDER BY n DESC''',(start,now))]
-    data['events'] = sorted(events,key=lambda e:e['t'],reverse=True)[:32]
+    account(data, rows, links or {})
     return data
 
 

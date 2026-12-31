@@ -6,10 +6,11 @@ Le schermate usano dati simulati. La vista web è disponibile con il profilo di 
 
 ## Come leggere la vista
 
-- Scegli 24 ore, 7 giorni o 30 giorni. Le 24 barre dividono il periodo in intervalli uguali. Il verde indica risposte in tutti i campioni validi, l’ambra almeno una perdita su entrambe le sonde, il grigio nessuna misura valida.
-- La disponibilità è la percentuale di campioni validi con almeno una risposta. Il tempo osservato è una stima della copertura basata sulla cadenza nominale di 30 secondi. Una percentuale alta con copertura bassa va interpretata con cautela.
-- Due campioni negativi consecutivi confermano un’interruzione delle sonde. Il tempo medio include solo i recuperi osservati in continuità. Un intervallo senza misure interrompe la sequenza. La perdita del pannello, uno spegnimento o CAKE disattivato possono lasciare periodi grigi.
-- Il pannello salva i campioni locali per 30 giorni in `/app/data/reliability.sqlite3`. Espone i 32 eventi più recenti nel periodo. La richiesta `GET /api/reliability?days=1` ammette anche 7 e 30. Il registro del supervisore distingue riavvio richiesto, controllo riuscito, errore ed esito non verificabile.
+- Scegli 24 ore, 7 giorni o 30 giorni. Le 24 barre dividono il periodo in intervalli uguali. Il verde indica connettività osservata, l’ambra almeno una caduta WAN e il grigio nessun riscontro.
+- La disponibilità è il tempo online diviso per il tempo osservato. Ogni risposta positiva copre al massimo i successivi 30 secondi e si ferma alla misura seguente. Un singolo ping fallito o un campione assente resta incerto. Due campioni negativi consecutivi confermano una caduta. Le interruzioni mobili e gli intervalli senza IPv4 valgono anche quando CAKE è in attesa.
+- Un episodio sovrapposto compare una volta sola. Per la durata hanno precedenza gli orari IPv4, poi il modem, poi le sonde. Il tempo medio di ripristino comprende solo episodi iniziati e conclusi con certezza nel periodo. Per la disponibilità si usa soltanto la parte nel periodo. Valuta sempre anche la copertura, soprattutto se i campioni iniziano dopo gli eventi storici.
+- Il registro associa un cambio IP entro 60 secondi dal ritorno dell’indirizzo. I cambi isolati, Ethernet, gli aggiornamenti e gli interventi del self-healing restano distinti dal conteggio WAN. Una richiesta di riavvio priva di riscontro rimane non verificata.
+- La vista web usa `timeline` (fino a 256 voci). `events` conserva le 32 voci compatibili con Android 1.9.2. La richiesta `GET /api/reliability?days=1` ammette anche 7 e 30. I campioni SQLite durano 30 giorni. Lo storico locale conserva fino a 50 intervalli per sorgente mobile e 256 cadute Ethernet.
 - Il riquadro di alimentazione riporta la corrente dichiarata al boot. La tensione minima dipende dal campionamento disponibile. I flag USB possono restare memorizzati per l’intero avvio. Il traffico concomitante aiuta a indagare e da solo non identifica una causa elettrica.
 - La sezione radio aggrega campioni con almeno 10 Mbps in download per profilo LTE consentito. Mostra medie e massimo dei layer prevalenti rilevati dalla diagnostica MIMO già in corso. Una banda consentita può restare inattiva. Valuta insieme segnale, traffico e latenza.
 
@@ -219,3 +220,15 @@ python3 -IB ops/restore_check.py "${EXPORT:?}" \
 Il test esegue `integrity_check` su copie temporanee, controlla la presenza delle tabelle e rifiuta database non autonomi, oltre 512 MiB o più vecchi di 192 ore. Adegua l’età con `--max-age-hours`. Aggiungi `--require` per ogni file indispensabile, compresa la policy del filtro se la conservi nel backup. Il test non prova un ripristino completo del sistema o di PostgreSQL.
 
 Per il controllo settimanale facoltativo copia lo script in `/usr/local/lib/pi-modem/`, le due unità `restore-check.*` in `/etc/systemd/system/` e imposta `EXPORT=/mnt/backup/modem-services` in `/etc/pi-modem-restore.conf`. Usa un percorso leggibile dall’utente dinamico, senza rendere pubblici i backup. Se necessario usa un gruppo dedicato in `SupplementaryGroups`. Verifica prima il servizio con `systemctl daemon-reload` e `systemctl start restore-check.service`, poi `systemctl enable --now restore-check.timer`. Pubblica sul modem solo il rapporto `/var/lib/pi-modem-restore/restore.json` tramite il tuo canale protetto, come `local/observe/restore.json` leggibile dal pannello. Scade dopo 31 giorni. Per sospendere usa `systemctl disable --now restore-check.timer`.
+
+## Recuperare lo storico esistente
+
+I file locali del modem vengono letti automaticamente. Per importare anche le coppie di perdita e ritorno del collegamento dai file `kern.log*` e i riavvii L2 da `logs/healing.log*`, esegui una sola volta dalla directory `modem-services` sull’host. Sostituisci `eth0` con la porta fisica verso il router. Servono l’accesso in lettura ai log e lo stesso fuso orario usato dal supervisore. Conserva una copia del precedente import prima di ripetere l’operazione. Il file contiene solo orari, categorie ed esiti degli ultimi 30 giorni.
+
+```bash
+umask 077
+mkdir -p local/observe
+tmp=$(mktemp local/observe/events.XXXXXXXX)
+python3 -IB ops/import_events.py --lan eth0 > "$tmp" &&
+    mv "$tmp" local/observe/reliability-history.json
+```

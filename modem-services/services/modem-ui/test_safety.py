@@ -162,6 +162,22 @@ class LinkHistory(unittest.TestCase):
         self.assertIsNone(self.l.pending)
         self.assertFalse(self.l.gaps)
 
+    def test_carrier_and_healing_are_independent_of_ipv4(self):
+        self.l.lan='eth2'
+        on='3: eth2: <BROADCAST,UP,LOWER_UP> mtu 1500'
+        off='3: eth2: <NO-CARRIER,BROADCAST,UP> mtu 1500'
+        for i,line in enumerate((off,on,off,off,on.replace('eth2','eth3'),on)):
+            self.l.event(line,100+i)
+        self.assertEqual(self.l.ethernet,[[102,105]])
+        self.assertFalse(self.l.gaps)
+        data='[02/07/2026 10:11:12] modem\ndone'
+        self.l.update_changes(data)
+        self.l.update_changes(data)
+        self.assertFalse(self.l.changes)
+        saved=LinkEvents(self.path)
+        self.assertEqual(saved.ethernet,[[102,105]])
+        self.assertEqual(len(saved.repairs),1)
+
     def test_ip_without_gap(self):
         changes='[02/07/2026 10:11:12]\n[02/07/2026 10:11:12]\n[00/00/2026 00:11:22]\ndone'
         self.l.update_changes(changes)
