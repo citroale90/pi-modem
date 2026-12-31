@@ -114,6 +114,7 @@ class Quality:
 
     def session(self):
         self.since=time.monotonic()
+        self.delivery=SessionQuality()
         self.hot=deque()
         self.buf=deque(maxlen=12)
         self.bad=self.good=0
@@ -177,6 +178,7 @@ class Quality:
         if self.last_seen is not None and (mono-self.last_seen>12 or mono<self.last_seen):
             self.session()
         self.last_seen=mono
+        self.delivery.observe(now,mono,loads,pings,call,self.rows,self.profile)
         dl,ul=loads
         direction='idle' if max(loads)<2 else 'dl' if dl>=max(5,ul*4) else 'ul' if ul>=max(2,dl*4) else 'mixed'
         valid=excess is not None and all(x is not None for x in pings)
@@ -247,7 +249,86 @@ class Quality:
 
     def report(self,now,mono):
         items=sorted(self.rows.values(),key=lambda x:x['t'],reverse=True)
-        return dict(profile=self.profile,preferred=self.preferred,observed=self.stamp,reason=self.reason,changed=self.at,
+        return dict(session=self.delivery.report(now),profile=self.profile,preferred=self.preferred,observed=self.stamp,reason=self.reason,changed=self.at,
                     comparison=self.compare(now),ddns=self.ddns,slow=self.suspect,storage=not self.invalid,learned=self.baseline(now),
                     quiet=bool(self.free_since and mono-self.free_since>=30),
                     history=[hour_summary(x) for x in items if 0<=now-x['t']<86400][:32])
+
+class SessionQuality:
+    """Independent of CAKE policy. A quiet link is never a speed measurement."""
+
+    def __init__(self):
+        self.rows = deque(maxlen=34)
+        self.signal_at = self.last_gap = self.peak = self.alarm = 0
+        self.snr = None
+        self.busy = True
+        self.metrics = {'state': 'waiting'}
+
+    def radio(self, now, stamp, snr, busy, gap):
+        # Only the existing local SQM socket. Missing or late samples veto action.
+        if (not 0 <= now-stamp <= 12 or stamp <= self.signal_at or
+                not 0 <= gap <= stamp or busy not in (0, 1) or
+                (snr is not None and not -40 <= snr <= 60)):
+            raise ValueError('invalid observation')
+        if gap < self.last_gap:
+            raise ValueError('stale session')
+        if gap > self.last_gap or (self.signal_at and stamp-self.signal_at > 45):
+            self.__init__()
+        self.signal_at, self.snr, self.busy, self.last_gap = stamp, snr, bool(busy), gap
+
+    def observe(self, now, mono, loads, pings, call, rows, profile):
+        if not 0 <= now-self.signal_at <= 12 or self.snr is None or call is not False:
+            self.rows.clear()
+            self.peak = 0
+            self.metrics = {'state': 'waiting'}
+            return
+        self.peak = max(self.peak, loads[0])
+        if self.rows and 0 <= mono-self.rows[-1][0] < 29:
+            return
+        if self.rows and not 0 < mono-self.rows[-1][0] <= 42:
+            self.rows.clear()
+        # Require both independent probes. Exclude upload and loaded RTT.
+        idle = (max(loads) < 2 and not self.busy and len(pings) == 2 and
+                all(type(p) in (float, int) and 0 < p <= 60000 for p in pings))
+        self.rows.append((mono, self.snr, min(pings) if idle else None, self.peak))
+        self.peak = 0
+        history = [r for (t,p),r in rows.items() if p == profile
+                   and 3600 <= now-t <= 86400 and not r.get('partial')]
+        baseline = [summary(r['idle'])['p50'] for r in history if r['idle'].get('n',0) >= 20]
+        rates = [summary(r['down'])['p95'] for r in history if r['down'].get('n',0) >= 30]
+        self.metrics = self.classify(mono, statistics.median(baseline) if len(baseline)>=2 else None,
+                                     max(rates, default=None))
+        if self.metrics['state']=='degraded':
+            self.alarm = now
+        elif self.metrics['state']=='watch' and 0 <= now-self.alarm < 180 and self.snr<=-2:
+            self.metrics['state'] = 'degraded'
+
+    def classify(self, mono, baseline, reference):
+        windows = [[x for x in self.rows if i*300 <= mono-x[0] < (i+1)*300] for i in range(3)]
+        high = max(90, 3*(baseline or 0))
+        votes = 0
+        for group in windows:
+            times = [r[2] for r in group if r[2] is not None]
+            if (len(group)>=9 and len(times)>=5 and statistics.median(times)>=high
+                    and statistics.median(r[1] for r in group)<=-2):
+                votes += 1
+        times = [x[2] for g in windows for x in g if x[2] is not None]
+        peak = max(x[3] for g in windows for x in g)
+        ready = mono-self.rows[0][0]>=900 and all(len(g)>=9 for g in windows)
+        weak = statistics.median(r[1] for r in windows[0]) <= -2
+        if not ready:
+            state = 'waiting'
+        elif votes == 3 and baseline and baseline <= 50 and reference and 5 <= peak < reference*.6:
+            state = 'degraded'
+        elif votes or weak:
+            state = 'watch'
+        else:
+            state = 'normal' if len(times)>=5 else 'waiting'
+        return dict(state=state, windows=votes, idle_count=len(times), peak=round(peak,1),
+                    idle=round(statistics.median(times),1) if times else None,
+                    reference=reference, baseline=baseline, threshold=high)
+
+    def report(self, now):
+        if not 0 <= now-self.signal_at <= 12:
+            return {'state':'waiting'}
+        return dict(self.metrics, snr=self.snr, busy=self.busy)

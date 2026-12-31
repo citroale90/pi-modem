@@ -422,11 +422,15 @@ class Manager:
         self.wake.set()
 
     def control(self,op):
+        if op.startswith('radio '):
+            _,stamp,snr,busy,gap=op.split()
+            self.quality.delivery.radio(int(time.time()),int(stamp),None if snr=='-' else float(snr),int(busy),int(gap))
+            return {'ok':True}
         if op=='quality':
             now=int(time.time())
             data=self.quality.report(now,clock())
             return dict(data,ok=True,active=self.state.get('mode')=='active',remote=self.remote,
-                        call=self.call,age=now-self.trace[-1][0] if self.trace else None,enabled=bool(self.degrade))
+                        call=self.state.get("verified_call"),age=now-self.trace[-1][0] if self.trace else None,enabled=bool(self.degrade))
         if op=='status':pass
         elif op in ('on','off'):
             if not self.master or self.until>clock():raise ValueError('Comando non disponibile')

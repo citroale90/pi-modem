@@ -137,6 +137,14 @@ function createDemo(start, fixtures) {
         traffic:[round(4+wave(tick)),.7],ping:[30.7,25],base:[28.9,17.7],down_mode:'responsive',up_mode:'responsive',queues:[{drops:1},{drops:2}],
         trace:Array.from({length:90},(_,i)=>[now-90+i,150+wave(i)*88,32+wave(i+4)*11,350+wave(i)*12,62+wave(i)*4,8+i%6,i%8<4?'dl':'ul',14+i%17])};
       case '/api/sqm/quality':return {ok:true,active:cake,enabled:cake,observed:now,preferred:'prefer_b7_n78',profile:'multi',reason:'preferenza',
+        session:{state:'normal',snr:16,idle:24,peak:142,reference:164,baseline:22,windows:0},
+        last_degraded:start-4400,
+        cells:[
+          {start:start-3500,end:now,lte_id:901,lte_pci:31,lte_band:'B3',earfcn:1500,lte_mhz:1835,nr_pci:98,nr_band:'n78',arfcn:630000,nr_mhz:3450},
+          {start:start-86000,end:start-3501,lte_id:902,lte_pci:32,lte_band:'B7',earfcn:3000,lte_mhz:2645,nr_band:'n78',arfcn:640000,nr_mhz:3600}],
+        renewals:[
+          {start:start-3602,end:start-3600,before:{idle:118,peak:24,sinr:-3,n:9},after:{idle:27,peak:124,sinr:5,n:10}},
+          {start:start-90002,end:start-90000,before:{idle:22,peak:104,sinr:8,n:10},after:{idle:25,peak:98,sinr:8,n:10}}],
         changed:start-3060,ddns:'sync',storage:true,learned:125,history:tests.map((v,i)=>({t:Date.parse(v.timestamp)/1000,p:i%2?'b7':'multi',
           down:v.download_mbps,up:v.upload_mbps,dl:v.download_latency_ms,ul:v.upload_latency_ms,idle:v.ping_ms,stats:Object.fromEntries(Object.entries({idle:v.ping_ms,dl:v.download_latency_ms,ul:v.upload_latency_ms,
             down:v.download_mbps,up:v.upload_mbps}).map(([k,x])=>[k,{n:60,p50:round(x*.8),p95:round(x*.95),p99:x,peak:round(x*1.03)}]))}))};

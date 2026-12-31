@@ -56,7 +56,7 @@ class SmsSendRequest(BaseModel):
 
 static_dir = os.path.join(os.path.dirname(__file__), "static")
 assets = Bundle(static_dir) if os.path.isfile(os.path.join(static_dir, "index.html")) else None
-app = FastAPI(title="pi-modem admin", version="3.21.0", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="pi-modem admin", version="3.22.0", docs_url=None, redoc_url=None, openapi_url=None)
 service = ModemService(at_port=AT_PORT)
 ws_clients: set[WebSocket] = set()
 poll_task: asyncio.Task | None = None
@@ -175,6 +175,25 @@ async def shutdown():
             await asyncio.to_thread(daily.write)
 
 
+_radio_feed = None
+
+
+def feed_session(snap):
+    # One short, non-blocking heartbeat on the existing local socket.
+    global _radio_feed
+    if _radio_feed and not _radio_feed.done():
+        return
+    links = snap.get('link_events') or {}
+    monitor = snap.get('monitor') or {}
+    busy = (manual_lock.locked() or service.action_in_progress or snap['speed_running']
+            or monitor.get('call_busy') is not False or not links.get('active') or not links.get('ipv4'))
+    snr = (snap.get('point') or {}).get('nr_snr') if monitor.get('valid') else None
+    signal = snr if reliability.num(snr,-40,60) is not None else '-'
+    gap = int(links['gaps'][0][1]) if links.get('gaps') else 0
+    op = f"radio {int(snap['ts'])} {signal} {int(bool(busy))} {gap}"
+    _radio_feed = asyncio.create_task(sqm_client.request(op))
+
+
 async def _poll_and_push():
     global poll_beat
     while True:
@@ -194,7 +213,9 @@ async def _poll_and_push():
             except Exception:
                 log.exception('Monitoraggio radio temporaneamente non disponibile')
             snap["speed_running"] = speedtest_source.status().get("running") is True
-            if live: reliability.tick(snap.get('point'),live_radio.sample)
+            if live: reliability.tick(snap.get('point'),live_radio.sample,snap)
+            if enable_sqm:
+                feed_session(snap)
             payload = {"type": "modem", "data": snap}
             async def push(ws):
                 try:
@@ -613,7 +634,12 @@ async def radio_action(op:str,request:Request):
 
 @app.get("/api/sqm/quality")
 async def sqm_quality():
-    return await sqm_client.request('quality')
+    data = await sqm_client.request('quality')
+    try:
+        data.update(await asyncio.to_thread(reliability.session_history,link_events.snapshot()))
+    except (OSError, sqlite3.Error, ValueError):
+        data['history_error'] = True
+    return data
 
 
 @app.get("/api/sqm")

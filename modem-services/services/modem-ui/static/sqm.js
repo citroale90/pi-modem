@@ -59,8 +59,52 @@
  const tick=t=>new Date(t*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
  const value=(n,unit='')=>Number.isFinite(n)?fmt(n,1)+unit:'—';
  let historyKey='',lastRead=0;
+ let sessionKey='';
+ function showSession(q){
+  const panel=$('#sessionPanel');
+  panel.hidden=!q.session&&!q.cells&&!q.renewals;
+  if(panel.hidden)return;
+  const data=q.active?q.session||{}:{};
+  const states={normal:'Regolare',watch:'Da osservare',degraded:'Degrado persistente'};
+  const date=t=>new Date(t*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  label('sessionState',states[data.state]||'Misure in corso');
+  $('#sessionState').className='badge '+({normal:'good',watch:'warn',degraded:'bad'}[data.state]||'');
+  label('sessionMetrics',['5G SINR '+value(data.snr,' dB'),'Ping a riposo '+value(data.idle,' ms'),'Picco ↓ '+value(data.peak,' Mbps')].join(' · '));
+  label('sessionNote',[(data.windows??0)+'/3 finestre critiche in 15 minuti',
+   data.baseline?'Ping abituale '+value(data.baseline,' ms'):'',
+   data.reference?'P95 ↓ migliore in 24 ore '+value(data.reference,' Mbps'):'',
+   q.last_degraded?'Ultimo degrado '+date(q.last_degraded):'',
+   'Solo monitoraggio'].filter(Boolean).join(' · '));
+  const key=JSON.stringify([q.cells,q.renewals,q.history_error]);
+  if(key===sessionKey)return;
+  sessionKey=key;
+  function rows(selector,list,fields){
+   const box=$(selector);box.replaceChildren();
+   if(!list?.length)box.textContent=q.history_error?'Storico non disponibile':'Nessun evento registrato';
+   for(const item of list||[]){
+    const row=document.createElement('div');row.className='q-hour';
+    for(const [title,content] of fields(item)){
+     const part=document.createElement('span'),head=document.createElement('small'),num=document.createElement('b');
+     head.textContent=title;num.textContent=content;part.append(head,num);row.append(part);
+    }
+    box.append(row);
+   }
+  }
+  rows('#sessionGaps',q.renewals,r=>{
+   const pair=k=>value(r.before[k])+' → '+value(r.after[k]);
+   return [[date(r.end),value(r.end-r.start,' s')],['Ping a riposo · ms',pair('idle')],['SINR · dB',pair('sinr')],
+           ['Picco ↓ · Mbps',pair('peak')],[r.pending?'In corso':'Campioni',pair('n')]];
+  });
+  rows('#sessionCells',q.cells,r=>{
+   const id=(c,p)=>[c??'—','PCI '+(p??'—')].join(' · ');
+   const channel=(n,m)=>[n??'—',value(m,' MHz')].join(' · ');
+   return [[date(r.start),date(r.end)],['LTE · '+(r.lte_band||'—'),id(r.lte_id,r.lte_pci)],
+     ['EARFCN',channel(r.earfcn,r.lte_mhz)],['5G · '+(r.nr_band||'—'),id(r.nr_id,r.nr_pci)],['NR-ARFCN',channel(r.arfcn,r.nr_mhz)]];
+  });
+ }
  function showQuality(d,a){
   const q=d.quality||{},fresh=q.ok&&q.active&&q.observed>0&&Math.abs(Date.now()/1000-q.observed)<360;
+  showSession(q);
   if(d.ok)lastRead=Date.now();
   label('qpPreferred',fresh?names[q.preferred?.replace(/^prefer_(b[37])_n78$/,'$1')]||'—':'—');
   label('qpBands',fresh?names[q.profile]||'—':'—');

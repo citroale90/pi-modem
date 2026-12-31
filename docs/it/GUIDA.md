@@ -60,6 +60,20 @@ docker compose ps
 
 Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per Android e i client remoti. La porta 8900 serve il pannello. Il proxy instrada anche `/telefono/`. Mantieni `PDM_HOST` coerente con il dominio configurato sul telefono.
 
+## Pannello 3.22.0
+
+Apri **Connessione → Qualità della sessione**. Con SQM attivo, il supervisore riusa le due sonde, i contatori della WAN e le letture 5G del pannello. Il monitoraggio passa dal socket locale esistente. Non servono nuove opzioni, porte o container.
+
+- **Misure in corso** indica che mancano dati recenti oppure che si sta formando il riferimento di 15 minuti. Una nuova sessione, una chiamata o una lacuna nelle letture fanno ripartire la raccolta.
+- **Da osservare** segnala una qualità 5G bassa o una finestra critica. Ogni finestra di cinque minuti richiede almeno nove campioni, di cui cinque con traffico inferiore a 2 Mbps in entrambe le direzioni e due sonde valide. La mediana del ping più basso deve raggiungere almeno 90 ms e tre volte il valore abituale, con SINR 5G mediano pari o inferiore a −2 dB.
+- **Degrado persistente** richiede tre finestre critiche consecutive, almeno due ore di confronto con ping abituale entro 50 ms e traffico in download osservato di almeno 5 Mbps ma inferiore al 60% del miglior P95 orario dello stesso profilo nelle ultime 24 ore. L'indicazione può restare visibile per tre minuti se il segnale rimane debole. Il traffico passivo dipende dalla domanda. Per confrontare velocità usa lo stesso server a linea libera.
+
+**Riconnessioni e prestazioni** confronta fino a dieci interruzioni IPv4. Mostra il ping mediano a riposo, il rapporto segnale/rumore disponibile e il picco di download. Esclude le chiamate, separa eventi ravvicinati e richiede almeno tre campioni a riposo per il ping e cinque per segnale e picco. I cambi del solo IP pubblico non identificano una riconnessione. Il confronto non dimostra un rapporto di causa ed effetto.
+
+**Storico celle e frequenze** mostra gli ultimi dodici intervalli con ID, PCI, banda, canale e frequenza di riferimento quando disponibili. Il modem può esporre il canale NR senza indicare PCI o banda. I dati della cella possono rivelare la zona di utilizzo. Restano nel database locale di affidabilità per un massimo di 30 giorni. Evita di condividere esportazioni o schermate reali. La demo usa dati inventati.
+
+Il nuovo controllo è passivo. Non lancia speedtest, non forza rinnovi IP e non cambia i limiti CAKE. La gestione delle interruzioni reali resta separata. Il ripiego facoltativo di banda per ritardo richiede anche un riscontro recente di linea libera dal pannello. Per aggiornare, salva i dati e le immagini, quindi [ricrea i soli servizi attivi coinvolti](../../modem-services/ops/README.md) a linea libera, prima `self-healing` e poi `modem-ui`. Verifica il segnale e la prima riga dello storico. Per annullare, ripristina script e immagini precedenti in ordine inverso. La vecchia versione ignora la tabella aggiunta.
+
 ## Pannello 3.21.0
 
 La scheda **Affidabilità** separa download, upload e traffico simultaneo. Mostra i tempi di risposta oltre 100 ms, l’uso della memoria, l’ultima esportazione e l’esito di un ripristino di prova. Il recupero software e il consenso del testimone esterno sono distinti. **Sicurezza** mostra quando CrowdSec ha aggiornato le regole e quando riproverà.

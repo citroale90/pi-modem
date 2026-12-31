@@ -6,6 +6,7 @@ import logging
 import math
 from pathlib import Path
 import sqlite3
+import statistics
 import time
 
 DB = Path('/app/data/reliability.sqlite3')
@@ -107,7 +108,7 @@ def sample(now, sqm, point, mimo, quality):
             power.get('uptime'),power.get('current'),power.get('reset'))
 
 
-def store(row,sqm=None,point=None):
+def store(row,sqm=None,point=None,cell=None,condition=None,gap=0):
     with closing(sqlite3.connect(DB,timeout=1)) as db, db:
         db.execute('''CREATE TABLE IF NOT EXISTS samples(t INTEGER PRIMARY KEY, ok, rtt, dl, ul,
                     rsrp, sinr, layers, profile, flags, temp, volts, usb, uptime, ma, reset)''')
@@ -118,26 +119,42 @@ def store(row,sqm=None,point=None):
             rsrq = num(point.get(radio+'_rsrq'),-50,10) if num(point.get('ts'),row[0]-15,row[0]+2) is not None else None
             db.execute('INSERT OR IGNORE INTO context VALUES(?,?,?)',(row[0],int(sqm['verified_call']),rsrq))
             db.execute('DELETE FROM context WHERE t<? OR t>?',(row[0]-30*DAY,row[0]+STEP))
+        db.execute('''CREATE TABLE IF NOT EXISTS serving(t INTEGER PRIMARY KEY,
+            lte_id,lte_pci,lte_band,earfcn,nr_id,nr_pci,nr_band,arfcn,first,alarm)''')
+        db.execute('DELETE FROM serving WHERE t<? OR t>?',(row[0]-30*DAY,row[0]+2))
+        if cell or condition=='degraded':
+            cell = cell or (None,)*8
+            last = db.execute('SELECT * FROM serving ORDER BY t DESC LIMIT 1').fetchone()
+            alarm = row[0] if condition=='degraded' else None
+            if last and gap<=last[0] and tuple(last[1:9])==cell and 0<row[0]-last[0]<=45:
+                db.execute('UPDATE serving SET t=?,first=max(first,?),alarm=coalesce(?,alarm) WHERE t=?',
+                           (row[0],row[0]-30*DAY,alarm,last[0]))
+            else:
+                db.execute('INSERT OR IGNORE INTO serving VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                           (row[0],*cell,row[0],alarm))
         db.execute('DELETE FROM samples WHERE t<? OR t>?',(row[0]-30*DAY,row[0]+STEP))
 
 
-async def collect(point,mimo):
+async def collect(point,mimo,cell=None,gap=0):
     import sqm_client
     try:
         sq = await sqm_client.request()
         q = await sqm_client.request('quality') if sq.get('ok') else {}
         def persist():
-            store(sample(int(time.time()),sq,point,mimo,q),sq,point)
+            state = (q.get('session') or {}).get('state') if q.get('active') else None
+            store(sample(int(time.time()),sq,point,mimo,q),sq,point,cell,
+                  state,gap)
         await asyncio.to_thread(persist)
     except Exception as exc:
         logging.warning('Reliability sample unavailable (%s)',type(exc).__name__)
 
 
-def tick(point,mimo):
+def tick(point,mimo,snap=None):
     global _next, _task
     if time.monotonic() >= _next and (_task is None or _task.done()):
         _next = time.monotonic()+STEP-1
-        _task = asyncio.create_task(collect(point or {},mimo))
+        gaps = ((snap or {}).get('link_events') or {}).get('gaps')
+        _task = asyncio.create_task(collect(point or {},mimo,serving(snap or {}),gaps[0][1] if gaps else 0))
 
 
 def incidents(rows):
@@ -244,3 +261,81 @@ def latency(db,start,now):
         out[key]=dict(n=n,slow=sum(v>100 for v in vals),p50=round(vals[(n-1)//2],1) if n else None,
                       p95=round(vals[math.ceil(.95*n)-1],1) if n>=20 else None)
     return out
+
+# Reuse the reliability sampling interval, SQLite transaction and retention.
+# Record only serving-cell fields, never neighbouring cells, SIM identifiers or IPs.
+def serving(snap):
+    info, cell = snap.get('radio') or {}, snap.get('cell') or {}
+    stamp = snap.get('ts')
+    if ((snap.get('status') or {}).get('state') != 'connected' or info.get('stale')
+            or info.get('error') or not num(stamp,1,1e11)):
+        return None
+    if info.get('source') == 'qmi' and not num(info.get('updated_at'),stamp-45,stamp+10):
+        return None
+    def integer(d,key,limit):
+        v = d.get(key)
+        return v if type(v) is int and 0 <= v <= limit else None
+    def band(d,prefix):
+        v = str(d.get('band') or '').lower().replace('lte','').replace('band','').strip()
+        n = v.lstrip('bn')
+        return prefix+n if n.isascii() and n.isdecimal() and len(n)<=4 and 0<int(n)<=1024 else None
+    lte, nr = (cell.get(k) or {} for k in ('lte','nr5g'))
+    if not isinstance(lte,dict) or not isinstance(nr,dict):
+        return None
+    data = (integer(lte,'cell_id',0xffffffe), integer(lte,'pci',503), band(lte,'B'),
+            integer(lte,'earfcn',262143), integer(nr,'cell_id',2**36-1), integer(nr,'pci',1007),
+            band(nr,'n'),integer(nr,'arfcn',3279165))
+    return data if any(x is not None for x in data) else None
+
+
+def frequencies(lte,nr):
+    # 3GPP TS 36.101 §5.7.3 and TS 38.104 §5.4.2.1. Leave unknown EARFCNs intact.
+    dl = None
+    for first,last,start in ((0,599,2110),(600,1199,1930),(1200,1949,1805),
+                             (1950,2399,2110),(2400,2649,869),(2750,3449,2620),
+                             (3450,3799,925),(6150,6449,791),(9210,9659,758)):
+        if lte is not None and first<=lte<=last:
+            dl = round(start+(lte-first)/10,1)
+            break
+    if nr is None:
+        return dl, None
+    start,offset,step = ((0,0,5) if nr<600000 else
+                         (3000,600000,15) if nr<2016667 else (24250.08,2016667,60))
+    return dl, round(start+(nr-offset)*step/1000,3)
+
+
+def session_history(links, now=None):
+    """Measured IPv4 gaps only. Public IP changes alone are not reconnections."""
+    now = int(time.time()) if now is None else now
+    result = dict(cells=[], renewals=[], last_degraded=None)
+    if not DB.is_file():
+        return result
+    with closing(sqlite3.connect(DB.as_uri()+'?mode=ro',uri=True,timeout=.5)) as db:
+        db.row_factory = sqlite3.Row
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='serving'").fetchone():
+            result['last_degraded'] = db.execute('SELECT max(alarm) FROM serving WHERE alarm>=?',
+                                                 (now-30*DAY,)).fetchone()[0]
+            for r in db.execute('SELECT * FROM serving WHERE t BETWEEN ? AND ? AND coalesce(lte_id,lte_pci,lte_band,earfcn,nr_id,nr_pci,nr_band,arfcn) IS NOT NULL ORDER BY t DESC LIMIT 12',
+                                (now-30*DAY,now)):
+                dl,nr = frequencies(r['earfcn'],r['arfcn'])
+                result['cells'].append(dict(start=r['first'],end=r['t'],lte_mhz=dl,nr_mhz=nr,
+                    **{k:r[k] for k in r.keys()[1:9]}))
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='context'").fetchone():
+            return result
+        def metrics(lo,hi):
+            rows = db.execute("""SELECT rtt,dl,ul,sinr FROM samples JOIN context USING(t)
+                WHERE t>=? AND t<? AND voice=0 AND ok=1 AND dl IS NOT NULL AND ul IS NOT NULL""",
+                (lo,hi)).fetchall()
+            idle = [r[0] for r in rows if r[0] and max(r[1],r[2])<2]
+            signals = [r[3] for r in rows if r[3] is not None]
+            return dict(n=len(rows), idle_n=len(idle),
+                idle=round(statistics.median(idle),1) if len(idle)>=3 else None,
+                peak=round(max(r[1] for r in rows),1) if len(rows)>=5 else None,
+                sinr=round(statistics.median(signals),1) if len(signals)>=5 else None)
+        gaps = [(a,b) for a,b in links.get('gaps',[]) if now-30*DAY<=a<=b<=now]
+        for i,(a,b) in enumerate(gaps[:10]):
+            lo = max(a-300,gaps[i+1][1] if i+1<len(gaps) else 0)
+            hi = min(b+300,gaps[i-1][0] if i else now)
+            result['renewals'].append(dict(start=a,end=b,pending=now<b+300,
+                before=metrics(lo,a),after=metrics(b,hi)))
+    return result

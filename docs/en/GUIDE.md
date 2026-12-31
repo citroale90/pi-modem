@@ -58,6 +58,20 @@ docker compose ps
 
 Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure private HTTPS](../../android/README.en.md) for Android and other clients. The dashboard listens on port 8900. The proxy also forwards `/telefono/`. Match `PDM_HOST` to the DNS name configured on the phone.
 
+## Dashboard 3.22.0
+
+Open **Connection → Session quality**. With SQM enabled, the supervisor reuses both probes, WAN counters and 5G readings from the dashboard. Monitoring uses the existing local socket and requires no new settings, ports or containers.
+
+- **Collecting samples** means fresh data is missing or the 15-minute window is filling. A new session, call or sampling gap restarts collection.
+- **Watch** indicates low 5G quality or a critical window. Each five-minute window needs at least nine samples, including five with traffic below 2 Mbps in both directions and two valid probes. The median of the lower ping must reach both 90 ms and three times the usual value, with median 5G SINR at or below −2 dB.
+- **Persistent degradation** requires three consecutive critical windows, at least two reference hours with typical ping at or below 50 ms and an observed download peak of at least 5 Mbps but below 60% of the best hourly P95 for the same profile in the last 24 hours. The indication may persist for three minutes while signal quality stays low. Observed traffic depends on demand. Compare speeds on the same server when the line is quiet.
+
+**Reconnections and performance** compares up to ten IPv4 interruptions. It shows median idle ping, available signal-to-noise readings and peak download traffic. It excludes calls, separates adjacent gaps and requires three idle samples for ping and five samples for signal and peak. A public IP change alone does not establish a reconnection. These comparisons cannot establish causation.
+
+**Cell and frequency history** shows the last twelve intervals with serving cell IDs, PCI, bands, channels and reference frequencies when available. Some modems report the NR channel without PCI or band. Cell data can reveal approximate location. The local reliability database retains it for up to 30 days. Avoid sharing live exports or screenshots. The demo uses fictional values.
+
+The new check is passive. It never initiates speed tests, forces IP renewal or changes CAKE limits. Outage recovery remains separate. Optional latency-based band fallback also requires recent confirmation from the dashboard that the line is free. Back up data and images and [rebuild only the affected enabled services](../../modem-services/ops/README.en.md#selective-rebuilds) while idle, first `self-healing`, then `modem-ui`. Check the signal and first history row. To roll back, restore the previous scripts and images in reverse order. Older versions ignore the added table.
+
 ## Dashboard 3.21.0
 
 **Reliability** breaks down loaded latency by download, upload and simultaneous traffic. It counts samples over 100 ms and shows memory use, the last export and a separate restore check. Software recovery and the external witness have independent indicators. **Security** shows the last successful CrowdSec Hub update and the next eligible attempt.

@@ -80,6 +80,15 @@ async function main() {
                 .getAttribute('aria-label').includes(label),metric==='snr'?'SINR':'RSRP');
             }
           } else if (tab==='connection') {
+            await page.locator('#sessionPanel').filter({hasText:'Session quality'}).waitFor();
+            for(const summary of await page.locator('#sessionPanel summary').all()){
+              await summary.click();
+              assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'History overflow '+width);
+            }
+            assert.match(await page.locator('#sessionCells').textContent(),/630000/);
+            assert.match(await page.locator('#sessionGaps').textContent(),/118.*→.*27/);
+            assert.doesNotMatch(await page.locator('#sessionPanel').textContent(),/misure|frequenze|degrado|osservato|monitoraggio/i);
+            for(const summary of await page.locator('#sessionPanel summary').all())await summary.click();
             for (const button of await page.locator('#connection [data-jump]').all()) {
               const selector = await button.getAttribute('data-jump');
               const area = page.locator('#connection ' + selector);
@@ -177,6 +186,7 @@ async function main() {
       await page.context().setOffline(false);
       await page.selectOption('#languageSelect','it');
       await page.locator('html[lang=it] #connection.active').waitFor();
+      await page.locator('#sessionPanel').filter({hasText:'Qualità della sessione'}).waitFor();
       await page.locator('#liveText').filter({hasText:'Dati simulati'}).waitFor();
       await page.goto(url.href);
       await page.locator('html[lang=it] #overview.active').waitFor();
