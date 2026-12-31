@@ -102,8 +102,11 @@ function createDemo(start, fixtures) {
         probe_errors:[{check:'network-monitor',status:'recovered',observed_at:stamp(start-4360),reason:'DNS timeout',output:'DNS · OK'}],log:log.join('\n')};
       case '/api/security':return {...sec,ts:now};
       case '/api/security/protection':return {available:true,at:now,checks:{api:true,appsec:true,web:true,filter:true,history:true,logs:true,chains:true,sets:true,routes:true,policy:true,clients:true,enforcement:true,delivery:true,hub:true},hub:{success:now-21600,next:now+64800},
-        sync:{web:now-7,filter:now-3},days:[120,40,234,98,156,88,sum(sources)],categories:{Crawl:126,'Brute force':sum(sources)-126},
-        review:{Nextcloud:1},web:1,firewall:5,blocks:[{kind:'web',reason:'Crawl',expires:now+210}]};
+        sync:{web:now-7,filter:now-3},days:[120,40,234,98,156,88,sum(sources)],
+        categories:{HTTP:308,Crawl:126,AppSec:180,'Brute force':122,Altro:sum(sources)},
+        review:{Nextcloud:1},web:2,firewall:48,blocks:Array.from({length:20},(_,i)=>({
+          kind:i===1||i===6?'web':'firewall',reason:['Crawl','HTTP','AppSec','Brute force'][i%4],expires:now+210+i*1800
+        }))};
       case '/api/security/sources':{
         const search=(q.get('q')||'').toLowerCase();
         const all=sources.filter(r=>(!q.get('country')||r.country===q.get('country'))&&(!q.get('scenario')||r.scenario===q.get('scenario'))&&

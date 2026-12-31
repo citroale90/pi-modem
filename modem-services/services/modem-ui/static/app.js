@@ -1579,16 +1579,63 @@ function renderUnits(v){
   const item=document.createElement(tag);item.className=cls;item.textContent=text;parent.append(item);return item;
  };
  const time = ts => new Date(ts*1000).toLocaleTimeString('it-IT');
+ // Keep disclosures and focus in place when the protection report refreshes.
+ const overview=add(panel,'div','','protect-overview');
+ const checks=add(overview,'details','','protect-checks');
+ const checkSummary=add(checks,'summary'),tags=add(checks,'div','','protect-tags');
+ const hub=add(overview,'p','','protect-hub');
+ const grid=add(panel,'div','','protect-grid');
+ const expiry=add(panel,'details','','protect-expiry');
+ const summary=add(expiry,'summary');
+ add(summary,'span','Prossime scadenze');
+ const shown=add(summary,'span','','protect-count');
+ const list=add(expiry,'ol');
+ list.tabIndex=0;
+ const review=add(panel,'p','','protect-review');
+ let lastIssues='';
+ function meter(parent,label,value,max){
+  // Keep the native accessible value. Draw both orientations consistently.
+  const track=add(parent,'span','','protect-track');
+  const bar=add(track,'meter');
+  bar.max=Math.max(max,1);bar.value=value;bar.setAttribute('aria-label',label);
+  track.style.setProperty('--level',100*bar.value/bar.max+'%');
+ }
+ function blockCount(key,title,value){
+  const box=add(grid,'div','','protect-total protect-'+key);
+  const icon=add(box,'span');
+  icon.setAttribute('aria-hidden','true');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');
+  const path=document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',key==='web'
+   ?'M3 12h18M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18'
+   :'M3 5h18v14H3zM3 10h18M3 14h18M9 5v5m6 0v4m-6 0v5');
+  svg.append(path);icon.append(svg);
+  add(box,'b',title);
+  add(box,'strong',String(value));
+ }
+ function remaining(expires,now){
+  const minutes=Math.ceil((expires-now)/60);
+  if(minutes<=0)return 'in verifica';
+  if(minutes<60)return minutes+' min';
+  return Math.floor(minutes/60)+' h'+(minutes%60?' '+minutes%60+' min':'');
+ }
  function display(d) {
-  panel.replaceChildren();
+  panel.hidden=!d.available;
   if (!d.available) {stamp.textContent=d.stale?'Dati scaduti · controlla self-healing':'Monitoraggio non disponibile';return}
   stamp.textContent='Verifica delle '+time(d.at);
-  const tags=add(panel,'div','','protect-tags');
+  const keys=Object.keys(d.checks),issues=keys.filter(k=>d.checks[k]!==true);
+  checkSummary.textContent=(keys.length-issues.length)+'/'+keys.length+' controlli superati';
+  checks.classList.toggle('has-issues',issues.length>0);
+  if(issues.length&&lastIssues!==issues.join())checks.open=true;
+  lastIssues=issues.join();
+  tags.replaceChildren();
   for(const [key,value] of Object.entries(d.checks)){
    const txt=value===true?'OK':value===false?'anomalia':'da verificare';
    const last=d.sync[key]?' · '+time(d.sync[key]):'';
    add(tags,'span',labels[key]+' · '+txt+last,value===true?'protect-ok':'protect-issue');
   }
+  hub.textContent='';
   if (d.hub) {
    const h=d.hub, date=t=>new Date(t*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
    const info=[];
@@ -1598,39 +1645,47 @@ function renderUnits(v){
    if(h.restore)info.push('Ripristino · '+h.restore);
    if(h.hold)info.push('Verifica manuale richiesta');
    else if(h.next)info.push('Prossimo controllo dal '+date(h.next));
-   if(info.length)add(panel,'p',info.join('  ·  '));
+   hub.textContent=info.join('  ·  ');
   }
-  if (!d.checks.history) {add(panel,'p','Decisioni e storico non disponibili');return}
-  const grid=add(panel,'div','','protect-grid');
-  for(const [key,title] of [['web','Blocchi HTTP'],['firewall','Blocchi firewall locali']]){
-   const box=add(grid,'div');add(box,'b',title);add(box,'strong',String(d[key]));
-   const rows=d.blocks.filter(b=>b.kind===key);
-   for(const b of rows){
-    const sec=Math.max(0,b.expires-Math.floor(Date.now()/1000));
-    const remaining=sec>3600?Math.floor(sec/3600)+' h '+Math.ceil(sec%3600/60)+' min':sec?Math.ceil(sec/60)+' min':'in verifica';
-    add(box,'div',b.reason+' · '+remaining);
-   }
-   if(d[key]>rows.length)add(box,'small','Altri '+(d[key]-rows.length));
+  grid.hidden=!d.checks.history;
+  grid.replaceChildren();
+  expiry.hidden=!d.checks.history||!d.blocks.length;
+  review.classList.remove('has-issues');
+  if (!d.checks.history) {review.textContent='Decisioni e storico non disponibili';return}
+
+  blockCount('web','Blocchi HTTP',d.web);
+  blockCount('firewall','Blocchi firewall locali',d.firewall);
+  // The supervisor supplies the next 20 expiries across both kinds combined.
+  shown.textContent=d.blocks.length+' di '+(d.web+d.firewall);
+  const offset=list.scrollTop,now=Math.floor(Date.now()/1000);
+  list.replaceChildren();
+  for(const b of d.blocks){
+   const row=add(list,'li');
+   add(row,'span',b.kind==='web'?'HTTP':'Firewall','protect-kind protect-'+b.kind);
+   add(row,'span',b.reason);
+   add(row,'b',remaining(b.expires,now));
   }
-  const history=add(grid,'div');add(history,'b','Eventi · 7 giorni UTC');
+  list.scrollTop=offset;
+  const history=add(grid,'div','','protect-history');add(history,'b','Eventi · 7 giorni UTC');
   const chart=add(history,'div','','protect-days');
   d.days.forEach((v,i)=>{
    const col=add(chart,'div');
    const date=new Date((d.at-(6-i)*86400)*1000);
    add(col,'small',String(v));
-   const bar=add(col,'meter');bar.max=Math.max(...d.days,1);bar.value=v;bar.setAttribute('aria-label',date.toISOString().slice(0,10));
+   meter(col,date.toISOString().slice(0,10),v,Math.max(...d.days));
    add(col,'small',date.toLocaleDateString('it-IT',{weekday:'short',timeZone:'UTC'}));
   });
-  const cats=add(grid,'div');add(cats,'b','Categorie');
-  const values=Object.entries(d.categories);
+  const cats=add(grid,'div','','protect-categories');add(cats,'b','Categorie');
+  const values=Object.entries(d.categories).sort((a,b)=>b[1]-a[1]);
   if(!values.length)add(cats,'div','Nessun evento');
   for(const [key,v] of values){
    const line=add(cats,'div','','protect-bar');add(line,'span',key);
-   const bar=add(line,'meter');bar.max=Math.max(1,...Object.values(d.categories));bar.value=v;bar.setAttribute('aria-label',key);
+   meter(line,key,v,values[0][1]);
    add(line,'span',String(v));
   }
   const hints=Object.entries(d.review).map(([k,v])=>k+' ('+v+')');
-  add(panel,'p',hints.length?'Possibili falsi positivi da verificare · '+hints.join(', '):'Nessun evento riconosciuto come possibile falso positivo negli ultimi 7 giorni.');
+  review.classList.toggle('has-issues',hints.length>0);
+  review.textContent=hints.length?'Possibili falsi positivi da verificare · '+hints.join(', '):'Nessun possibile falso positivo negli ultimi 7 giorni.';
  }
  let busy=false,last=0;
  async function refresh(){

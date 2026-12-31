@@ -123,6 +123,14 @@ async function main() {
       await view('security');
       await page.locator('#protectBody .protect-tags span').filter({hasText:'Notifications · OK'}).waitFor({state:'attached'});
       assert.equal(await page.locator('#protectBody .protect-tags span').count(),14);
+      const report=page.locator('#protection');
+      await report.getByText('14/14 checks passed').click();
+      await report.locator('.protect-tags').waitFor();
+      await report.locator('.protect-checks summary').click();
+      await report.getByText('Upcoming expirations').click();
+      assert.equal(await report.locator('.protect-expiry li:visible').count(),20);
+      assert.equal(await report.locator('.protect-count').innerText(),'20 of 50');
+      await report.locator('.protect-expiry summary').click();
       await page.locator('#sourceDirectoryRows [data-security-source]').first().click();
       await page.locator('#sourceTimeline li').first().waitFor();
       await page.click('#sourceTimelineMore');
