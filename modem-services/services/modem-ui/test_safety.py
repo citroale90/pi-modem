@@ -170,9 +170,9 @@ class LinkHistory(unittest.TestCase):
             self.l.event(line,100+i)
         self.assertEqual(self.l.ethernet,[[102,105]])
         self.assertFalse(self.l.gaps)
-        data='[02/07/2026 10:11:12] modem\ndone'
-        self.l.update_changes(data)
-        self.l.update_changes(data)
+        data='[02/07/2026 10:11:12] [orchestrator] [WARN] [5G] Avvio reconnect sul solo modulo cellulare'
+        self.l.update_repairs(data)
+        self.l.update_repairs(data)
         self.assertFalse(self.l.changes)
         saved=LinkEvents(self.path)
         self.assertEqual(saved.ethernet,[[102,105]])

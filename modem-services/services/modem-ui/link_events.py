@@ -18,15 +18,6 @@ WATCHDOG_TIMES = r"""
 f=/var/log/watchdog/watchdog.log
 [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || exit 1
 tail -c 131072 "$f" | awk '/^\[.*\] \[watchdog\] \[INFO\] IP pubblico cambiato: / {print substr($0,1,21)}' | tail -n 50
-log=/var/log/self-healing/healing.log
-if [ -f "$log" ] && [ -r "$log" ] && [ ! -L "$log" ]; then
-    tail -c 131072 "$log" | awk '
-      /\[5G\] Avvio [A-Za-z0-9_-]+ sul solo modulo cellulare$/ {print substr($0,1,21),"modem"}
-      /\[5G-Pi\] ModemManager non risponde, unico tentativo di riavvio del servizio$/ {print substr($0,1,21),"modem"}
-      /\[L3\] Docker KO confermato: restart daemon via namespace host$/ {print substr($0,1,21),"runtime"}
-      /\[L4\].*REBOOT HOST in esecuzione$/ {print substr($0,1,21),"host"}
-    ' | tail -n 50
-fi
 echo done
 """
 ROW = re.compile(r'^(Deleted\s+)?\d+:\s+([^\s@]+)(?:@\S+)?\s+inet\s+([0-9.]+)/\d+\s+.*?\bscope global\b')
@@ -101,19 +92,32 @@ class LinkEvents:
         lines = output.strip().splitlines()
         if not lines or lines[-1] != 'done':
             raise ValueError('incomplete')
-        times = set()
-        actions = {(e['t'],e['service']) for e in self.repairs}
-        for line in lines[:-1]:
-            stamp = _parse_log_ts(line[:21])
-            key = line[21:].strip()
-            if key in ('modem','runtime','host') and valid(stamp):
-                actions.add((stamp,key))
-            elif not key:
-                times.add(stamp)
-        repairs = [dict(t=t,service=k) for t,k in sorted(actions,reverse=True)[:LIMIT]]
+        times = {_parse_log_ts(s) for s in lines[:-1]}
         recent = sorted(set(self.changes) | {t for t in times if valid(t)}, reverse=True)[:LIMIT]
-        if recent != self.changes or repairs != self.repairs:
-            self.changes, self.repairs = recent, repairs
+        if recent != self.changes:
+            self.changes = recent
+            self.save()
+
+    def update_repairs(self, lines):
+        # The approved watchdog command remains byte-for-byte identical. The
+        # supervisor already reports service restarts in checks.json.
+        actions = {(e['t'],e['service']) for e in self.repairs}
+        for line in lines.splitlines():
+            if re.search(r'\[5G\] Avvio [A-Za-z0-9_-]+ sul solo modulo cellulare$|'
+                         r'\[5G-Pi\] ModemManager non risponde, unico tentativo di riavvio del servizio$',line):
+                key = 'modem'
+            elif line.endswith('[L3] Docker KO confermato: restart daemon via namespace host'):
+                key = 'runtime'
+            elif '[L4]' in line and line.endswith('REBOOT HOST in esecuzione'):
+                key = 'host'
+            else:
+                continue
+            stamp = _parse_log_ts(line)
+            if valid(stamp):
+                actions.add((stamp,key))
+        repairs = [dict(t=t,service=k) for t,k in sorted(actions,reverse=True)[:LIMIT]]
+        if repairs != self.repairs:
+            self.repairs = repairs
             self.save()
 
     async def watchdog(self):
@@ -126,6 +130,11 @@ class LinkEvents:
                 self.watch_ok = True
             except Exception:
                 self.watch_ok = False
+            try:
+                recent = await docker_source.container_logs('self-healing',120)
+                self.update_repairs(recent.get('logs') or '')
+            except Exception:
+                log.debug('Registro degli interventi non disponibile')
             await asyncio.sleep(60)
 
     def event(self, line, now):
