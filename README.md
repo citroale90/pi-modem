@@ -31,7 +31,9 @@ La schermata mostra moduli facoltativi con dati di esempio. [Schermata del primo
 
 **Android 1.9.2** · [Suoneria, prossimità e diagnostica](docs/it/GUIDA.md#app-android-192) · [Video delle animazioni](docs/assets/android-motion.mp4) · [Tema scuro](docs/assets/android-dark.png) · [Conversazioni](docs/assets/android-thread.png)
 
-**Pannello 3.23.1** · [Novità e aggiornamento](docs/it/GUIDA.md#pannello-3231) · [Release 3.23.1](https://github.com/citroale90/pi-modem/releases/tag/v3.23.1) · [Bande e MIMO](docs/assets/connection.png) · [CAKE e latenza](docs/assets/quality.png) · [Carico dei core](docs/assets/rx.png). I controlli avanzati richiedono l’attivazione esplicita descritta nella [guida](docs/it/GUIDA.md#radio-e-banda).
+**Pannello 3.23.2** · [Novità e aggiornamento](docs/it/GUIDA.md#pannello-3232) · [Release 3.23.2](https://github.com/citroale90/pi-modem/releases/tag/v3.23.2) · [Bande e MIMO](docs/assets/connection.png) · [CAKE e latenza](docs/assets/quality.png) · [Carico dei core](docs/assets/rx.png). I controlli avanzati richiedono l’attivazione esplicita descritta nella [guida](docs/it/GUIDA.md#radio-e-banda).
+
+Prova [SSH locale e VPN nella demo](https://citroale90.github.io/pi-modem/?lang=it&view=connection). Con la [configurazione facoltativa](modem-services/ops/README.md#ssh-locale-durante-le-misure) un accesso SSH dalla LAN può lasciare terminare una misura in corso. Nuove prove e cambi di banda restano in attesa.
 
 **Connessione** mostra la qualità della sessione 5G, lo storico delle celle e il confronto fra i cinque minuti prima e dopo ogni interruzione IPv4 osservata.
 

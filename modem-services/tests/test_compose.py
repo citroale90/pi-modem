@@ -162,6 +162,12 @@ class Compose(unittest.TestCase):
         env = old["self-healing"]["environment"]
         self.assertEqual((env["SQM_UP_MODE"], env["SQM_DOWN_MODE"]), ("full", "responsive"))
         self.assertEqual((env["SQM_PRIORITY"], env["SQM_SSH_PORT"]), ("0", "2222"))
+        self.assertEqual((env["SQM_SSH_LAN_IP"],env["SQM_SSH_LAN_CIDRS"]), ("",""))
+        lan = self.render(sqm=True, SELF_HEALING="1", SQM_SSH_LAN_IP="10.80.0.1",
+                          SQM_SSH_LAN_CIDRS="10.21.0.0/24,10.22.0.0/24")
+        self.assertEqual(lan["self-healing"]["environment"]["SQM_SSH_LAN_IP"], "10.80.0.1")
+        self.assertEqual(lan["self-healing"]["environment"]["SQM_SSH_LAN_CIDRS"], "10.21.0.0/24,10.22.0.0/24")
+        self.assertNotIn("SQM_SSH_LAN_IP",lan["modem-ui"]["environment"])
 
     def test_termix(self):
         for state in ("1", "0"):

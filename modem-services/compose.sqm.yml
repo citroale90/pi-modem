@@ -12,6 +12,8 @@ services:
       SQM_UP_MODE: "${SQM_UP_MODE:-full}"
       SQM_PRIORITY: "${SQM_PRIORITY:-1}"
       SQM_SSH_PORT: "${SQM_SSH_PORT:-22}"
+      SQM_SSH_LAN_IP: "${SQM_SSH_LAN_IP:-}"
+      SQM_SSH_LAN_CIDRS: "${SQM_SSH_LAN_CIDRS:-}"
       SQM_RELAY_PORT: "${SQM_RELAY_PORT:-18084}"
       SQM_DEGRADE: "${SQM_DEGRADE:-0}"
       WWAN_BAND_POLICY: "${WWAN_BAND_POLICY:-off}"

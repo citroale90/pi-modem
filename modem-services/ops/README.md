@@ -93,9 +93,31 @@ In **Connessione** controlla il giorno di apprendimento, la data di ritorno alla
 
 Una seconda lettura dopo 250 ms distingue una connessione SSH in uscita chiusa senza dati da una sessione persistente e ricompone un messaggio periodico del relay locale arrivato in due parti. Se mancano dati o si rileva attività, la prova resta bloccata. La voce **Ultima prova interrotta** conserva un motivo sintetico, data e profilo, senza indirizzi o testo della sessione. I limiti restano 50 secondi e 350 MB per prova.
 
+### SSH locale durante le misure
+
+Se un sistema di inventario apre periodicamente SSH, puoi consentire alla singola misura automatica già avviata di terminare. La decisione riguarda la provenienza della connessione TCP, indipendentemente da utente e chiave. Non modifica gli accessi SSH. L’impostazione predefinita continua a proteggere tutte le sessioni.
+
+Nell’overlay SQM configura il file privato `.env` come nell’esempio fittizio. Usa l’IPv4 del modem, una o più reti private distinte in formato CIDR senza spazi e la porta SSH effettiva. Escludi la rete di transito del router e le reti VPN. Su [Pi-Dock-Wifi](https://github.com/citroale90/pi-dock-wifi/blob/main/docs/it/RETE.md#ssh-verso-pi-modem) imposta gli stessi tre valori se il NAT nasconde l’origine.
+
+```dotenv
+SQM_SSH_LAN_IP=10.80.0.1
+SQM_SSH_LAN_CIDRS=10.21.0.0/24,10.22.0.0/24
+SQM_SSH_PORT=22
+```
+
+Verifica sul modem che `ip route get 10.21.0.5` e `ip route get 10.22.0.5` tornino tramite il router. Se manca una rotta, predisponila nella configurazione persistente della tua rete prima di togliere il NAT. Non usare l’IP comune del router come rete locale attendibile. Se una VPN o un proxy presenta lo stesso indirizzo di un client ammesso, lascia disattivata l’opzione.
+
+| Sessioni rilevate | Avvio e cambio banda | Misura automatica in corso |
+|---|---|---|
+| Solo SSH locale riconosciuto | In attesa | Prosegue |
+| SSH via VPN, origine nascosta, altra sessione interattiva o relay attivo | In attesa | Si interrompe |
+| SSH locale insieme ad accesso remoto, telefonata o dati non verificabili | In attesa | Si interrompe |
+
+Per verificare senza traffico di prova, apri una nuova sessione SSH diretta. In **Connessione** attendi la dicitura **SSH locale**. Ripeti tramite VPN e controlla che la dicitura scompaia. Le connessioni già aperte possono mantenere il vecchio NAT. Per tornare alla modalità prudente svuota i due campi LAN e ricrea `self-healing`, poi disattiva l’eccezione sul router. Nessuna modifica alle impostazioni del server SSH.
+
 ### Come leggere il confronto
 
-In **Connessione** controlla il profilo attivo, la modalità di prova e il motivo dell’attesa. Una sessione SSH o interattiva rilevata resta protetta anche da ferma. Per il solo relay locale sulla porta configurata, dopo 90 secondi di osservazione il supervisore distingue le connessioni inattive e i piccoli messaggi periodici dal traffico di una sessione. Dati mancanti, una nuova connessione o altro traffico sospendono la selezione. Il controllo usa contatori in memoria.
+In **Connessione** controlla il profilo attivo, la modalità di prova e il motivo dell’attesa. Con i valori predefiniti anche una sessione SSH inattiva resta protetta. Per il solo relay locale sulla porta configurata, dopo 90 secondi di osservazione il supervisore distingue le connessioni inattive e i piccoli messaggi periodici dal traffico di una sessione. Dati mancanti, una nuova connessione o altro traffico sospendono la selezione. Il controllo usa contatori in memoria.
 
 Lo storico degli speedtest mostra profilo, cella, canali e segnale quando il modem conferma lo stesso contesto radio a inizio e fine prova. Per le misure precedenti il pannello cerca almeno un minuto di osservazioni coerenti per lato, senza chiamate, interruzioni o cambio IP rilevati nella finestra. Lascia senza attribuzione le prove dubbie. Il supervisore riceve solo profilo, orario, velocità e latenza di un massimo di 30 prove manuali recenti con CAKE attivo. Un test completo può coprire un giorno mancante dopo il traffico reale e le prove automatiche. Ogni giorno pesa una sola volta per profilo e fascia oraria.
 

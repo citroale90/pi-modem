@@ -86,6 +86,15 @@ async function main() {
             assert.equal(await page.locator('#bandScores .q-hour').count(),3);
             await page.locator('#bandStop').filter({hasText:/Last interrupted test.*B3 .*Relay activity/}).waitFor();
             assert.match(await page.locator('#bandReason').innerText(),/Improvement confirmed/);
+            await page.selectOption('#demoSSH','lan_ssh');
+            await page.locator('#bandPolicy').filter({hasText:'Local SSH · Tests already running continue'}).waitFor();
+            await page.locator('#bandReason').filter({hasText:'New tests and band changes on hold'}).waitFor();
+            for(const path of ['vpn','nat','mixed']){
+              await page.selectOption('#demoSSH',path);
+              assert.match(await page.locator('.demo-ssh [role=status]').innerText(),/test stops/);
+              await page.waitForFunction(()=>!document.querySelector('#bandPolicy').textContent.includes('Local SSH'));
+            }
+            await page.selectOption('#demoSSH','none');
             assert.match(await page.locator('#bandPolicy').textContent(),/Paired test.*Training · day 3\/7.*09:00–10:00 and 21:00–22:00.*One pair per 24 hours from.*Next possible test/);
             await page.waitForFunction(()=>document.querySelector('#testCells').textContent.includes('NR-ARFCN'));
             assert.match(await page.locator('#bandPair').innerText(),/B7 .*B1 .*B3 .*B7/);
@@ -213,6 +222,11 @@ async function main() {
       await page.context().setOffline(false);
       await page.selectOption('#languageSelect','it');
       await page.locator('html[lang=it] #connection.active').waitFor();
+      await page.selectOption('#demoSSH','lan_ssh');
+      await page.locator('#bandPolicy').filter({hasText:'SSH locale · Le misure già avviate proseguono'}).waitFor();
+      await page.selectOption('#demoSSH','mixed');
+      assert.match(await page.locator('.demo-ssh [role=status]').innerText(),/misura si ferma/);
+      await page.selectOption('#demoSSH','none');
       await page.locator('#bandStop').filter({hasText:/Ultima prova interrotta.*B3 .*Attività sul relay/}).waitFor();
       await page.locator('#sqmNote').filter({hasText:'Limite ricalcolato sul download recente.'}).waitFor();
       await page.locator('#sessionPanel').filter({hasText:'Qualità della sessione'}).waitFor();

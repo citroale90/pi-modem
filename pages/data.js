@@ -2,6 +2,32 @@
 function createDemo(start, fixtures) {
   const en = document.documentElement.lang === 'en';
   const t = (a,b) => en ? a : b;
+  // Preview only. Feed the same quality fields as the SQM socket.
+  let ssh='none';
+  window.addEventListener('load',()=>{
+    const box=document.createElement('label'),select=document.createElement('select');
+    const note=document.createElement('span');
+    box.className='demo-ssh hint';
+    box.textContent=t('Demo · SSH during a test','Demo · SSH durante la prova');
+    select.id='demoSSH';
+    for(const [key,title] of [
+      ['none',t('No session','Nessuna sessione')],
+      ['lan_ssh',t('Direct LAN','LAN diretta')],
+      ['vpn','NetBird'],
+      ['nat',t('Hidden by NAT','Origine nascosta dal NAT')],
+      ['mixed',t('LAN and VPN','LAN e VPN')]
+    ]) select.add(new Option(title,key));
+    note.setAttribute('role','status');
+    select.onchange=()=>{
+      ssh=select.value;
+      note.textContent=ssh==='none'?'':ssh==='lan_ssh'?
+        t('The test continues. New tests and band changes wait.','La misura prosegue. Nuove prove e cambi di banda attendono.') :
+        t('The test stops. A remote or unidentified session is present.','La misura si ferma. È presente una sessione remota o non identificata.');
+      window.updateSQM();
+    };
+    box.append(select,note);
+    document.getElementById('bandPolicy').after(box);
+  });
   const stamp = seconds => new Date(seconds*1000).toISOString();
   // Simulated day three of a local training week.
   const day = offset => {
@@ -168,7 +194,9 @@ function createDemo(start, fixtures) {
         traffic:[round(88+wave(tick)),1.2],ping:[48,43],base:[29,21],down_mode:'autorate',up_mode:'autorate',queues:[{drops:1},{drops:2}],
         trace:Array.from({length:60},(_,i)=>[now-59+i,(i<53?168:i<57?94:88)+wave(i),1.2,
           i<57?158:90,null,i<53?32:i<57?120:19,'dl',i<53?53:i<57?141:43])};
-      case '/api/sqm/quality':return {ok:true,active:cake,enabled:cake,observed:now,preferred:'adaptive',trials:'pair',manual_count:6,hold:'slot',profile:'multi',reason:'adaptive',
+      case '/api/sqm/quality':return {ok:true,active:cake,enabled:cake,observed:now,preferred:'adaptive',trials:'pair',manual_count:6,profile:'multi',reason:'adaptive',
+        hold:ssh==='none'?'slot':'interactive',remote:ssh!=='none',
+        remote_reason:ssh==='none'?'clear':ssh==='lan_ssh'?'lan_ssh':'interactive',
         comparison:{days:{b7:4,multi:5,b3:3},profiles:{
           b7:{rate:90,upload:28,rtt:145,score:56.66},
           multi:{rate:134,upload:56,rtt:75,score:95.48},

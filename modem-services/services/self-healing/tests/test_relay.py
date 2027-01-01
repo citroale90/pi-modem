@@ -37,6 +37,40 @@ class Relay(unittest.TestCase):
                 patch.object(quality.time,'sleep'):
             return quality.interactive()
 
+    @patch.dict(os.environ, SQM_SSH_PORT='2222', SQM_SSH_LAN_IP='10.80.0.1',
+                SQM_SSH_LAN_CIDRS='10.21.0.0/24,10.22.0.0/24')
+    def test_local_ssh_still_holds_band_changes(self):
+        lan='0 0 10.80.0.1:2222 10.21.0.5:49000 sk:a11'
+        for row in (lan,lan.replace('10.21','10.22'),
+                    '0 0 [::ffff:10.80.0.1]:2222 [::ffff:10.22.0.5]:49000 sk:a11'):
+            self.assertIs(self.samples(row),True)
+            self.assertEqual(quality._remote_reason,'lan_ssh')
+        for peer in ('10.80.0.2','100.64.0.8','203.0.113.8'):
+            ext=lan.replace('10.21.0.5',peer).replace('a11','a12')
+            for rows in (ext,lan+'\n'+ext,ext+'\n'+lan):
+                self.assertIs(self.samples(rows),True)
+                self.assertEqual(quality._remote_reason,'interactive')
+        relay='0 0 127.0.0.1:41234 127.0.0.1:18084 sk:ace bytes_sent:55 bytes_received:80'
+        self.assertIs(self.samples(lan+'\n'+relay),True)
+        self.assertEqual(quality._remote_reason,'relay')
+        probe='0 0 192.0.2.1:50000 192.0.2.2:22 sk:a02 segs_in:1 segs_out:2'
+        self.assertIs(self.samples(lan+'\n'+probe,''),True)
+        self.assertEqual(quality._remote_reason,'lan_ssh')
+
+    @patch.dict(os.environ, SQM_SSH_PORT='22', SQM_SSH_LAN_IP='10.80.0.1',
+                SQM_SSH_LAN_CIDRS='10.21.0.0/24')
+    def test_unverified_sources_never_qualify(self):
+        row='0 0 10.80.0.1:22 10.21.0.5:49000 sk:a11'
+        for networks in ('','0.0.0.0/0','10.0.0.0/8','10.21.0.0/24,broken',
+                         '10.21.0.0/24,203.0.113.0/24','10.21.0.5/24'):
+            with patch.dict(os.environ,SQM_SSH_LAN_CIDRS=networks):
+                self.assertIs(self.samples(row),True)
+                self.assertEqual(quality._remote_reason,'interactive')
+        for other in (row.replace(':22 ',':5900 '),row.replace('10.80.0.1','10.80.0.3'),
+                      row.replace('49000','8443'),row.replace(':22 ',':41000 ').replace('49000','22')):
+            self.assertIs(self.samples(other),True)
+            self.assertEqual(quality._remote_reason,'interactive')
+
     def test_outbound_empty_connect_only(self):
         row='0 0 192.0.2.1:50000 192.0.2.2:22 sk:a02 segs_in:1 segs_out:2'
         self.assertIs(self.samples(row,''),False)

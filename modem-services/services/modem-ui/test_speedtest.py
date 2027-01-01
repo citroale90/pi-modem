@@ -29,6 +29,22 @@ class Samples(unittest.IsolatedAsyncioTestCase):
                 speed.guard_trial({**q,**changes},'b3')
             self.assertEqual(caught.exception.code,code)
 
+    async def test_local_ssh_only_during_measurement(self):
+        q=dict(ok=True,active=True,profile='b3',preferred='adaptive',call=False,
+               remote=True,remote_reason='lan_ssh',age=1)
+        with self.assertRaises(speed.TrialStop):
+            speed.guard_trial(q,'b3')
+        for changes in (dict(call=True),dict(call=None),dict(remote=None),dict(ok=False),
+                        dict(remote_reason='interactive'),dict(remote_reason='relay'),
+                        dict(active=False),dict(age=15),dict(profile='b7'),dict(preferred='off')):
+            with self.assertRaises(speed.TrialStop):
+                speed.guard_trial({**q,**changes},'b3',running=True)
+        with patch.object(speed.sqm_client,'request',return_value=q), \
+                patch.object(speed.Path,'read_text',return_value='0'):
+            proc=await self.launch("""print('{"type":"result","download":{"bandwidth":5000000},"upload":{"bandwidth":250000}}')""")
+            result=await speed._adaptive_result(proc,{},'b3')
+            self.assertEqual(result['download_mbps'],40)
+
     async def test_stages(self):
         live = {}
         speed._event({"type":"testStart","server":{"name":"Vicino","ip":"hidden"}},live)

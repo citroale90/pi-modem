@@ -251,12 +251,15 @@ class TrialStop(RuntimeError):
         super().__init__(f'{message} ({code})')
 
 
-def guard_trial(q, profile):
+def guard_trial(q, profile, *, running=False):
     if not isinstance(q,dict) or q.get('ok') is False:
         raise TrialStop('visibility')
     if q.get('call') is not False:
         raise TrialStop('phone' if q.get('call') is True else 'phonecheck')
-    if q.get('remote') is not False:
+    # Only the measurement loop can opt in, never the start or band checks.
+    lan_only = (running and q.get('ok') is True and q.get('remote') is True
+                and q.get('remote_reason') == 'lan_ssh')
+    if q.get('remote') is not False and not lan_only:
         if q.get('remote') is not True:
             raise TrialStop('visibility')
         raise TrialStop('relay' if q.get('remote_reason')=='relay' else 'remote')
@@ -293,7 +296,7 @@ async def _adaptive_result(proc, live, profile):
                 raise TrialStop('bytes','Limite della prova automatica raggiunto')
             if time.monotonic()-start > 50:
                 raise TrialStop('time','Limite della prova automatica raggiunto')
-            guard_trial(await sqm_client.request('quality'), profile)
+            guard_trial(await sqm_client.request('quality'), profile, running=True)
             if done:
                 return task.result()
     finally:

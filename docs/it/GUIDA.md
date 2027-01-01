@@ -62,6 +62,12 @@ docker compose ps
 
 Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per Android e i client remoti. La porta 8900 serve il pannello. Il proxy instrada anche `/telefono/`. Mantieni `PDM_HOST` coerente con il dominio configurato sul telefono.
 
+## Pannello 3.23.2
+
+In **Connessione → Scelta adattiva delle bande** una sessione SSH locale riconosciuta può lasciare terminare la misura automatica in corso. L’avvio di nuove misure e i cambi di banda attendono ancora la chiusura della sessione. Una chiamata, una sessione remota contemporanea o dati scaduti fermano la prova.
+
+L’opzione è disattivata all’installazione. Consulta [configurazione e verifica SSH](../../modem-services/ops/README.md#ssh-locale-durante-le-misure) e confronta i percorsi nella [demo di Connessione](https://citroale90.github.io/pi-modem/?lang=it&view=connection). Per aggiornare dalla 3.23.1 conserva il tuo `.env`, integra le due voci LAN dell’overlay SQM e aggiorna insieme `self-healing` e `modem-ui` a linea libera. Il pannello e CAKE possono fermarsi brevemente. Restano invariati i limiti delle prove e lo storico.
+
 ## Pannello 3.23.1
 
 - **Diagnostica** affianca alla maschera RPS l’IRQ USB attivo e il core effettivo, se leggibili. Per conservare la distribuzione dei flussi al riavvio e alla riconnessione USB esegui la [configurazione host](../../modem-services/ops/README.md#rps-e-irq-sul-modem).

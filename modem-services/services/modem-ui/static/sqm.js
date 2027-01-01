@@ -118,7 +118,9 @@
    traffic:'Attesa di 30 secondi a linea libera',check:'Verifica delle condizioni radio',
    cooldown:'Attesa di stabilizzazione',budget:'Limite giornaliero dei cambi',daily:'Prova giornaliera già prenotata',
    slot:'Attesa della prossima fascia',history:'Storico insufficiente',gain:'Vantaggio insufficiente'};
-  const hold=reasons[q.hold]||(!q.enabled?'Solo monitoraggio':q.call?'Chiamata in corso':q.remote?'Sessione interattiva':'');
+  const localSSH=q.remote===true && q.remote_reason==='lan_ssh' && !q.call;
+  const hold=localSSH && q.hold==='interactive'?'SSH locale · Avvio e cambio banda in attesa':
+   reasons[q.hold]||(!q.enabled?'Solo monitoraggio':q.call?'Chiamata in corso':q.remote?'Sessione interattiva':'');
   const date=s=>s.split('-').reverse().join('/');
   const week=state.learn_until ? [
    state.learn_day?'Apprendimento · giorno '+state.learn_day+'/7':'Apprendimento dal '+date(state.learn_from),
@@ -128,6 +130,7 @@
   label('bandPolicy',[( {pair:'Prova a coppie',active:'Solo profilo attivo',off:'Solo storico'} )[q.trials],...week,
    q.manual_count!=null?'Test manuali validi · '+q.manual_count:'',
    q.remote_reason==='keepalive'?'Relay inattivo':'',
+   localSSH?'SSH locale · Le misure già avviate proseguono':'',
    state.next_test&&q.trials!=='off'?'Prossima prova possibile · '+(state.next_local||tick(state.next_test)):''].filter(Boolean).join(' · '));
   const why=notes[state.why]||(Object.keys(c.profiles||{}).length<2?'Raccolta dei dati':'Profilo mantenuto');
   label('bandReason',[why,state.at?tick(state.at):'',hold].filter(Boolean).join(' · '));

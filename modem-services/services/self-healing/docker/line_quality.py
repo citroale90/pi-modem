@@ -28,15 +28,53 @@ _relay = {}
 _remote_reason = 'unknown'
 
 
+_PRIVATE_LANS = tuple(map(ipaddress.IPv4Network, ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')))
+
+
+def _lan_ssh(endpoints):
+    """Only incoming SSH to the configured modem IP from explicit LANs."""
+    (local, port), (peer, peer_port) = endpoints
+    address = os.getenv('SQM_SSH_LAN_IP')
+    networks = os.getenv('SQM_SSH_LAN_CIDRS')
+    if not address or not networks or int(port) != int(os.getenv('SQM_SSH_PORT',22)):
+        return False
+    protected = {5900,8443,int(os.getenv('SQM_RELAY_PORT',18084))}
+    if int(port) in protected or int(peer_port) in protected | {22,int(port)}:
+        return False
+
+    def ipv4(addr):
+        ip = ipaddress.ip_address(addr.strip('[]'))
+        return ip.ipv4_mapped if ip.version == 6 else ip
+
+    try:
+        dst, src = ipv4(local), ipv4(peer)
+        if not src or dst != ipaddress.IPv4Address(address) or not any(dst in n for n in _PRIVATE_LANS):
+            return False
+        # Reject the entire list on ambiguity, even if an earlier entry matched.
+        matched = False
+        for cidr in networks.split(','):
+            net = ipaddress.IPv4Network(cidr)
+            if str(net) != cidr or dst in net or not any(net.subnet_of(p) for p in _PRIVATE_LANS):
+                return False
+            matched |= src in net
+        return matched
+    except ValueError:
+        return False
+
+
 def relay_activity(lines, now, *, commit=True):
     relay = int(os.getenv('SQM_RELAY_PORT', 18084))
     current = {}
     busy = None
+    lan_ssh = False
     for line in lines.splitlines():
         # ss -HntiOe state established omits the state column.
         local, peer = line.split()[2:4]
         endpoints = [entry.rsplit(':', 1) for entry in (local, peer)]
         ports = {int(port) for _, port in endpoints}
+        if _lan_ssh(endpoints):
+            lan_ssh = True
+            continue
         if (relay not in ports or ports & {22, 5900, 8443, int(os.getenv('SQM_SSH_PORT',22))}
                 or not all(ipaddress.ip_address(a.strip('[]')).is_loopback for a, _ in endpoints)):
             busy = 'interactive'
@@ -62,7 +100,7 @@ def relay_activity(lines, now, *, commit=True):
     if commit:
         _relay.clear()
         _relay.update(current)
-    return busy or ('keepalive' if current else 'clear')
+    return busy or ('lan_ssh' if lan_ssh else 'keepalive' if current else 'clear')
 
 
 def _snapshot():
@@ -113,6 +151,7 @@ def interactive():
         lines = _snapshot()
         now = time.monotonic()
         probes, halves = _pending(lines, now)
+        reason = None
         if probes or halves:
             # Do not advance any relay counters until the second reading.
             # An existing interactive connection in either sample always wins.
@@ -130,9 +169,12 @@ def interactive():
                 _remote_reason = 'relay'
                 return True
         _remote_reason = relay_activity(lines,now)
+        if reason == 'lan_ssh' and _remote_reason in ('clear','keepalive'):
+            _remote_reason = 'lan_ssh'
         if probes and _remote_reason in ('clear','keepalive'):
             _remote_reason = 'monitor'
-        return _remote_reason in ('interactive','relay')
+        # Local SSH still holds launches, changes of profile and recovery.
+        return _remote_reason in ('interactive','relay','lan_ssh')
     except (OSError,ValueError,KeyError,subprocess.SubprocessError):
         _relay.clear()
         _remote_reason = 'unknown'

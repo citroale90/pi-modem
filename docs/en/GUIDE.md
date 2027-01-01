@@ -60,6 +60,12 @@ docker compose ps
 
 Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure private HTTPS](../../android/README.en.md) for Android and other clients. The dashboard listens on port 8900. The proxy also forwards `/telefono/`. Match `PDM_HOST` to the DNS name configured on the phone.
 
+## Dashboard 3.23.2
+
+Under **Connection → Adaptive band selection**, a recognized local SSH session can let an automatic measurement finish. New tests and band changes still wait for the session to close. A call, simultaneous remote access or stale readings stop the test.
+
+This option is off by default. See [SSH setup and verification](../../modem-services/ops/README.en.md#local-ssh-during-measurements) and compare paths in the [Connection demo](https://citroale90.github.io/pi-modem/?lang=en&view=connection). To upgrade from 3.23.1, keep your private `.env`, merge the two LAN entries in the SQM overlay and update both `self-healing` and `modem-ui` when the line is idle. The dashboard and CAKE may pause briefly. Trial limits and measurement history stay unchanged.
+
 ## Dashboard 3.23.1
 
 - **Diagnostics** shows the active USB IRQ and effective CPU alongside RPS when available. Run [host setup](../../modem-services/ops/README.en.md#modem-rps-and-irq) to reapply steering at boot and on USB reconnection.

@@ -64,9 +64,31 @@ The supervisor reserves the slot before the first measurement. An interrupted at
 
 **Connection** shows the training day, the return date and the next possible start in modem local time. Day eight restores the limit of one pair per 24 hours since the last attempt. Restarts and updates preserve the dates. No extra timers are required.
 
+### Local SSH during measurements
+
+When an inventory service periodically connects over SSH, you can let a single automatic measurement already in progress finish. The decision uses the TCP source, regardless of account or key. SSH access rules are unchanged. The default protects every session.
+
+With the SQM overlay, adapt the following fictional example in your private `.env`. Set the modem IPv4, one or more distinct private CIDRs separated by commas without spaces, and the actual SSH port. Exclude the router transit network and VPN ranges. If NAT hides the source, set the same three values on [Pi-Dock-Wifi](https://github.com/citroale90/pi-dock-wifi/blob/main/docs/en/NETWORK.md#ssh-to-pi-modem).
+
+```dotenv
+SQM_SSH_LAN_IP=10.80.0.1
+SQM_SSH_LAN_CIDRS=10.21.0.0/24,10.22.0.0/24
+SQM_SSH_PORT=22
+```
+
+On the modem, check that `ip route get 10.21.0.5` and `ip route get 10.22.0.5` both return via the router. If a route is missing, add it to your persistent network configuration before removing NAT. Never trust a shared router address as a local client range. Leave the feature disabled if a VPN or proxy can present the same address as an allowed client.
+
+| Detected sessions | New tests and band changes | Running automatic measurement |
+|---|---|---|
+| Only recognized local SSH | Wait | Continues |
+| VPN SSH, hidden source, other interactive session or active relay | Wait | Stops |
+| Local SSH with simultaneous remote access, a call or missing readings | Wait | Stops |
+
+To verify without a speed test, open a fresh direct SSH connection. Wait for **SSH locale** in the Italian dashboard under **Connessione**. Repeat over VPN and check that the label disappears. Existing connections can retain their old NAT mapping. To restore the original protection, clear both LAN fields and recreate `self-healing`, then disable the router exception. No SSH server settings change.
+
 ### Reading the comparison
 
-In **Connection**, check the active profile, test mode and reason for waiting. Detected SSH and interactive sessions stay protected even when idle. Only on the configured loopback relay port, the supervisor observes byte counters in memory for 90 seconds to distinguish idle sockets and small periodic heartbeats from session traffic. Missing data, a new connection or other traffic puts selection on hold.
+In **Connection**, check the active profile, test mode and reason for waiting. By default, SSH and interactive sessions stay protected even when idle. Only on the configured loopback relay port, the supervisor observes byte counters in memory for 90 seconds to distinguish idle sockets and small periodic heartbeats from session traffic. Missing data, a new connection or other traffic puts selection on hold.
 
 A second reading after 250 ms distinguishes a short outbound SSH connection that closed without observed data from a persistent session and checks split local relay heartbeats. Missing data or detected activity still blocks testing. **Last interrupted test** retains a reason, timestamp and profile without addresses or session text. Limits remain 50 seconds and 350 MB per test.
 

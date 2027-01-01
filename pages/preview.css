@@ -4,3 +4,6 @@
 .pdw-language select{position:absolute;inset:0;width:100%;height:100%;min-width:0;opacity:0;cursor:pointer;font-size:16px}
 @media(max-width:620px){.shell>header .live{display:none}.shell>header .pdw-language{margin-left:auto}.shell>header{gap:7px}}
 @media(max-width:380px){.shell>header .brand .logo{display:none}.shell>header .pdw-language{padding:0 7px}}
+.demo-ssh{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:12px 0}
+.demo-ssh select{min-width:0;max-width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit}
+.demo-ssh span:empty{display:none}
