@@ -78,6 +78,7 @@ vector 305
 echo 0 > "$r"
 host(){ wwan_host_rx wwan0 cdc-wdm0 auto 1234 "$1" all 2 "$2"; }
 host 5678 check
+if host 5678 matches; then exit 1; fi
 if host 9999 apply; then exit 1; fi
 [[ $(<"$r") == 0 && $(<"$f") == 0-3 ]]
 host 5678 apply
@@ -86,4 +87,17 @@ host 5678 apply
 vector 306
 host 5678 apply
 [[ $(<"$f") == 2 ]]
+host 5678 matches
+echo 1 > "$e"
+if host 5678 matches; then exit 1; fi
+[[ $(<"$e") == 1 && $(<"$f") == 2 ]]
+echo 2 > "$e"
+echo 0-3 > "$f"
+if host 5678 matches; then exit 1; fi
+wwan_host_rx wwan0 cdc-wdm0 auto 1234 5678 all default matches
+wwan_host_rx wwan0 cdc-wdm0 auto 1234 5678 all unmanaged matches
+echo 0 > "$r"
+wwan_host_rx wwan0 cdc-wdm0 auto 1234 5678 off unmanaged matches
+if host 9999 matches; then exit 1; fi
+echo 'PASS read-only comparison of mask, requested CPU and effective CPU'
 echo 'PASS host entry point, read-only check, USB identity, idempotence and re-enumeration'

@@ -7,17 +7,19 @@ export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
-case ${1:-apply} in
+fail() { echo "[ERROR] $*" >&2; exit 1; }
+
+[[ $# -le 1 ]] || exit 2
+case ${1-apply} in
     --help|-h)
         echo 'sudo bash start_system.sh      Installa e applica RPS e IRQ / Install and apply RPS and IRQ'
         echo 'bash start_system.sh --check   Verifica senza modifiche / Read-only check'
+        echo 'Riesecuzione senza modifiche se già conforme / Skip unchanged settings'
         echo 'WWAN_RPS_MODE=unmanaged|all|off   WWAN_USB_IRQ_CPU=unmanaged|default|0|1|2|3'
         exit 0 ;;
     --check|apply) ;;
     *) exit 2 ;;
 esac
-[[ $# -le 1 ]] || exit 2
-fail() { echo "[ERROR] $*" >&2; exit 1; }
 
 # Legge solo le opzioni della radio, senza eseguire .env.
 # Accept simple assignments only. Never copy secrets to systemd or udev.
@@ -57,42 +59,52 @@ lib=services/self-healing/docker/scripts/lib-rps.sh
 bin=/usr/local/sbin/pi-modem-rx
 unit=/etc/systemd/system/pi-modem-rx.service
 rule=/etc/udev/rules.d/85-pi-modem-rx.rules
+files=("$bin" "$unit" "$rule")
+rx=("$dev" "$ctl" "$port" "$vendor" "$product" "$mode" "$cpu")
+
 if [[ ${1:-} == --check ]]; then
     source "$lib"
-    wwan_host_rx "$dev" "$ctl" "$port" "$vendor" "$product" "$mode" "$cpu" check
+    wwan_host_rx "${rx[@]}" check
     exit
 fi
-if [[ $mode == unmanaged && ! -e $unit && ! -e $rule && ! -e $bin ]]; then
+
+# Senza una politica attiva non c'è nulla da generare.
+# Leave unrelated files and user-managed settings alone.
+if [[ $mode == unmanaged && ! -e $unit && ! -e $rule && ! -e $bin &&
+      ! -L $unit && ! -L $rule && ! -L $bin ]]; then
     echo '[INFO] RPS unmanaged'
     exit 0
 fi
 (( EUID == 0 )) || fail 'Run as root'
-exec 9>/run/pi-modem-rx-install.lock
+exec 9>>/run/pi-modem-rx-install.lock
 flock -w 10 9 || fail 'Installation busy'
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/old"
-for file in "$bin" "$unit" "$rule"; do
+
+# Verifica i tre percorsi prima di toccare il primo.
+# Validate every destination before the first change.
+for file in "${files[@]}"; do
     [[ ! -L $file ]] || fail "Symlink $file"
     if [[ -e $file ]]; then
         [[ -f $file && -O $file ]] && grep -qx '# Managed by Pi Modem start_system.sh' "$file" || fail "Unmanaged $file"
-        cp -p "$file" "$tmp/old/"
     fi
 done
 
-# Servizio breve, avviato da udev. Solo codice e valori convalidati di root.
-# No daemon or polling. The unit never executes files from the checkout.
-{
-    echo '#!/bin/bash'
-    echo '# Managed by Pi Modem start_system.sh'
-    echo 'set -euo pipefail'
-    echo 'export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin'
-    cat "$lib"
-    printf '\nwwan_host_rx %q %q %q %q %q %q %q apply\n' "$dev" "$ctl" "$port" "$vendor" "$product" "$mode" "$cpu"
-} > "$tmp/pi-modem-rx"
-bash -n "$tmp/pi-modem-rx"
-chmod 755 "$tmp/pi-modem-rx"
-cat > "$tmp/pi-modem-rx.service" <<'UNIT'
+if [[ $mode != unmanaged ]]; then
+    # Servizio breve, avviato da udev. Solo codice e valori convalidati di root.
+    # No daemon or polling. The unit never executes files from the checkout.
+    {
+        echo '#!/bin/bash'
+        echo '# Managed by Pi Modem start_system.sh'
+        echo 'set -euo pipefail'
+        echo 'export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin'
+        cat "$lib"
+        printf '\nwwan_host_rx %q %q %q %q %q %q %q apply\n' "${rx[@]}"
+    } > "$tmp/pi-modem-rx"
+    bash -n "$tmp/pi-modem-rx"
+    chmod 755 "$tmp/pi-modem-rx"
+    cat > "$tmp/pi-modem-rx.service" <<'UNIT'
 # Managed by Pi Modem start_system.sh
 [Unit]
 Description=Pi Modem QMI receive steering
@@ -104,45 +116,73 @@ TimeoutStartSec=20
 NoNewPrivileges=yes
 ProtectHome=yes
 UNIT
-cat > "$tmp/85-pi-modem-rx.rules" <<RULE
+    cat > "$tmp/85-pi-modem-rx.rules" <<RULE
 # Managed by Pi Modem start_system.sh
 ACTION=="add", SUBSYSTEM=="net", KERNEL=="$dev", TAG+="systemd", ENV{SYSTEMD_WANTS}+="pi-modem-rx.service"
 RULE
-chmod 644 "$tmp/pi-modem-rx.service" "$tmp/85-pi-modem-rx.rules"
+    chmod 644 "$tmp/pi-modem-rx.service" "$tmp/85-pi-modem-rx.rules"
+fi
 
+# Copia e ripristina solo ciò che cambia. Nessun riavvio di rete.
+# Only replace changed files. Reload the affected subsystem once.
+changed=()
 reload() {
-    systemctl daemon-reload && udevadm control --reload-rules
+    local path
+    for path in "${changed[@]}"; do
+        case "$path" in
+            "$unit") systemctl daemon-reload || return 1 ;;
+            "$rule") udevadm control --reload-rules || return 1 ;;
+        esac
+    done
 }
+
 rollback() {
-    trap - ERR
-    for file in "$bin" "$unit" "$rule"; do
-        if [[ -e $tmp/old/${file##*/} ]]; then
-            cp -p "$tmp/old/${file##*/}" "$file"
+    trap - ERR HUP INT TERM
+    local path failed=0
+    for path in "${changed[@]}"; do
+        rm -f -- "$path.new.$$" || failed=1
+        if [[ -f $tmp/old/${path##*/} ]]; then
+            cp -p "$tmp/old/${path##*/}" "$path" || failed=1
         else
-            rm -f -- "$file"
+            rm -f -- "$path" || failed=1
         fi
     done
-    reload
+    reload || failed=1
+    if (( failed )); then
+        trap - EXIT
+        fail "RX rollback incomplete. Check $tmp/old"
+    fi
     fail 'RX setup failed, previous files restored'
 }
-trap rollback ERR
-changed=false
-for file in "$bin" "$unit" "$rule"; do
+
+if [[ $mode != unmanaged ]]; then source "$lib"; fi
+trap rollback ERR HUP INT TERM
+for file in "${files[@]}"; do
     src="$tmp/${file##*/}"
     if [[ $mode == unmanaged ]]; then
-        rm -f -- "$file"
-    elif cmp -s "$src" "$file" && [[ $(stat -c %a "$file") == "$(stat -c %a "$src")" ]]; then
-        continue
+        [[ -e $file ]] || continue
     else
-        install -o root -g root -m "$(stat -c %a "$src")" "$src" "$file.new.$$"
+        perm=$(stat -c %a "$src")
+        if cmp -s "$src" "$file" && [[ $(stat -c %g:%a "$file") == "0:$perm" ]]; then
+            continue
+        fi
+    fi
+    if [[ -e $file ]]; then cp -p "$file" "$tmp/old/"; fi
+    changed+=("$file")
+    if [[ $mode == unmanaged ]]; then
+        rm -f -- "$file"
+    else
+        install -o root -g root -m "$perm" "$src" "$file.new.$$"
         mv -fT "$file.new.$$" "$file"
     fi
-    changed=true
 done
-if $changed; then reload || rollback; fi
+
+if (( ${#changed[@]} )); then reload || rollback; fi
 if [[ $mode != unmanaged ]]; then
-    systemd-analyze verify "$unit"
-    systemctl start pi-modem-rx.service
+    if (( ${#changed[@]} )); then systemd-analyze verify "$unit" || rollback; fi
+    if (( ${#changed[@]} )) || ! wwan_host_rx "${rx[@]}" matches; then
+        systemctl start pi-modem-rx.service || rollback
+    fi
 fi
-trap - ERR
+trap - ERR HUP INT TERM
 echo "[OK] $dev RPS=$mode USB_IRQ_CPU=$cpu"

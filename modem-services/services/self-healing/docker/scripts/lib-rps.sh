@@ -163,6 +163,23 @@ wwan_host_rx() (
     elif [[ $WWAN_USB_IRQ_CPU != unmanaged ]]; then
         log WARN 'Shared or ambiguous xHCI controller, preserving IRQ'
     fi
+    # Controllo dell'installatore. Evita di avviare il servizio se la
+    # configurazione è già effettiva. Non scrive in sysfs o procfs.
+    # Check live settings before requesting a one-shot reapplication.
+    if [[ $action == matches ]]; then
+        case "$WWAN_RPS_MODE" in
+            off) [[ $old == 0 ]]; return ;;
+            all) [[ $old == f ]] || return 1 ;;
+            *) return 1 ;;
+        esac
+        [[ $WWAN_USB_IRQ_CPU != unmanaged ]] || return 0
+        [[ -n $irq ]] || return 1
+        local target=$WWAN_USB_IRQ_CPU
+        [[ $target != default ]] || target=0-3
+        [[ $(<"$host_proc/irq/$irq/smp_affinity_list") == "$target" ]] &&
+            [[ $target == 0-3 || $(<"$host_proc/irq/$irq/effective_affinity_list") == "$target" ]]
+        return
+    fi
     if [[ $action == apply ]]; then
         if ! wwan_rps_cycle; then
             if [[ $old == 0 && $(<"$mask") == f ]] && wwan_links_ok; then
