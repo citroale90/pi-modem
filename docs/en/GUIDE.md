@@ -60,6 +60,14 @@ docker compose ps
 
 Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure private HTTPS](../../android/README.en.md) for Android and other clients. The dashboard listens on port 8900. The proxy also forwards `/telefono/`. Match `PDM_HOST` to the DNS name configured on the phone.
 
+## Dashboard 3.23.0
+
+- **Connection** shows the measurements behind band selection and explains holds. Adaptive selection and paired tests are optional. If enabled, the training week allows up to two pairs a day for seven days, then returns to one. Tests use data and may change the IP address.
+- **CAKE** shows whether the download controller revised a stale peak after four stable readings with high delay. The upload controller is unchanged.
+- **Reliability** combines network events in the history and separates outages from address changes. **Security** separates the CrowdSec overview from upcoming expirations.
+
+To upgrade, save configuration, databases and images, compare local settings with the [release options](../../modem-services/.env.example) and follow the [operations guide](../../modem-services/ops/README.md) when the link is idle. Check events and CAKE operation. Keep backups for rollback. The optional RT kernel is installed separately.
+
 ## Dashboard 3.22.0
 
 Open **Connection → Session quality**. With SQM enabled, the supervisor reuses both probes, WAN counters and 5G readings from the dashboard. Monitoring uses the existing local socket and requires no new settings, ports or containers.

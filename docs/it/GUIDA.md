@@ -62,6 +62,14 @@ docker compose ps
 
 Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per Android e i client remoti. La porta 8900 serve il pannello. Il proxy instrada anche `/telefono/`. Mantieni `PDM_HOST` coerente con il dominio configurato sul telefono.
 
+## Pannello 3.23.0
+
+- **Connessione** presenta le misure usate per scegliere le bande e il motivo delle attese. La modalità adattiva e le prove a coppie sono facoltative. Se abilitata, la settimana di apprendimento prevede fino a due coppie al giorno per sette giorni, poi torna a una. Le prove consumano traffico e possono cambiare l’IP.
+- **CAKE** indica se il regolatore in download ha corretto un vecchio picco dopo quattro misure stabili con ritardo elevato. Il regolatore di upload resta invariato.
+- **Affidabilità** riunisce gli eventi di rete nello storico e distingue le interruzioni dai soli cambi di indirizzo. **Sicurezza** separa riepilogo CrowdSec e scadenze.
+
+Per aggiornare, salva configurazione, database e immagini, confronta i file locali con [le opzioni della release](../../modem-services/.env.example) e segui la [guida operativa](../../modem-services/ops/README.md) a linea libera. Controlla eventi e regolazione CAKE. Mantieni i backup per il ripristino. Il kernel RT è facoltativo e si installa separatamente.
+
 ## Pannello 3.22.0
 
 Apri **Connessione → Qualità della sessione**. Con SQM attivo, il supervisore riusa le due sonde, i contatori della WAN e le letture 5G del pannello. Il monitoraggio passa dal socket locale esistente. Non servono nuove opzioni, porte o container.

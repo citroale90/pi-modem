@@ -29,7 +29,7 @@ Open [Reliability](https://citroale90.github.io/pi-modem/?lang=en&view=reliabili
 
 **Android 1.9.2** · [Ringtone, proximity and diagnostics](docs/en/GUIDE.md#android-app-192) · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
 
-**Dashboard 3.22.0** · [Changes and upgrade](docs/en/GUIDE.md#dashboard-3220) · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
+**Dashboard 3.23.0** · [Changes and upgrade](docs/en/GUIDE.md#dashboard-3230) · [Release 3.23.0](https://github.com/citroale90/pi-modem/releases/tag/v3.23.0) · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
 
 **Connection** shows 5G session quality, serving cell history and a comparison of the five minutes on each side of an observed IPv4 interruption.
 
