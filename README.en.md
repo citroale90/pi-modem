@@ -29,7 +29,7 @@ Open [Reliability](https://citroale90.github.io/pi-modem/?lang=en&view=reliabili
 
 **Android 1.9.2** · [Ringtone, proximity and diagnostics](docs/en/GUIDE.md#android-app-192) · [Motion preview](docs/assets/android-motion.mp4) · [Dark theme](docs/assets/android-dark.png) · [Messages](docs/assets/android-thread.png)
 
-**Dashboard 3.23.2** · [Changes and upgrade](docs/en/GUIDE.md#dashboard-3232) · [Release 3.23.2](https://github.com/citroale90/pi-modem/releases/tag/v3.23.2) · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
+**Dashboard 3.23.3** · [Changes and upgrade](docs/en/GUIDE.md#dashboard-3233) · [Release 3.23.3](https://github.com/citroale90/pi-modem/releases/tag/v3.23.3) · [Bands and MIMO](docs/assets/connection.png) · [CAKE and latency](docs/assets/quality.png) · [CPU load](docs/assets/rx.png). Advanced controls require explicit activation as described in the [guide](docs/en/GUIDE.md#radio-and-bandwidth).
 
 Compare [local SSH and VPN in the demo](https://citroale90.github.io/pi-modem/?lang=en&view=connection). With [optional LAN detection](modem-services/ops/README.en.md#local-ssh-during-measurements), local SSH can let a measurement in progress finish. New tests and band changes still wait.
 

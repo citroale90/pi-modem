@@ -60,6 +60,12 @@ docker compose ps
 
 Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure private HTTPS](../../android/README.en.md) for Android and other clients. The dashboard listens on port 8900. The proxy also forwards `/telefono/`. Match `PDM_HOST` to the DNS name configured on the phone.
 
+## Dashboard 3.23.3
+
+This update affects the host. `start_system.sh` checks the configured files, RPS mask and effective USB IRQ affinity. If they match, it skips file writes and service starts. If applying changes fails, the script attempts to restore the previous files.
+
+When upgrading from 3.23.2, keep your `.env` and update `start_system.sh` and `services/self-healing/docker/scripts/lib-rps.sh` together. From `modem-services`, run `bash start_system.sh --check` to inspect the current settings. If Pi Modem manages RPS and IRQ affinity, follow the [host setup instructions](../../modem-services/ops/README.en.md#modem-rps-and-irq) to update the installed copy too.
+
 ## Dashboard 3.23.2
 
 Under **Connection → Adaptive band selection**, a recognized local SSH session can let an automatic measurement finish. New tests and band changes still wait for the session to close. A call, simultaneous remote access or stale readings stop the test.

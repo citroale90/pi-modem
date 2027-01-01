@@ -62,6 +62,12 @@ docker compose ps
 
 Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per Android e i client remoti. La porta 8900 serve il pannello. Il proxy instrada anche `/telefono/`. Mantieni `PDM_HOST` coerente con il dominio configurato sul telefono.
 
+## Pannello 3.23.3
+
+L’aggiornamento riguarda l’host. `start_system.sh` confronta la configurazione con la maschera RPS e l’affinità effettiva dell’IRQ USB. Se tutto coincide, evita scritture e avvii del servizio. In caso di errore durante l’applicazione, tenta di ripristinare i file precedenti.
+
+Dalla 3.23.2 conserva il tuo `.env` e aggiorna insieme `start_system.sh` e `services/self-healing/docker/scripts/lib-rps.sh`. Da `modem-services` esegui `bash start_system.sh --check` per leggere lo stato. Se gestisci RPS e IRQ tramite Pi Modem, segui la [procedura sull’host](../../modem-services/ops/README.md#rps-e-irq-sul-modem) per aggiornare anche la copia installata.
+
 ## Pannello 3.23.2
 
 In **Connessione → Scelta adattiva delle bande** una sessione SSH locale riconosciuta può lasciare terminare la misura automatica in corso. L’avvio di nuove misure e i cambi di banda attendono ancora la chiusura della sessione. Una chiamata, una sessione remota contemporanea o dati scaduti fermano la prova.

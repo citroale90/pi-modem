@@ -56,7 +56,7 @@ class SmsSendRequest(BaseModel):
 
 static_dir = os.path.join(os.path.dirname(__file__), "static")
 assets = Bundle(static_dir) if os.path.isfile(os.path.join(static_dir, "index.html")) else None
-app = FastAPI(title="pi-modem admin", version="3.23.2", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="pi-modem admin", version="3.23.3", docs_url=None, redoc_url=None, openapi_url=None)
 service = ModemService(at_port=AT_PORT)
 ws_clients: set[WebSocket] = set()
 poll_task: asyncio.Task | None = None
