@@ -55,6 +55,19 @@ class Profiles(unittest.TestCase):
         self.assertIsNone(self.tick('multi'))
         self.assertEqual(self.tests,[0,13])
 
+    def test_stop_reason_survives_return(self):
+        for code in ('relay','phone','unknown input'):
+            self.setUp()
+            self.start_pair()
+            self.data=dict(status='error',started_at=self.now,finished_at=self.now+4,
+                           stop_code=code,error='private details')
+            self.assertEqual(self.tick('multi'),'b7')
+            self.tick('b7')
+            self.assertEqual(self.s['why'],'restored')
+            self.assertEqual(self.s['last_stop'],dict(profile='multi',t=self.data['finished_at'],
+                code=code if code!='unknown input' else 'metrics'))
+            self.assertNotIn('private details',str(self.s))
+
     def slot(self, day, hour, minute=0):
         return int(datetime(2025, 2, day, hour, minute).timestamp())
 

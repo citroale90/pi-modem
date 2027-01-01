@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, '/opt')
-from line_quality import ADAPTIVE_STATE, BANDS, ROOT, better, decision, score, trial_plan, write
+from line_quality import ADAPTIVE_STATE, BANDS, ROOT, STOP_CODES, better, decision, score, trial_plan, write
 
 DAY = 86400
 
@@ -39,7 +39,14 @@ def panel(server=None):
             c.request('POST', '/api/speedtest/start?adaptive_server='+str(int(server)),
                       body=b'', headers={'x-modem-ui':'1'})
         r = c.getresponse()
-        return json.loads(r.read(65536)) if r.status in (200,202) else {}
+        data = json.loads(r.read(65536))
+        if not isinstance(data,dict):
+            return {}
+        if r.status in (200,202):
+            return data
+        if server is not None and r.status in (409,503):
+            return {'ok':False,'stop_code':data.get('stop_code','start')}
+        return {}
     except (OSError,ValueError,http.client.HTTPException):
         return {}
     finally:
@@ -79,6 +86,26 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
         samples.append(dict(row,profile=current,t=s['at']))
         s['samples'] = samples[-32:]  # Two pairs per day over the seven-day history.
 
+    def stopped(code, at=None):
+        if not isinstance(code,str) or code not in STOP_CODES:
+            code = 'metrics'
+        s['last_stop'] = dict(t=at or now,profile=current,code=code)
+
+    def read_result():
+        if now-s['at'] > 600:
+            stopped('expired')
+            return None
+        data = api()
+        row = result(data,s['at'],current)
+        if not row:
+            start = data.get('started_at')
+            if type(start) in (float,int) and s['at']-1 <= start <= s['at']+15:
+                end = data.get('finished_at')
+                stopped(data.get('stop_code'),int(end) if type(end) in (float,int) and start<=end<=now else None)
+            else:
+                stopped('metrics')
+        return row
+
     def finish(why):
         s.pop('slot_end', None)
         s.update(phase='idle',why=why,at=now)
@@ -90,7 +117,9 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
     def probe(stage, server):
         s.update(phase=stage,at=now,why='measure')
         save()
-        if not api(server).get('ok'):
+        reply = api(server)
+        if not reply.get('ok'):
+            stopped(reply.get('stop_code','start'))
             if stage == 'probe':
                 return rollback()
             finish('incomplete')
@@ -99,6 +128,7 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
     # second test after the slot. A pending return keeps its normal priority.
     deadline = s.get('slot_end')
     if deadline and phase in ('baseline','outbound') and now >= deadline - 60:
+        stopped('expired')
         if phase == 'baseline' or current == old:
             return finish('incomplete')
         return rollback()
@@ -170,7 +200,7 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
     if phase == 'baseline':
         if current != old:
             return finish('external')
-        row = result(api(),s['at'],old) if now-s['at'] <= 600 else None
+        row = read_result()
         if not row:
             return finish('incomplete')
         record(row)
@@ -188,8 +218,11 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
         return target
 
     if phase == 'probe':
-        row = result(api(),s['at'],current) if now-s['at'] <= 600 else None
-        if not row or row['server'] != s['base']['server']:
+        row = read_result()
+        if not row:
+            return rollback()
+        if row['server'] != s['base']['server']:
+            stopped('server')
             return rollback()
         record(row)
         points = score({old:s['base'],target:row})
@@ -201,6 +234,7 @@ def step(s, q, current, now, tests, api=panel, save=lambda:None):
     if phase == 'outbound':
         if s['paired']:
             if tests!='pair' or now-s['at']>1200:
+                stopped('policy' if tests!='pair' else 'expired')
                 return rollback()
             return probe('probe',s['base']['server'])
         s.update(phase='watch',at=now,why='observe')

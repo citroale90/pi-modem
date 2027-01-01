@@ -189,8 +189,6 @@ if [[ "$SH_DIAGNOSTIC" == false && "$DRY_RUN" == false && "$CHECK_ONLY" == false
         # indeterminata, wwan_paused blocca le azioni e interrompe le conferme.
         if ! wwan_select_port; then
             log WARN '[5G] Porta USB automatica non confermata, recupero cellulare sospeso per questo ciclo'
-        elif ! (source "$SCRIPT_DIR/lib-rps.sh" && wwan_rps_cycle); then
-            log WARN '[RPS] Configurazione RX non applicata, nessun riavvio'
         fi
         # La selezione delle bande precede il recupero del modulo. Se manca
         # il gestore, il recupero WWAN preesistente continua a funzionare.

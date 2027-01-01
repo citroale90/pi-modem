@@ -63,7 +63,8 @@
     clear('In attesa di due letture');last=s;return;
   }
   set('#rxWindow',PDM.wan+' · ultimi '+fmt(dt,1)+' s · traffico reale');
-  set('#rxPolicy',s.selected.length?'RPS · core '+s.selected.join(', '):'RPS disattivato');
+  const rps=s.selected.length?'RPS · core '+s.selected.join(', '):'RPS disattivato';
+  set('#rxPolicy',rps+(Number.isInteger(s.irq_cpu)?' · USB IRQ '+s.irq+' · CPU '+s.irq_cpu:''));
   $('#rxPolicy').className='badge'+(s.selected.length?' good':'');
   set('#rxRate',fmt((s.bytes-last.bytes)*8/1e6/dt,2)+' Mbps');
   set('#rxDrops',fmt(s.dropped-last.dropped,0));set('#rxErrors',fmt(s.errors-last.errors,0));

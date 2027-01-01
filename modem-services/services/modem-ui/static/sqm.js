@@ -131,6 +131,30 @@
    state.next_test&&q.trials!=='off'?'Prossima prova possibile · '+(state.next_local||tick(state.next_test)):''].filter(Boolean).join(' · '));
   const why=notes[state.why]||(Object.keys(c.profiles||{}).length<2?'Raccolta dei dati':'Profilo mantenuto');
   label('bandReason',[why,state.at?tick(state.at):'',hold].filter(Boolean).join(' · '));
+  const stop=state.last_stop;
+  const stops={
+   phone:'Chiamata rilevata',
+   phonecheck:'Telefonia non verificabile',
+   remote:'Sessione remota rilevata',
+   relay:'Attività sul relay',
+   visibility:'Sessioni non verificabili',
+   stale:'Misure scadute',
+   sqm:'Regolazione non attiva',
+   profile:'Profilo cambiato',
+   policy:'Modalità cambiata',
+   bytes:'Limite di traffico raggiunto',
+   time:'Tempo massimo raggiunto',
+   counter:'Contatori non validi',
+   server:'Server diverso',
+   metrics:'Risultato non valido',
+   expired:'Finestra scaduta',
+   start:'Avvio non consentito',
+   cli:'Errore di misurazione'
+  };
+  const stopped=stop && stops[stop.code] && names[stop.profile] && stop.t;
+  $('#bandStop').hidden=!stopped;
+  label('bandStop',stopped?['Ultima prova interrotta',new Date(stop.t*1000).toLocaleDateString('it-IT'),
+    tick(stop.t),names[stop.profile],stops[stop.code]].join(' · '):'');
   const pair=[state.previous,state.target].filter(p=>names[p]&&Number.isFinite(state.points?.[p]));
   label('bandPair',pair.length===2?'Ultimo confronto · '+pair.map(p=>names[p]+' '+value(state.points[p])).join(' / '):'');
   const box=$('#bandScores');

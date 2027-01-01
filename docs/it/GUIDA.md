@@ -62,7 +62,10 @@ docker compose ps
 
 Per la **telefonia web** usa [il proxy locale](http://127.0.0.1:8899/telefono/) sul Pi o [configura HTTPS](../../android/README.md) per Android e i client remoti. La porta 8900 serve il pannello. Il proxy instrada anche `/telefono/`. Mantieni `PDM_HOST` coerente con il dominio configurato sul telefono.
 
-## Pannello 3.23.0
+## Pannello 3.23.1
+
+- **Diagnostica** affianca alla maschera RPS l’IRQ USB attivo e il core effettivo, se leggibili. Per conservare la distribuzione dei flussi al riavvio e alla riconnessione USB esegui la [configurazione host](../../modem-services/ops/README.md#rps-e-irq-sul-modem).
+- **Connessione** conserva data, profilo e motivo dell’ultima prova interrotta anche dopo il ritorno alla banda precedente. I confronti usano solo misure complete.
 
 - **Connessione** presenta le misure usate per scegliere le bande e il motivo delle attese. La modalità adattiva e le prove a coppie sono facoltative. Se abilitata, la settimana di apprendimento prevede fino a due coppie al giorno per sette giorni, poi torna a una. Le prove consumano traffico e possono cambiare l’IP.
 - **CAKE** indica se il regolatore in download ha corretto un vecchio picco dopo quattro misure stabili con ritardo elevato. Il regolatore di upload resta invariato.
@@ -269,7 +272,7 @@ Verifica la scheda Connessione e `tc -s qdisc show dev wwan0` adattando il nome 
 
 #### Opzioni hardware riservate
 
-- Il profilo standard lascia `WWAN_RPS_MODE` e `WWAN_USB_IRQ_CPU` su `unmanaged`. Il codice è destinato alle installazioni con recupero WWAN già abilitato, azioni autorizzate e accesso ai file di controllo dell’host. Il Compose standard non concede questi accessi. Su un Pi a quattro core con una coda QMI, `all` distribuisce i flussi e `WWAN_USB_IRQ_CPU=2` richiede il core 2 per il singolo interrupt xHCI del modem. Vettori ambigui e controller condivisi vengono esclusi. Per ripristinare l’affinità gestita usa prima `default` mentre RPS è su `all`. Poi usa `off` per azzerare la maschera RPS gestita.
+- Il profilo standard lascia `WWAN_RPS_MODE` e `WWAN_USB_IRQ_CPU` su `unmanaged`. Dopo ogni modifica delle due opzioni esegui `sudo bash start_system.sh` da `modem-services` sull’host Linux con systemd e udev. I container mantengono gli stessi permessi. Su un Pi a quattro core con una coda QMI, `all` distribuisce i flussi e `WWAN_USB_IRQ_CPU=2` richiede il core 2 per il singolo interrupt xHCI del modem. Vettori ambigui e controller condivisi vengono esclusi. Per ripristinare l’affinità gestita usa prima `default` mentre RPS è su `all`. Poi usa `off` per azzerare la maschera RPS gestita.
 - Per un router già configurato con `br0` e la sola porta `eth1` RTL8156, `PDM_LAN_RTL8156=1` abilita GSO a 8 KiB sul bridge e sulla porta solo a partire dai valori riconosciuti. La coda `fq` viene aggiunta esclusivamente con 6.18 PREEMPT_RT e code iniziali compatibili. Il servizio non crea il bridge. Ricostruisci anche `eth-server` se lo utilizzi. Disabilitare l’opzione impedisce nuove applicazioni. Le impostazioni del kernel restano fino al ripristino della rete o al riavvio dell’host.
 
 #### Verifica isolata

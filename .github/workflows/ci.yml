@@ -28,6 +28,8 @@ jobs:
       - name: Compose, synthetic faults and panel tests
         run: |
           docker compose version
+          bash -n start_system.sh
+          bash services/self-healing/tests/rps-irq-test.sh
           python3 -B -m unittest discover -s tests
           python3 -B -m unittest discover -s services/self-healing/tests
           PYTHONPATH="$PWD/services/sms-service/scripts" python3 -B -m unittest discover -s services/modem-ui

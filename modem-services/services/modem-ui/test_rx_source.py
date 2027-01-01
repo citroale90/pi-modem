@@ -20,6 +20,26 @@ class TestCounters(unittest.TestCase):
         x=sample(self.root)
         self.assertEqual(x['cpu'][0],[36,27,7])
         self.assertEqual(x['selected'],[0,1,2,3])
+    def test_active_vector_only(self):
+        pci=self.root/'sys/devices/controller'
+        dev=pci/'usb/port'
+        dev.mkdir(parents=True)
+        (self.net/'device').symlink_to(dev)
+        (pci/'class').write_text('0x0c0330')
+        (pci/'msi_irqs').mkdir()
+        for irq in ('310','311'):
+            (pci/'msi_irqs'/irq).touch()
+            d=self.root/'sys/kernel/irq'/irq
+            d.mkdir(parents=True)
+            (d/'actions').write_text('xhci_hcd' if irq=='310' else '')
+        live=self.root/'proc/irq/310'
+        live.mkdir(parents=True)
+        (live/'effective_affinity_list').write_text('2')
+        s=sample(self.root)
+        self.assertEqual((s['irq'],s['irq_cpu']),(310,2))
+        (d/'actions').write_text('xhci_hcd')
+        self.assertNotIn('irq',sample(self.root))
+
     def test_off(self):
         self.mask.write_text('0')
         self.assertEqual(sample(self.root)['selected'],[])

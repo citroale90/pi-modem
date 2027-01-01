@@ -29,6 +29,18 @@ Put a hostname and expected IPv4 address separated by a space in `local/panel-dn
 
 Hourly history keeps exact peaks and counts with approximate P50, P95 and P99. The learner excludes partial imports and compares the same local hour on at least two days per profile with 30 usable measurements each. Improvement requires 15% higher speed with no additional delay, or at least 25% and 15 ms lower delay with at most 3% speed loss. Leave `SQM_DEGRADE=0` for advice only. Automatic degradation recovery also requires the existing call, interactive session, stability, connectivity, DDNS and profile checks.
 
+## Modem RPS and IRQ
+
+Both settings default to `unmanaged`. On a four-core Pi with one QMI receive queue, check that `PDM_WWAN` and `PDM_CONTROL_PORT` point to the same USB interface. They default to `wwan0` and `cdc-wdm0`. Use simple unquoted assignments in `.env`.
+
+1. In `modem-services` run `bash start_system.sh --check` to read the mask and effective CPU without writing to the host.
+2. Set `WWAN_RPS_MODE=all` to distribute receive flows across all four cores. Optionally set `WWAN_USB_IRQ_CPU=2` to direct a dedicated xHCI controller’s interrupt to core 2.
+3. On an idle line run `sudo bash start_system.sh` and repeat the check. Expect mask `f`. Check **Diagnostics** and `journalctl -u pi-modem-rx.service`.
+
+The script installs a root-owned copy in `/usr/local/sbin/pi-modem-rx`. A udev rule starts the one-shot service at boot and when the radio reappears. It resolves the interrupt number each time, preserves custom masks and skips IRQ changes on shared or ambiguous controllers. Repeat step 3 after editing the settings or script. No privileged containers are needed.
+
+To undo managed settings, apply `WWAN_USB_IRQ_CPU=default` while keeping `all`, then apply `WWAN_RPS_MODE=off`. Finally set both to `unmanaged` and rerun the installer to remove managed files. Removal alone leaves runtime values unchanged.
+
 ## Adaptive band selection
 
 Open **Connection → Bands and 5G readings** to compare B7, B3 and B1+B3+B7, each with n78 NSA. These profiles specify allowed bands. The network decides which carriers to aggregate. The panel shows valid days, rates, loaded latency, scores and the reason for the last decision. A dash means more data is needed.
@@ -55,6 +67,8 @@ The supervisor reserves the slot before the first measurement. An interrupted at
 ### Reading the comparison
 
 In **Connection**, check the active profile, test mode and reason for waiting. Detected SSH and interactive sessions stay protected even when idle. Only on the configured loopback relay port, the supervisor observes byte counters in memory for 90 seconds to distinguish idle sockets and small periodic heartbeats from session traffic. Missing data, a new connection or other traffic puts selection on hold.
+
+A second reading after 250 ms distinguishes a short outbound SSH connection that closed without observed data from a persistent session and checks split local relay heartbeats. Missing data or detected activity still blocks testing. **Last interrupted test** retains a reason, timestamp and profile without addresses or session text. Limits remain 50 seconds and 350 MB per test.
 
 Speed test history shows the profile, cell, channels and signal when the radio context matches at both ends of a test. For older results the panel requires at least a minute of consistent observations on each side, with no detected call, outage or IP change in the window. Ambiguous results stay unassigned. The supervisor receives only the profile, time, rates and latency of up to 30 recent manual tests with CAKE active. A complete test can fill a missing day after real traffic and automatic tests. Each day counts once per profile and hourly slot.
 

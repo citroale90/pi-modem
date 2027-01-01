@@ -175,7 +175,7 @@ function createDemo(start, fixtures) {
           b3:{rate:146,upload:31,rtt:202,score:77.18}}},
         adaptive:{learn_day:3,learn_from:day(-2),learn_until:day(5),next_test:slot.getTime()/1000,
           next_local:slot.toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit'})+' '+clock(slot.getTime()/1000),
-          phase:'idle',why:'kept',at:start-2480,previous:'b7',target:'multi',points:{b7:59.70,multi:100}},
+          phase:'idle',why:'kept',last_stop:{t:start-4200,profile:'b3',code:'relay'},at:start-2480,previous:'b7',target:'multi',points:{b7:59.70,multi:100}},
         session:{state:'normal',snr:16,idle:24,peak:142,reference:164,baseline:22,windows:0},
         last_degraded:start-4400,
         cells:[
@@ -189,7 +189,7 @@ function createDemo(start, fixtures) {
             down:v.download_mbps,up:v.upload_mbps}).map(([k,x])=>[k,{n:60,p50:round(x*.8),p95:round(x*.95),p99:x,peak:round(x*1.03)}]))}))};
       case '/api/diagnostics/rx':{
         const k=Math.round(performance.now()/10);
-        return {ok:true,at:Date.now()/1000,bytes:k*14200,dropped:0,errors:0,mask:15,selected:[0,1,2,3],index:6,
+        return {ok:true,at:Date.now()/1000,bytes:k*14200,dropped:0,errors:0,mask:15,irq:153,irq_cpu:2,selected:[0,1,2,3],index:6,
           cpu:Object.fromEntries([.38,.29,.26,.33].map((x,i)=>[i,[k,Math.floor(k*x),k]]))};
       }
       case '/api/line/diagnostics':return {ts:now,ims:{status:'registered',technology:'wwan'},voice:{status:'available',technology:'wwan'}};

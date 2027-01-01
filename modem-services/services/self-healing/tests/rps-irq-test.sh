@@ -65,3 +65,25 @@ echo 09 > "$usb/8-1/bDeviceClass"
 echo b > "$r"; wwan_rps_cycle; [[ "$(<"$r")" == b && "$(<"$f")" == 0-3 ]]
 echo f > "$r"; wwan_rps_cycle; [[ "$(<"$f")" == 2 ]]
 echo 'PASS shared+ambiguous+custom+hub'
+
+# Test the installer entry point in a disposable tree, never the real host.
+mkdir -p "$sysfs/class/usbmisc/cdc-wdm0"
+ln -s "$md/9-3:1.5" "$sysfs/class/usbmisc/cdc-wdm0/device"
+echo 1234 > "$md/idVendor"; echo 5678 > "$md/idProduct"
+sed -e 's|local host_sys=/sys host_proc=/proc STATE_DIR=/run/pi-modem-rx|local host_sys=$sysfs host_proc=$procfs STATE_DIR=$tmp/state|' \
+    -e 's/install -d -o root -g root -m 700/mkdir -p/' "$root/scripts/lib-rps.sh" > "$tmp/lib-rps.sh"
+grep -Fq 'local host_sys=$sysfs host_proc=$procfs STATE_DIR=$tmp/state' "$tmp/lib-rps.sh"
+source "$tmp/lib-rps.sh"
+vector 305
+echo 0 > "$r"
+host(){ wwan_host_rx wwan0 cdc-wdm0 auto 1234 "$1" all 2 "$2"; }
+host 5678 check
+if host 9999 apply; then exit 1; fi
+[[ $(<"$r") == 0 && $(<"$f") == 0-3 ]]
+host 5678 apply
+host 5678 apply
+[[ $(<"$r") == f && $(<"$f") == 2 ]]
+vector 306
+host 5678 apply
+[[ $(<"$f") == 2 ]]
+echo 'PASS host entry point, read-only check, USB identity, idempotence and re-enumeration'

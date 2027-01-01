@@ -31,6 +31,37 @@ class Relay(unittest.TestCase):
         self.assertEqual(self.poll(120,121,104,local='198.51.100.2:30000'),'interactive')
         self.assertEqual(self.poll(125,121,104,peer='[::1]:5900'),'interactive')
 
+    def samples(self,*rows):
+        with patch.object(quality,'_snapshot',side_effect=rows), \
+                patch.object(quality.time,'monotonic',side_effect=[105,105.25]), \
+                patch.object(quality.time,'sleep'):
+            return quality.interactive()
+
+    def test_outbound_empty_connect_only(self):
+        row='0 0 192.0.2.1:50000 192.0.2.2:22 sk:a02 segs_in:1 segs_out:2'
+        self.assertIs(self.samples(row,''),False)
+        self.assertEqual(quality._remote_reason,'monitor')
+        self.assertIs(self.samples(row,OSError()),None)
+        self.assertIs(self.samples(row,row),True)
+        self.assertIs(self.samples(row,row+' bytes_received:1'),True)
+        self.assertIs(self.samples(row+'\n'+row),None)
+        for busy in [row+' data_segs_in:1',row+' bytes_sent:4',row.replace('0 0 ','1 0 '),
+                     row.replace(':50000 ',':22 '),row.replace(':22 ',':5900 '),
+                     row.replace('sk:a02','sk:eee').replace(':22 ',':8443 ')]:
+            self.assertIs(self.samples(busy),True)
+            self.assertIs(self.samples(row+'\n'+busy.replace('sk:a02','sk:eee')),True)
+            self.assertIs(self.samples(row,busy),True)
+
+    def test_split_heartbeat_requires_both_halves(self):
+        row='0 0 127.0.0.1:41234 127.0.0.1:18084 sk:ace bytes_sent:55 bytes_received:106'
+        self.assertIs(self.samples(row),True)
+        for final,want in [(row.replace('sent:55','sent:85'),False),('',True),
+                           (row,True),(row.replace('sent:55','sent:86'),True)]:
+            quality._relay.clear()
+            for t in range(0,101,5):
+                self.poll(t,55,80)
+            self.assertIs(self.samples(row,final),want)
+
     def test_lost_visibility(self):
         with patch.object(quality.subprocess,'run') as command:
             command.return_value.stdout=b'0 0 127.0.0.1:33333 127.0.0.1:18084 ino:42'

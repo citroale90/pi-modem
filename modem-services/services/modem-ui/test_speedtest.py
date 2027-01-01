@@ -18,6 +18,17 @@ class Samples(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(speed.learn_rows(t+604800),[])
         self.assertFalse(speed.same_radio(row['radio'],dict(profile='b3',cell=12)))
 
+    def test_trial_stop_codes(self):
+        q=dict(active=True,profile='b3',preferred='adaptive',call=False,remote=False,age=1)
+        speed.guard_trial(q,'b3')
+        for code,changes in [('phone',dict(call=True)),('phonecheck',dict(call=None)),
+               ('visibility',dict(remote=None)),('relay',dict(remote=True,remote_reason='relay')),
+               ('remote',dict(remote=True)),('sqm',dict(active=False)),('profile',dict(profile='multi')),
+               ('policy',dict(preferred='b7')),('stale',dict(age=13)),('stale',dict(age=None))]:
+            with self.assertRaises(speed.TrialStop) as caught:
+                speed.guard_trial({**q,**changes},'b3')
+            self.assertEqual(caught.exception.code,code)
+
     async def test_stages(self):
         live = {}
         speed._event({"type":"testStart","server":{"name":"Vicino","ip":"hidden"}},live)

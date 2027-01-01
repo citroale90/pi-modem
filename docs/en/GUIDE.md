@@ -60,7 +60,10 @@ docker compose ps
 
 Use [the local proxy](http://127.0.0.1:8899/telefono/) on the Pi or [configure private HTTPS](../../android/README.en.md) for Android and other clients. The dashboard listens on port 8900. The proxy also forwards `/telefono/`. Match `PDM_HOST` to the DNS name configured on the phone.
 
-## Dashboard 3.23.0
+## Dashboard 3.23.1
+
+- **Diagnostics** shows the active USB IRQ and effective CPU alongside RPS when available. Run [host setup](../../modem-services/ops/README.en.md#modem-rps-and-irq) to reapply steering at boot and on USB reconnection.
+- **Connection** retains the last interrupted test’s time, profile and reason across band rollback. Comparisons use complete measurements only.
 
 - **Connection** shows the measurements behind band selection and explains holds. Adaptive selection and paired tests are optional. If enabled, the training week allows up to two pairs a day for seven days, then returns to one. Tests use data and may change the IP address.
 - **CAKE** shows whether the download controller revised a stale peak after four stable readings with high delay. The upload controller is unchanged.
@@ -264,7 +267,7 @@ Check the Connection tab and `tc -s qdisc show dev wwan0` using your actual inte
 
 #### Hardware-specific options
 
-- The standard profile leaves `WWAN_RPS_MODE` and `WWAN_USB_IRQ_CPU` set to `unmanaged`. These features require an existing WWAN recovery integration with authorized actions and access to host controls. The base Compose grants no such access. On a four-core Pi with a single QMI queue, `all` distributes flows and `WWAN_USB_IRQ_CPU=2` requests core 2 for the modem’s single xHCI interrupt. Shared controllers and ambiguous vectors are skipped. To return a managed IRQ to its default affinity, select `default` with RPS still on `all`, then use `off` to clear the managed RPS mask.
+- The standard profile leaves `WWAN_RPS_MODE` and `WWAN_USB_IRQ_CPU` set to `unmanaged`. After changing either option run `sudo bash start_system.sh` in `modem-services` on the Linux host with systemd and udev. Container permissions stay unchanged. On a four-core Pi with a single QMI queue, `all` distributes flows and `WWAN_USB_IRQ_CPU=2` requests core 2 for the modem’s single xHCI interrupt. Shared controllers and ambiguous vectors are skipped. To return a managed IRQ to its default affinity, select `default` with RPS still on `all`, then use `off` to clear the managed RPS mask.
 - For an existing router with a dedicated `br0` and one RTL8156 port `eth1`, `PDM_LAN_RTL8156=1` selects 8 KiB GSO on both devices only when starting from recognized settings. The optional `fq` queue requires 6.18 PREEMPT_RT and compatible original queues. The service expects an existing bridge. Rebuild `eth-server` too if used. Disabling the option prevents reapplication. Kernel settings persist until network restoration or a host reboot.
 
 #### Isolated check

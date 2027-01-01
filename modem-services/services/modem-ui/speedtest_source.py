@@ -244,12 +244,41 @@ async def _collect(proc, live):
     return _normalise(output.result())
 
 
+class TrialStop(RuntimeError):
+    """Fixed codes only. Do not copy CLI output or connection details to history."""
+    def __init__(self, code, message='Prova automatica interrotta'):
+        self.code = code
+        super().__init__(f'{message} ({code})')
+
+
+def guard_trial(q, profile):
+    if not isinstance(q,dict) or q.get('ok') is False:
+        raise TrialStop('visibility')
+    if q.get('call') is not False:
+        raise TrialStop('phone' if q.get('call') is True else 'phonecheck')
+    if q.get('remote') is not False:
+        if q.get('remote') is not True:
+            raise TrialStop('visibility')
+        raise TrialStop('relay' if q.get('remote_reason')=='relay' else 'remote')
+    if q.get('active') is not True:
+        raise TrialStop('sqm')
+    if q.get('profile') != profile:
+        raise TrialStop('profile')
+    if q.get('preferred') != 'adaptive':
+        raise TrialStop('policy')
+    if type(q.get('age')) not in (int,float) or not 0 <= q['age'] <= 12:
+        raise TrialStop('stale')
+
+
 async def _adaptive_result(proc, live, profile):
     # Existing CLI and SQM controls. Bound each run by time and interface bytes.
     dev = os.getenv('WWAN_INTERFACE','wwan0')
     stats = Path('/sys/class/net') / dev / 'statistics'
     def traffic():
-        return sum(int((stats/k).read_text()) for k in ('rx_bytes','tx_bytes'))
+        try:
+            return sum(int((stats/k).read_text()) for k in ('rx_bytes','tx_bytes'))
+        except (OSError,ValueError) as exc:
+            raise TrialStop('counter') from exc
 
     task = asyncio.create_task(_collect(proc,live))
     start = time.monotonic()
@@ -258,13 +287,13 @@ async def _adaptive_result(proc, live, profile):
         while True:
             done,_ = await asyncio.wait((task,),timeout=.8)
             amount = traffic()-first
-            if not 0 <= amount < 350_000_000 or time.monotonic()-start > 50:
-                raise RuntimeError('Limite della prova automatica raggiunto')
-            q = await sqm_client.request('quality')
-            if (not q.get('active') or q.get('profile') != profile or q.get('preferred')!='adaptive'
-                    or q.get('remote') is not False or q.get('call') is not False
-                    or not 0 <= q['age'] <= 12):
-                raise RuntimeError('Prova automatica interrotta per proteggere la sessione')
+            if amount < 0:
+                raise TrialStop('counter')
+            if amount >= 350_000_000:
+                raise TrialStop('bytes','Limite della prova automatica raggiunto')
+            if time.monotonic()-start > 50:
+                raise TrialStop('time','Limite della prova automatica raggiunto')
+            guard_trial(await sqm_client.request('quality'), profile)
             if done:
                 return task.result()
     finally:
@@ -293,9 +322,11 @@ async def _run_speedtest(raw=False, probe=None) -> None:
         _state['sqm']=mode
         down_mode='full' if mode=='active' and info.get('down_mode')=='full' and not info.get('call') else mode
         _state['sqm_down']=down_mode
-        if probe and (raw or mode!='active' or info.get('verified_call') is not False
-                      or info.get('remote') is not False):
-            raise RuntimeError('Linea non disponibile per la prova automatica')
+        if probe:
+            if raw or mode!='active':
+                raise TrialStop('sqm')
+            if info.get('verified_call') is not False or info.get('remote') is not False:
+                guard_trial(dict(info,call=info.get('verified_call')),probe[0])
         initial = None
         if mode=='active' and _last_radio:
             try:
@@ -315,6 +346,8 @@ async def _run_speedtest(raw=False, probe=None) -> None:
         )
         if probe:
             result = await _adaptive_result(proc,_state["live"],probe[0])
+            if probe[1] and str((result.get('server') or {}).get('id')) != str(probe[1]):
+                raise TrialStop('server')
             result['adaptive'] = probe[0]
         else:
             result = await _collect(proc, _state["live"])
@@ -349,7 +382,11 @@ async def _run_speedtest(raw=False, probe=None) -> None:
     except asyncio.CancelledError:
         raise
     except Exception as exc:
-        log.exception("Speedtest fallito")
+        if probe:
+            code = exc.code if isinstance(exc,TrialStop) else 'cli'
+            log.warning("Prova automatica interrotta · %s · %s",probe[0],code)
+        else:
+            log.exception("Speedtest fallito")
         _state = {
             "status": "error",
             "running": False,
@@ -358,7 +395,8 @@ async def _run_speedtest(raw=False, probe=None) -> None:
             "finished_at": time.time(),
             "elapsed": round(time.monotonic() - started_monotonic, 1),
             "result": None,
-            "error": str(exc),
+            "error": str(exc) if not probe or isinstance(exc,TrialStop) else 'Speedtest automatico non riuscito',
+            **({"stop_code":code} if probe else {}),
         }
 
 
@@ -379,6 +417,10 @@ async def start(raw=False, adaptive_server=None) -> dict:
             q = await sqm_client.request('quality')
             decision = q.get('adaptive') or {}
             stage = 'baseline' if adaptive_server == 0 else 'probe'
+            try:
+                guard_trial(q, q.get('profile'))
+            except TrialStop as exc:
+                return {'ok':False,'error':str(exc),'stop_code':exc.code}
             if (raw or type(adaptive_server) is not int or not 0<=adaptive_server<=99999999
                     or decision.get('phase') != stage or not 0<=time.time()-decision.get('at',0)<=15
                     or q.get('preferred')!='adaptive' or q.get('profile') not in ('b3','multi','b7')

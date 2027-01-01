@@ -56,7 +56,7 @@ class SmsSendRequest(BaseModel):
 
 static_dir = os.path.join(os.path.dirname(__file__), "static")
 assets = Bundle(static_dir) if os.path.isfile(os.path.join(static_dir, "index.html")) else None
-app = FastAPI(title="pi-modem admin", version="3.23.0", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="pi-modem admin", version="3.23.1", docs_url=None, redoc_url=None, openapi_url=None)
 service = ModemService(at_port=AT_PORT)
 ws_clients: set[WebSocket] = set()
 poll_task: asyncio.Task | None = None
@@ -678,6 +678,8 @@ async def api_speedtest_start(raw: bool = False, adaptive_server: int = None):
         return conflict()
     async with manual_lock:
         if "voice" in profiles and await asyncio.to_thread(phone_busy_safe):
+            if adaptive_server is not None:
+                return JSONResponse({'ok':False,'stop_code':'phone'},status_code=409)
             return JSONResponse({"error":"Chiamata in corso."},status_code=409)
         if raw and not enable_sqm:
             raise HTTPException(400,"Controllo SQM non attivo")

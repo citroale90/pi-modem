@@ -84,6 +84,7 @@ async function main() {
             await page.locator('#sessionPanel').filter({hasText:'Session quality'}).waitFor();
             await page.locator('#bandChoice').filter({hasText:'Adaptive band selection'}).waitFor();
             assert.equal(await page.locator('#bandScores .q-hour').count(),3);
+            await page.locator('#bandStop').filter({hasText:/Last interrupted test.*B3 .*Relay activity/}).waitFor();
             assert.match(await page.locator('#bandReason').innerText(),/Improvement confirmed/);
             assert.match(await page.locator('#bandPolicy').textContent(),/Paired test.*Training · day 3\/7.*09:00–10:00 and 21:00–22:00.*One pair per 24 hours from.*Next possible test/);
             await page.waitForFunction(()=>document.querySelector('#testCells').textContent.includes('NR-ARFCN'));
@@ -168,6 +169,7 @@ async function main() {
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
       await view('diagnostics');
       await page.locator('#core-3 progress').waitFor();
+      assert.match(await page.locator('#rxPolicy').innerText(),/USB IRQ 153 · CPU 2/);
       await page.locator('#imsGrid').filter({hasText:'Available'}).waitFor();
       await view('sms');
       await page.locator('.sms-thread').first().click();
@@ -211,6 +213,7 @@ async function main() {
       await page.context().setOffline(false);
       await page.selectOption('#languageSelect','it');
       await page.locator('html[lang=it] #connection.active').waitFor();
+      await page.locator('#bandStop').filter({hasText:/Ultima prova interrotta.*B3 .*Attività sul relay/}).waitFor();
       await page.locator('#sqmNote').filter({hasText:'Limite ricalcolato sul download recente.'}).waitFor();
       await page.locator('#sessionPanel').filter({hasText:'Qualità della sessione'}).waitFor();
       await page.locator('#bandChoice').filter({hasText:'Scelta adattiva delle bande'}).waitFor();

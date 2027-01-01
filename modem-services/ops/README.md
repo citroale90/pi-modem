@@ -56,6 +56,18 @@ Nella vista Connessione i picchi e il numero di osservazioni sono esatti per i c
 
 `SQM_DEGRADE=0` lascia il suggerimento in sola lettura. Se abilitato, l’intervento per degrado richiede anche il consenso della gerarchia esistente, profilo preferito B7, n78, conferme di rallentamento, DDNS coerente, quiete e assenza di chiamate e sessioni interattive rilevate. Un suggerimento diverso dal successivo profilo di recupero non viene applicato. Resta separata la gestione della perdita di connettività.
 
+## RPS e IRQ sul modem
+
+Nel profilo standard entrambe le opzioni sono `unmanaged`. Per un Pi a quattro core con una sola coda QMI, verifica che `PDM_WWAN` e `PDM_CONTROL_PORT` identifichino la stessa interfaccia USB. I valori predefiniti sono `wwan0` e `cdc-wdm0`. In `.env` usa assegnazioni semplici, senza virgolette.
+
+1. Da `modem-services`, esegui `bash start_system.sh --check` per leggere la maschera e il core effettivo. Il comando non scrive sul sistema.
+2. Per ripartire i flussi in ricezione sui quattro core imposta `WWAN_RPS_MODE=all`. Per assegnare al core 2 l’interrupt di un controller xHCI dedicato imposta anche `WWAN_USB_IRQ_CPU=2`.
+3. A linea libera esegui `sudo bash start_system.sh` e ripeti il controllo. La maschera attesa è `f`. Verifica anche **Diagnostica** e `journalctl -u pi-modem-rx.service`.
+
+Lo script installa una copia di proprietà di root in `/usr/local/sbin/pi-modem-rx`. Una regola udev avvia il servizio temporaneo al boot e quando riappare la radio. Il numero di IRQ viene cercato ogni volta. Un controller condiviso o ambiguo mantiene la propria affinità. Le maschere personalizzate restano intatte. Dopo modifiche alla configurazione o allo script ripeti il passo 3. Non servono container privilegiati.
+
+Per annullare la configurazione gestita, applica prima `WWAN_USB_IRQ_CPU=default` mantenendo `all`, poi applica `WWAN_RPS_MODE=off`. Infine rimetti entrambe le opzioni su `unmanaged` e rilancia lo script per rimuovere i file gestiti. La sola rimozione lascia inalterati i valori in memoria.
+
 ## Selezione adattiva delle bande
 
 In **Connessione → Bande e misure 5G** puoi confrontare B7, B3 e B1+B3+B7, tutte con n78 NSA. Sono le bande consentite. La rete decide quali aggregare. Il pannello mostra giorni validi, velocità, latenza sotto carico, punteggi e motivo dell’ultima decisione. Un trattino indica che mancano dati.
@@ -78,6 +90,8 @@ Per sette giorni di calendario il supervisore può confrontare i profili due vol
 Il supervisore prenota il tentativo prima della prima misura. Anche un tentativo interrotto consuma il suo posto. Riserva gli ultimi 15 minuti per completare il confronto. Se la linea è occupata, salta la fascia senza recuperarla. Se la seconda prova non può partire in tempo dopo un cambio, chiede il ripristino appena è sicuro. Le stesse protezioni valgono per entrambe le fasce.
 
 In **Connessione** controlla il giorno di apprendimento, la data di ritorno alla frequenza ordinaria e la prossima possibilità di avvio in ora locale del modem. All’ottavo giorno torna il limite di una coppia ogni 24 ore dall’ultimo tentativo. Riavvii e aggiornamenti mantengono le date. Non servono timer aggiuntivi.
+
+Una seconda lettura dopo 250 ms distingue una connessione SSH in uscita chiusa senza dati da una sessione persistente e ricompone un messaggio periodico del relay locale arrivato in due parti. Se mancano dati o si rileva attività, la prova resta bloccata. La voce **Ultima prova interrotta** conserva un motivo sintetico, data e profilo, senza indirizzi o testo della sessione. I limiti restano 50 secondi e 350 MB per prova.
 
 ### Come leggere il confronto
 

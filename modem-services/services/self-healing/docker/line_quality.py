@@ -28,7 +28,7 @@ _relay = {}
 _remote_reason = 'unknown'
 
 
-def relay_activity(lines, now):
+def relay_activity(lines, now, *, commit=True):
     relay = int(os.getenv('SQM_RELAY_PORT', 18084))
     current = {}
     busy = None
@@ -59,17 +59,79 @@ def relay_activity(lines, now):
         current[key] = (now, tx, rx, since, last)
         if now-since < 90:
             busy = busy or 'relay'
-    _relay.clear()
-    _relay.update(current)
+    if commit:
+        _relay.clear()
+        _relay.update(current)
     return busy or ('keepalive' if current else 'clear')
+
+
+def _snapshot():
+    p = subprocess.run(['ss','-HintOe','state','established',session_filter()],
+                       capture_output=True,timeout=.7,check=True)
+    return p.stdout.decode()
+
+
+def _pending(lines, now):
+    # Recheck only an outbound TCP connect with empty queues and no payload,
+    # or one half of an established loopback heartbeat. No trusted IP list.
+    probes, halves, seen = set(), set(), set()
+    relay = int(os.getenv('SQM_RELAY_PORT', 18084))
+    for line in lines.splitlines():
+        rx, tx, local, peer = line.split()[:4]
+        a, sport = local.rsplit(':', 1)
+        b, dport = peer.rsplit(':', 1)
+        fields = dict(re.findall(r'\b(sk|segs_in|segs_out|data_segs_in|data_segs_out|bytes_sent|bytes_received|bytes_retrans):([a-fA-F0-9]+)\b',line))
+        key = fields.get('sk')
+        if key in seen:
+            raise ValueError('duplicate socket')
+        if key:
+            seen.add(key)
+        if not key or not int(key,16) or (rx,tx)!=('0','0'):
+            continue
+        if (int(dport) in (22,int(os.getenv('SQM_SSH_PORT',22)))
+                and int(sport) not in (22,5900,8443,relay,int(os.getenv('SQM_SSH_PORT',22)))
+                and all(0 < int(fields.get(k,0)) <= 2 for k in ('segs_in','segs_out'))
+                and all(int(fields.get(k,0))==0 for k in
+                        ('data_segs_in','data_segs_out','bytes_sent','bytes_received','bytes_retrans'))):
+            probes.add(key)
+        old = _relay.get(key)
+        if (not old or relay not in (int(sport),int(dport))
+                or {int(sport),int(dport)} & {22,5900,8443,int(os.getenv('SQM_SSH_PORT',22))}
+                or now-old[3]<90 or now-old[4]<15
+                or not 0<=now-old[0]<=12 or not all(
+                    ipaddress.ip_address(x.strip('[]')).is_loopback for x in (a,b))):
+            continue
+        delta = int(fields['bytes_sent'])-old[1], int(fields['bytes_received'])-old[2]
+        if delta in ((30,0),(0,26),(26,0),(0,30)):
+            halves.add(key)
+    return probes, halves
 
 
 def interactive():
     global _remote_reason
     try:
-        p = subprocess.run(['ss','-HintOe','state','established',session_filter()],
-                           capture_output=True,timeout=.7,check=True)
-        _remote_reason = relay_activity(p.stdout.decode(),time.monotonic())
+        lines = _snapshot()
+        now = time.monotonic()
+        probes, halves = _pending(lines, now)
+        if probes or halves:
+            # Do not advance any relay counters until the second reading.
+            # An existing interactive connection in either sample always wins.
+            reason = relay_activity('\n'.join(line for line in lines.splitlines()
+                if not any('sk:'+key in line.split() for key in probes | halves)), now, commit=False)
+            if reason in ('interactive','relay'):
+                _remote_reason = reason
+                return True
+            time.sleep(.25)
+            lines = _snapshot()
+            now = time.monotonic()
+            keys = set(re.findall(r'\bsk:([a-fA-F0-9]+)\b', lines))
+            if not halves <= keys:
+                _relay.clear()
+                _remote_reason = 'relay'
+                return True
+        _remote_reason = relay_activity(lines,now)
+        if probes and _remote_reason in ('clear','keepalive'):
+            _remote_reason = 'monitor'
         return _remote_reason in ('interactive','relay')
     except (OSError,ValueError,KeyError,subprocess.SubprocessError):
         _relay.clear()
@@ -263,6 +325,9 @@ def trial_plan(state, now, paired):
     return plan
 
 
+STOP_CODES = frozenset('phone phonecheck remote relay visibility stale sqm profile policy bytes time counter server metrics expired start cli'.split())
+
+
 def decision_view(root):
     state = decision(root)
     out = {k:state[k] for k in ('phase','why')
@@ -275,6 +340,11 @@ def decision_view(root):
     if type(state.get('at')) is int:
         out['at'] = state['at']
     now=int(time.time())
+    stop = state.get('last_stop')
+    if (isinstance(stop,dict) and stop.get('profile') in BANDS and
+            isinstance(stop.get('code'),str) and stop['code'] in STOP_CODES
+            and type(stop.get('t')) is int and 0 < stop['t'] <= now):
+        out['last_stop'] = {k:stop[k] for k in ('t','code','profile')}
     out.update(trial_plan(state, now, os.getenv('SQM_TRIALS') == 'pair'))
     if 'next_test' in out:
         out['next_local'] = time.strftime('%d/%m %H:%M', time.localtime(out['next_test']))
